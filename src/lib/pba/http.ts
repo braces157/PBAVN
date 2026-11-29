@@ -370,40 +370,57 @@ async function cachedText(
   const hot = options.revalidate > 0 ? readTextCache(flightKey) : undefined;
   if (hot !== undefined) return hot;
 
-  const request = unstable_cache(
-    async (
-      target: string,
-      cacheMethod: "GET" | "POST",
-      cacheBody: string | undefined,
-      _mode: string,
-      _hdr: string,
-    ) => {
-      const result = target.startsWith("http://")
-        ? await requestPlain(target, { ...options, method: cacheMethod, body: cacheBody })
-        : await requestUpstream(target, { ...options, method: cacheMethod, body: cacheBody });
-      if (
-        result.status < 200 ||
-        result.status >= 300 ||
-        (result.body.length === 0 && !options.allowEmpty)
-      ) {
-        throw new Error(`PBA_UPSTREAM_STATUS_${result.status}`);
-      }
-      const text = result.body.toString("utf8");
-      if (options.expectJson) {
-        // Reject HTML error pages or malformed JSON before caching.
-        JSON.parse(text);
-      }
+  const fetchUpstreamText = async (
+    target: string,
+    cacheMethod: "GET" | "POST",
+    cacheBody: string | undefined,
+  ): Promise<string> => {
+    const result = target.startsWith("http://")
+      ? await requestPlain(target, { ...options, method: cacheMethod, body: cacheBody })
+      : await requestUpstream(target, { ...options, method: cacheMethod, body: cacheBody });
+    if (
+      result.status < 200 ||
+      result.status >= 300 ||
+      (result.body.length === 0 && !options.allowEmpty)
+    ) {
+      throw new Error(`PBA_UPSTREAM_STATUS_${result.status}`);
+    }
+    const text = result.body.toString("utf8");
+    if (options.expectJson) {
+      // Reject HTML error pages or malformed JSON before caching.
+      JSON.parse(text);
+    }
+    if (options.revalidate > 0) {
       // Populate the in-memory cache only when an actual upstream fetch ran so stale Next cache hits keep their true TTL.
       storeTextCache(flightKey, text, options.revalidate);
-      return text;
-    },
-    ["pba-upstream", `ttl-${options.revalidate}`, modeSig],
-    { revalidate: options.revalidate },
-  );
+    }
+    return text;
+  };
+
+  // Short live TTLs (<=15s) and explicit fresh reads (<=0) bypass `unstable_cache`
+  // so stale-while-revalidate cannot return an expired live score on the next poll.
+  const usePersistentCache = options.revalidate > 15;
+  const request = usePersistentCache
+    ? unstable_cache(
+        async (
+          target: string,
+          cacheMethod: "GET" | "POST",
+          cacheBody: string | undefined,
+          _mode: string,
+          _hdr: string,
+        ) => fetchUpstreamText(target, cacheMethod, cacheBody),
+        ["pba-upstream", `ttl-${options.revalidate}`, modeSig],
+        { revalidate: options.revalidate },
+      )
+    : null;
 
   let pending = inFlight.get(flightKey);
   if (!pending) {
-    pending = request(url, options.method, options.body, modeSig, hdrSig).finally(() => {
+    pending = (
+      request
+        ? request(url, options.method, options.body, modeSig, hdrSig)
+        : fetchUpstreamText(url, options.method, options.body)
+    ).finally(() => {
       inFlight.delete(flightKey);
     });
     inFlight.set(flightKey, pending);

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { CommandSearch } from "@/components/ui/command-search";
 import type { LiveMatch } from "@/lib/pba/live";
+import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib/live-client";
 import { LogoLink } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { FollowingPopover } from "./following-popover";
@@ -28,10 +29,6 @@ const NAV: NavItem[] = [
   { href: "/news", label: "News" },
 ];
 
-const LIVE_POLL_MS = 20_000;
-let lastLiveFetch = 0;
-let cachedMatches: LiveMatch[] = [];
-
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/" || pathname.startsWith("/matches/");
   if (href === "/teams") return pathname === "/teams" || pathname.startsWith("/teams/");
@@ -44,46 +41,26 @@ function isActive(pathname: string, href: string): boolean {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const [liveMatches, setLiveMatches] = useState<LiveMatch[]>(cachedMatches);
+  const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const cached = getCachedLiveFeed();
+    if (cached && cached.reachable !== false) {
+      setLiveMatches(cached.matches);
+    }
+    const unsubscribe = subscribeLiveFeed((feed) => {
+      if (feed.reachable !== false) {
+        setLiveMatches(feed.matches);
+      }
+    });
+    void fetchSharedLiveFeed();
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const fetchLive = (force = false) => {
-      if (!force && Date.now() - lastLiveFetch < LIVE_POLL_MS - 1_000) {
-        setLiveMatches(cachedMatches);
-        return;
-      }
-      fetch("/api/live", { cache: "no-store", signal: controller.signal })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!controller.signal.aborted && data && Array.isArray(data.matches)) {
-            cachedMatches = data.matches as LiveMatch[];
-            lastLiveFetch = Date.now();
-            setLiveMatches(cachedMatches);
-          }
-        })
-        .catch(() => undefined);
-    };
-
-    fetchLive(false);
-    const interval = setInterval(() => {
-      if (typeof document === "undefined" || !document.hidden) fetchLive(true);
-    }, LIVE_POLL_MS);
-    const onVisibilityChange = () => {
-      if (!document.hidden) fetchLive(true);
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      controller.abort();
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
+    void fetchSharedLiveFeed();
   }, [pathname]);
 
   const liveCount = liveMatches.length;

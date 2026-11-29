@@ -45,6 +45,9 @@ export interface HomeFixtureRow {
   awayNation: string | null;
   homeScore: number | null;
   awayScore: number | null;
+  homeLivePoints?: number | null;
+  awayLivePoints?: number | null;
+  liveSetNo?: number | null;
   homeWon: boolean;
   awayWon: boolean;
   homeAvg: number | null;

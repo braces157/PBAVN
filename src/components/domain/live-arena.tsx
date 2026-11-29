@@ -1,15 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Clock, ExternalLink, Radio, RefreshCw } from "lucide-react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
+import {
+  fetchSharedLiveFeed,
+  getCachedLiveFeed,
+  isLiveFeedRefreshing,
+  parseLiveTimestamp,
+  seedLiveFeed,
+  subscribeLiveFeed,
+  subscribeLiveRefreshing,
+} from "@/lib/live-client";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LiveArenaAnalytics } from "./live-arena-analytics";
-
-const POLL_MS = 20_000;
 
 export interface LiveArenaUpcomingItem {
   key: string;
@@ -61,45 +68,44 @@ export function LiveArena({
   const [feed, setFeed] = useState<LiveFeed>(initial);
   const [selectedKey, setSelectedKey] = useState<string>(initial.matches[0]?.key ?? "");
   const [refreshing, setRefreshing] = useState(false);
+  const [manualRefreshTick, setManualRefreshTick] = useState(0);
   const [countdown, setCountdown] = useState<string | null>(null);
-  const controllerRef = useRef<AbortController | null>(null);
 
-  const refresh = useCallback(async () => {
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setRefreshing(true);
-    try {
-      const res = await fetch("/api/live", { cache: "no-store", signal: controller.signal });
-      if (res.ok) {
-        const next = (await res.json()) as LiveFeed;
-        if (!controller.signal.aborted) setFeed(next);
-      }
-    } catch {
-      // Next poll retries
-    } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
-        setRefreshing(false);
-      }
-    }
+  const refresh = useCallback(async (fresh = false) => {
+    if (fresh) setManualRefreshTick((n) => n + 1);
+    await fetchSharedLiveFeed({ force: true, fresh });
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (typeof document === "undefined" || !document.hidden) void refresh();
-    }, POLL_MS);
-    const onVisibilityChange = () => {
-      if (!document.hidden) void refresh();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    setRefreshing(isLiveFeedRefreshing());
+    const cached = getCachedLiveFeed();
+    if (
+      cached &&
+      cached.reachable !== false &&
+      parseLiveTimestamp(cached.fetchedAt) >= parseLiveTimestamp(initial.fetchedAt)
+    ) {
+      setFeed(cached);
+    } else {
+      const seeded = seedLiveFeed(initial);
+      setFeed(seeded);
+    }
+
+    const unsubFeed = subscribeLiveFeed((next) => {
+      setFeed((prev) => {
+        if (next.reachable === false && prev.matches.length > 0) {
+          return { ...prev, reachable: false, fetchedAt: next.fetchedAt };
+        }
+        return next;
+      });
+    });
+    const unsubRefreshing = subscribeLiveRefreshing(setRefreshing);
+    void fetchSharedLiveFeed();
+
     return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      controllerRef.current?.abort();
+      unsubFeed();
+      unsubRefreshing();
     };
-  }, [refresh]);
+  }, [initial]);
 
   const matches = feed.matches;
   const nextClock = upcoming[0]?.clock ?? "";
@@ -158,7 +164,7 @@ export function LiveArena({
                 {matches.length > 0 ? (
                   <span className="inline-flex items-center gap-1.5 text-red-400">
                     <Radio className="size-3.5" />
-                    Live Match Centre · 20s Auto-Sync
+                    Live Match Centre · 15s Auto-Sync
                   </span>
                 ) : nextClock ? (
                   <span className="inline-flex items-center gap-1.5 text-amber-400" suppressHydrationWarning>
@@ -166,7 +172,7 @@ export function LiveArena({
                     Next Session · {nextClock} KST{countdown ? ` · ${countdown}` : ""}
                   </span>
                 ) : (
-                  <span className="text-zinc-400">Live Match Centre · 20s Auto-Sync</span>
+                  <span className="text-zinc-400">Live Match Centre · 15s Auto-Sync</span>
                 )}
               </div>
               <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -188,7 +194,7 @@ export function LiveArena({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void refresh()}
+                onClick={() => void refresh(true)}
                 disabled={refreshing}
                 className="border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white"
               >
@@ -434,6 +440,7 @@ export function LiveArena({
               pstCode={active.pstCode}
               playerNames={[sideA?.name ?? "Player 1", sideB?.name ?? "Player 2"]}
               refreshKey={feed.fetchedAt}
+              freshTick={manualRefreshTick}
             />
           </Card>
         </div>

@@ -1,7 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
+import {
+  fetchSharedLiveFeed,
+  getCachedLiveFeed,
+  isLiveFeedRefreshing,
+  parseLiveTimestamp,
+  subscribeLiveFeed,
+  subscribeLiveRefreshing,
+} from "@/lib/live-client";
 import { HomeFeaturedLive } from "./home-featured-live";
 import { HomeFixturesCard } from "./home-fixtures-card";
 import type { HomeDaySlice, HomeFixtureRow, HomeLeadStory, HomeLiveCard } from "./home-types";
@@ -81,6 +90,9 @@ function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
     awayNation: s1?.nation ?? null,
     homeScore: s0?.setsWon ?? s0?.points ?? null,
     awayScore: s1?.setsWon ?? s1?.points ?? null,
+    homeLivePoints: s0?.points ?? null,
+    awayLivePoints: s1?.points ?? null,
+    liveSetNo: card.latestSetNo > 0 ? card.latestSetNo : null,
     homeWon: false,
     awayWon: false,
     homeAvg: s0?.average ?? null,
@@ -91,6 +103,7 @@ function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
 export function HomeArenaHub({
   initialLive,
   initialFeedReachable = true,
+  initialFetchedAt = "",
   days,
   teamFallback,
   leadStory,
@@ -99,37 +112,23 @@ export function HomeArenaHub({
 }: {
   initialLive: HomeLiveCard[];
   initialFeedReachable?: boolean;
+  initialFetchedAt?: string;
   days: HomeDaySlice[];
   teamFallback: HomeFixtureRow[];
   leadStory: HomeLeadStory | null;
   leftRailSlot: React.ReactNode;
   rightRailSlot: React.ReactNode;
 }) {
+  const router = useRouter();
   const [liveCards, setLiveCards] = useState<HomeLiveCard[]>(initialLive);
   const [feedReachable, setFeedReachable] = useState<boolean>(initialFeedReachable);
   const [focusedKey, setFocusedKey] = useState<string>(initialLive[0]?.key ?? "");
   const [refreshing, setRefreshing] = useState(false);
-  const pollSeqRef = useRef(0);
-  const controllerRef = useRef<AbortController | null>(null);
-  const mountedRef = useRef(true);
+  const liveKeysSigRef = useRef<string>(initialLive.map((c) => c.key).sort().join("|"));
+  const lastRouterRefreshRef = useRef(0);
 
-  const poll = useCallback(async (force = false) => {
-    if (!force && typeof document !== "undefined" && document.hidden) return;
-    controllerRef.current?.abort();
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    const seq = ++pollSeqRef.current;
-    setRefreshing(true);
-
-    try {
-      const res = await fetch("/api/live", { cache: "no-store", signal: controller.signal });
-      if (!mountedRef.current || seq !== pollSeqRef.current) return;
-      if (!res.ok) {
-        setFeedReachable(false);
-        return;
-      }
-      const data = (await res.json()) as LiveFeed;
-      if (!mountedRef.current || seq !== pollSeqRef.current) return;
+  const applyFeed = useCallback(
+    (data: LiveFeed) => {
       if (data.reachable === false || !Array.isArray(data.matches)) {
         setFeedReachable(false);
         return;
@@ -139,35 +138,46 @@ export function HomeArenaHub({
         const prevByKey = new Map(prev.map((c) => [c.key, c]));
         return data.matches.map((m, i) => liveMatchToCard(m, i, prevByKey.get(m.key)));
       });
-    } catch (err) {
-      if ((err as { name?: string })?.name === "AbortError") return;
-      if (mountedRef.current && seq === pollSeqRef.current) {
-        setFeedReachable(false);
+      const nextSig = data.matches
+        .map((m) => m.key)
+        .sort()
+        .join("|");
+      if (nextSig !== liveKeysSigRef.current) {
+        liveKeysSigRef.current = nextSig;
+        const now = Date.now();
+        if (now - lastRouterRefreshRef.current > 15_000) {
+          lastRouterRefreshRef.current = now;
+          router.refresh();
+        }
       }
-    } finally {
-      if (mountedRef.current && controllerRef.current === controller) {
-        controllerRef.current = null;
-        setRefreshing(false);
-      }
-    }
+    },
+    [router],
+  );
+
+  const refreshLive = useCallback((fresh = false) => {
+    void fetchSharedLiveFeed({ force: true, fresh });
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
-    void poll();
-    const timer = setInterval(() => void poll(), 20_000);
-    const onVisibilityChange = () => {
-      if (!document.hidden) void poll();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    setRefreshing(isLiveFeedRefreshing());
+    const cached = getCachedLiveFeed();
+    if (
+      cached &&
+      cached.reachable !== false &&
+      parseLiveTimestamp(cached.fetchedAt) >= parseLiveTimestamp(initialFetchedAt)
+    ) {
+      applyFeed(cached);
+    }
+
+    const unsubFeed = subscribeLiveFeed(applyFeed);
+    const unsubRefreshing = subscribeLiveRefreshing(setRefreshing);
+    void fetchSharedLiveFeed();
+
     return () => {
-      mountedRef.current = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      controllerRef.current?.abort();
-      controllerRef.current = null;
+      unsubFeed();
+      unsubRefreshing();
     };
-  }, [poll]);
+  }, [applyFeed, initialFetchedAt]);
 
   const featured = useMemo(
     () => liveCards.find((c) => c.key === focusedKey) ?? liveCards[0] ?? null,
@@ -210,6 +220,9 @@ export function HomeArenaHub({
             state: "live" as const,
             homeScore: hSide?.setsWon ?? row.homeScore,
             awayScore: aSide?.setsWon ?? row.awayScore,
+            homeLivePoints: hSide?.points ?? null,
+            awayLivePoints: aSide?.points ?? null,
+            liveSetNo: card.latestSetNo > 0 ? card.latestSetNo : null,
             href: card.pstCode ? `/matches/${encodeURIComponent(card.pstCode)}?live=1` : row.href,
           };
         }
@@ -261,12 +274,16 @@ export function HomeArenaHub({
             featured={featured}
             feedReachable={feedReachable}
             refreshing={refreshing}
-            onRefresh={() => void poll(true)}
+            onRefresh={() => refreshLive(true)}
             onSelectKey={setFocusedKey}
             upcomingToday={upcomingToday}
             leadStory={leadStory}
           />
-          <HomeFixturesCard days={reconciledDays} teamFallback={teamFallback} />
+          <HomeFixturesCard
+            days={reconciledDays}
+            teamFallback={teamFallback}
+            onRequestLiveRefresh={() => refreshLive(true)}
+          />
         </div>
 
         <aside

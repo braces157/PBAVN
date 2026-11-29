@@ -53,9 +53,9 @@ export {
 /** An archived match never changes once its set list is read. */
 const ARCHIVE = 86_400;
 /** A match still on the table can change between reads. */
-const IN_PLAY = 10;
+const IN_PLAY = 8;
 /** The live board itself. */
-const LIVE = 10;
+const LIVE = 8;
 
 const EMPTY_SCORECARD = (pstCode: string): Scorecard => ({ pstCode, sets: [], totals: [] });
 const EMPTY_INNINGS: SetInnings = { players: [], breaker: null, rows: [] };
@@ -102,10 +102,10 @@ export interface LiveBoard {
   reachable: boolean;
 }
 
-export async function getLiveBoard(tourCode = ""): Promise<LiveBoard> {
+export async function getLiveBoard(tourCode = "", revalidate = LIVE): Promise<LiveBoard> {
   const html = await fetchHtmlFragment(
     `/mob/contest_new/code_behind/live_info.asp?TourCode=${encodeURIComponent(tourCode)}&LangCode=en`,
-    { revalidate: LIVE, timeoutMs: 7_000, allowEmpty: true },
+    { revalidate, timeoutMs: 7_000, allowEmpty: true },
   );
   return { refs: parseLiveBoard(html), lines: visibleLines(html), reachable: html !== null };
 }

@@ -314,10 +314,10 @@ async function teamPlayerNames(): Promise<Map<string, string>> {
 }
 
 /** What the team terminal is publishing right now, if anything. */
-async function getTeamLive(): Promise<{ matches: LiveMatch[]; reachable: boolean }> {
+async function getTeamLive(revalidate = IN_PLAY): Promise<{ matches: LiveMatch[]; reachable: boolean }> {
   const html = await fetchTeamFragment("/mob/ko/live.asp", {
     method: "GET",
-    revalidate: 10,
+    revalidate,
     timeoutMs: 10_000,
   });
   if (html === null) return { matches: [], reachable: false };
@@ -331,16 +331,17 @@ async function getTeamLive(): Promise<{ matches: LiveMatch[]; reachable: boolean
   };
 }
 
-async function readLiveFeed(tourCode = ""): Promise<LiveFeed> {
+async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
+  const ttl = fresh ? 0 : IN_PLAY;
   // Both surfaces are read together: which one has a match is not known in
   // advance, and they cost one request each.
-  const [board, team] = await Promise.all([getLiveBoard(tourCode), getTeamLive()]);
+  const [board, team] = await Promise.all([getLiveBoard(tourCode, ttl), getTeamLive(ttl)]);
 
   const selected = board.refs.slice(0, MAX_MATCHES);
   const tourMatches = (
     await Promise.all(
       selected.map(async (ref) => {
-        const scorecard = await getScorecard(ref.pstCode, IN_PLAY);
+        const scorecard = await getScorecard(ref.pstCode, ttl);
         if (scorecard.sets.length === 0) return null;
         // Turn data is not fetched here: the list is polled every 20 seconds and
         // the scorecard already carries the set scores a live reader needs.
@@ -382,11 +383,13 @@ async function readLiveFeed(tourCode = ""): Promise<LiveFeed> {
  */
 const inFlight = new Map<string, Promise<LiveFeed>>();
 
-export function getLiveFeed(tourCode = ""): Promise<LiveFeed> {
-  const existing = inFlight.get(tourCode);
+export function getLiveFeed(tourCode = "", options: { fresh?: boolean } = {}): Promise<LiveFeed> {
+  const fresh = Boolean(options.fresh);
+  const flightKey = `${tourCode}:${fresh ? "1" : "0"}`;
+  const existing = inFlight.get(flightKey);
   if (existing) return existing;
 
-  const flight = readLiveFeed(tourCode).finally(() => inFlight.delete(tourCode));
-  inFlight.set(tourCode, flight);
+  const flight = readLiveFeed(tourCode, fresh).finally(() => inFlight.delete(flightKey));
+  inFlight.set(flightKey, flight);
   return flight;
 }
