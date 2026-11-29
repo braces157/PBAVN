@@ -51,9 +51,11 @@ function formatLocalKickoff(clock: string | undefined): string | undefined {
 export function HomeFixturesCard({
   days,
   teamFallback,
+  onRequestLiveRefresh,
 }: {
   days: HomeDaySlice[];
   teamFallback: HomeFixtureRow[];
+  onRequestLiveRefresh?: () => void;
 }) {
   const [dayKey, setDayKey] = useState<HomeDaySlice["key"]>("today");
   const [circuit, setCircuit] = useState<CircuitFilter>("ALL");
@@ -122,7 +124,13 @@ export function HomeFixturesCard({
           type="button"
           variant={liveOnly ? "destructive" : "outline"}
           size="sm"
-          onClick={() => setLiveOnly((v) => !v)}
+          onClick={() => {
+            setLiveOnly((v) => {
+              const next = !v;
+              if (next) onRequestLiveRefresh?.();
+              return next;
+            });
+          }}
           aria-pressed={liveOnly}
           className="h-9 gap-1.5 text-xs"
         >
@@ -198,25 +206,35 @@ export function HomeFixturesCard({
                       <i className={flagClass(row.homeNation)} aria-hidden="true" />
                     </div>
 
-                    <div className="mono flex items-center justify-center">
+                    <div className="mono flex flex-col items-center justify-center gap-0.5">
                       {isNext ? (
                         <span className="text-xs text-muted-foreground">vs</span>
                       ) : (
-                        <span
-                          className={`inline-flex min-w-[60px] items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold ${
-                            isLive
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-secondary text-foreground"
-                          }`}
-                        >
-                          <span className={isFinal && !row.homeWon && row.awayWon ? "opacity-45" : ""}>
-                            {row.homeScore ?? 0}
+                        <>
+                          <span
+                            className={`inline-flex min-w-[60px] items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold ${
+                              isLive
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-secondary text-foreground"
+                            }`}
+                          >
+                            <span className={isFinal && !row.homeWon && row.awayWon ? "opacity-45" : ""}>
+                              {row.homeScore ?? 0}
+                            </span>
+                            <span className="opacity-40">–</span>
+                            <span className={isFinal && !row.awayWon && row.homeWon ? "opacity-45" : ""}>
+                              {row.awayScore ?? 0}
+                            </span>
                           </span>
-                          <span className="opacity-40">–</span>
-                          <span className={isFinal && !row.awayWon && row.homeWon ? "opacity-45" : ""}>
-                            {row.awayScore ?? 0}
-                          </span>
-                        </span>
+                          {isLive &&
+                            row.homeLivePoints != null &&
+                            row.awayLivePoints != null && (
+                              <span className="text-[10px] font-medium text-red-600 dark:text-red-400">
+                                {row.liveSetNo ? `S${row.liveSetNo} · ` : ""}
+                                {row.homeLivePoints}–{row.awayLivePoints}
+                              </span>
+                            )}
+                        </>
                       )}
                     </div>
 

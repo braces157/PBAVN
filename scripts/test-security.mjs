@@ -11,6 +11,8 @@ import {
 } from "../src/lib/format.ts";
 import { setsWon } from "../src/lib/match.ts";
 import { detectNewsCategory } from "../src/lib/news.ts";
+import { persistTheme, readPreferredTheme, readSavedTheme } from "../src/lib/theme.ts";
+import { getCachedLiveFeed, seedLiveFeed } from "../src/lib/live-client.ts";
 
 let passed = 0;
 function check(name, fn) {
@@ -117,6 +119,83 @@ check("image proxy rewrites skip single-dot and parent traversal segments", () =
     eventArtUrl("https://pbatour.org/resources/upload/board/../secret/a.jpg", 768),
     "https://pbatour.org/resources/upload/board/../secret/a.jpg",
   );
+});
+
+check("theme persistence survives blocked localStorage via cookie fallback under dark OS", () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevLocation = globalThis.location;
+  let cookieJar = "";
+
+  const throwingStorage = {
+    getItem() {
+      throw new Error("SecurityError");
+    },
+    setItem() {
+      throw new Error("SecurityError");
+    },
+  };
+
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: throwingStorage,
+      sessionStorage: throwingStorage,
+      matchMedia: () => ({ matches: true }),
+    },
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      get cookie() {
+        return cookieJar;
+      },
+      set cookie(next) {
+        const pair = String(next).split(";")[0];
+        cookieJar = pair;
+      },
+    },
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: { protocol: "https:" },
+  });
+
+  try {
+    assert.equal(readSavedTheme(), null);
+    assert.equal(readPreferredTheme(), "dark");
+    persistTheme("light");
+    assert.equal(readSavedTheme(), "light");
+    assert.equal(readPreferredTheme(), "light");
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else Object.defineProperty(globalThis, "window", { configurable: true, value: prevWindow });
+    if (prevDocument === undefined) delete globalThis.document;
+    else Object.defineProperty(globalThis, "document", { configurable: true, value: prevDocument });
+    if (prevLocation === undefined) delete globalThis.location;
+    else Object.defineProperty(globalThis, "location", { configurable: true, value: prevLocation });
+  }
+});
+
+check("shared live client store keeps newer feed over older SSR initial payload", () => {
+  const newer = {
+    available: true,
+    matches: [],
+    reachable: true,
+    lines: [],
+    fetchedAt: "2026-11-29T14:20:00.000Z",
+    source: "test",
+    origin: "tour-terminal",
+  };
+  const older = {
+    ...newer,
+    fetchedAt: "2026-11-29T14:19:00.000Z",
+    origin: "none",
+  };
+
+  assert.equal(seedLiveFeed(newer).fetchedAt, newer.fetchedAt);
+  assert.equal(seedLiveFeed(older).fetchedAt, newer.fetchedAt);
+  assert.equal(getCachedLiveFeed()?.fetchedAt, newer.fetchedAt);
 });
 
 console.log(`\n${passed}/${passed} security & regression checks passed`);

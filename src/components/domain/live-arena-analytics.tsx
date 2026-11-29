@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MatchSet, MatchTotalRow, SetInnings } from "@/lib/pba/scoreboard-parse";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -20,15 +20,18 @@ export function LiveArenaAnalytics({
   pstCode,
   playerNames,
   refreshKey,
+  freshTick = 0,
 }: {
   pstCode: string;
   playerNames: [string, string];
   refreshKey: string;
+  freshTick?: number;
 }) {
   const [tab, setTab] = useState<AnalyticsTab>("race");
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
   const [detail, setDetail] = useState<LiveDetailPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const lastFreshTickRef = useRef(freshTick);
 
   useEffect(() => {
     setSelectedSet(null);
@@ -41,8 +44,12 @@ export function LiveArenaAnalytics({
     }
     const controller = new AbortController();
     setLoading(true);
+    const isFresh = freshTick !== lastFreshTickRef.current;
+    lastFreshTickRef.current = freshTick;
     const setQuery = selectedSet !== null ? `&set=${selectedSet}` : "";
-    fetch(`/api/live/detail?pstCode=${encodeURIComponent(pstCode)}${setQuery}`, {
+    const freshQuery = isFresh ? "&fresh=1" : "";
+    fetch(`/api/live/detail?pstCode=${encodeURIComponent(pstCode)}${setQuery}${freshQuery}`, {
+      cache: "no-store",
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -55,7 +62,7 @@ export function LiveArenaAnalytics({
       });
 
     return () => controller.abort();
-  }, [pstCode, refreshKey, selectedSet]);
+  }, [pstCode, refreshKey, selectedSet, freshTick]);
 
   const rows = detail?.innings?.rows ?? [];
   const target = detail?.latestTarget ?? 15;

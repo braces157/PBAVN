@@ -3,6 +3,7 @@
 
 :root,
 [data-theme="light"] {
+  color-scheme: only light;
   --background: #fafafa;
   --foreground: #09090b;
   --card: #ffffff;
@@ -76,6 +77,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --background: #09090b;
   --foreground: #fafafa;
   --card: #111114;
@@ -141,6 +143,77 @@
   --red: var(--live);
   --yellow-ink: var(--gold);
   --white-ball: #fbfaf6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #09090b;
+    --foreground: #fafafa;
+    --card: #111114;
+    --card-foreground: #fafafa;
+    --popover: #111114;
+    --popover-foreground: #fafafa;
+    --primary: #fafafa;
+    --primary-foreground: #09090b;
+    --secondary: #18181b;
+    --secondary-foreground: #fafafa;
+    --muted-bg: #18181b;
+    --muted-foreground: #a1a1aa;
+    --accent: #27272a;
+    --accent-foreground: #fafafa;
+    --destructive: #ef4444;
+    --border: #27272a;
+    --input: #27272a;
+    --ring: #d4d4d8;
+
+    --bg: var(--background);
+    --surface: var(--card);
+    --surface-2: var(--secondary);
+    --hover: #1f1f24;
+    --ink: var(--foreground);
+    --ink-2: #a1a1aa;
+    --ink-3: #71717a;
+    --line: var(--border);
+    --line-2: #3f3f46;
+
+    --arena: #111114;
+    --arena-2: #18181b;
+    --arena-line: rgba(255, 255, 255, 0.1);
+    --arena-muted: #a1a1aa;
+
+    --pba: #60a5fa;
+    --lpba: #f472b6;
+    --live: #ef4444;
+    --gold: #fbbf24;
+    --gold-bright: #fbbf24;
+    --win: #4ade80;
+    --loss: #f87171;
+    --cloth: #3b82f6;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.65);
+
+    --panel: var(--surface);
+    --bar: var(--surface-2);
+    --bar-2: #18181b;
+    --row-alt: #131317;
+    --text: var(--ink);
+    --text-2: var(--ink-2);
+    --muted: var(--ink-3);
+    --nav: var(--arena);
+    --nav-2: var(--arena-2);
+    --nav-text: #a1a1aa;
+    --link: var(--pba);
+    --yellow: var(--gold-bright);
+    --paper: var(--surface);
+    --paper-2: var(--surface-2);
+    --paper-3: var(--bar-2);
+    --hair: var(--line);
+    --red: var(--live);
+    --yellow-ink: var(--gold);
+    --white-ball: #fbfaf6;
+  }
 }
 
 @theme inline {
@@ -224,6 +297,8 @@
   }
 
   html {
+    background: var(--bg);
+    color: var(--ink);
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
   }

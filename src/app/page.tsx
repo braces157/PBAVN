@@ -739,6 +739,7 @@ export default async function HomePage() {
     <HomeArenaHub
       initialLive={initialLive}
       initialFeedReachable={feed.reachable}
+      initialFetchedAt={feed.fetchedAt}
       days={days}
       teamFallback={teamFallback}
       leadStory={leadStory}

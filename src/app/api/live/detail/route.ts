@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const pstCode = (searchParams.get("pstCode") ?? "").trim();
+  const fresh = searchParams.get("fresh") === "1";
   const requestedSetParam = searchParams.get("set");
   const requestedSet =
     requestedSetParam && /^\d{1,2}$/.test(requestedSetParam) ? Number(requestedSetParam) : null;
@@ -15,14 +16,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid match code" }, { status: 400 });
   }
 
-  const scorecard = await getScorecard(pstCode, IN_PLAY);
+  const ttl = fresh ? 0 : IN_PLAY;
+  const scorecard = await getScorecard(pstCode, ttl);
   const sets = scorecard.sets;
   const latestSet = sets.at(-1) ?? null;
 
   let chosenSet =
     requestedSet !== null ? sets.find((s) => s.setNo === requestedSet) ?? latestSet : latestSet;
   let innings = chosenSet?.pcgmCode
-    ? await getSetInnings(chosenSet.pcgmCode, IN_PLAY)
+    ? await getSetInnings(chosenSet.pcgmCode, ttl)
     : { players: [], breaker: null, rows: [] };
 
   // When the live set just opened (no completed inning sheet yet), fall back to the
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
     for (let i = sets.length - 2; i >= 0; i -= 1) {
       const candidate = sets[i];
       if (!candidate?.pcgmCode) continue;
-      const candidateInnings = await getSetInnings(candidate.pcgmCode, IN_PLAY);
+      const candidateInnings = await getSetInnings(candidate.pcgmCode, ttl);
       if (candidateInnings.rows.length > 0) {
         chosenSet = candidate;
         innings = candidateInnings;
@@ -54,7 +56,7 @@ export async function GET(request: Request) {
     },
     {
       headers: {
-        "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+        "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=8, must-revalidate",
       },
     },
   );
