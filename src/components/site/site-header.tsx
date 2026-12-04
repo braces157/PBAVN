@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { motion } from "motion/react";
 import { CommandSearch } from "@/components/ui/command-search";
 import type { LiveMatch } from "@/lib/pba/live";
 import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib/live-client";
+import { useLocale } from "@/lib/prefs";
 import { LogoLink } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { FollowingPopover } from "./following-popover";
@@ -20,20 +20,21 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/", label: "Matches" },
   { href: "/live", label: "Live", live: true },
+  { href: "/tournaments", label: "Tournaments" },
   { href: "/schedule", label: "Schedule" },
   { href: "/players", label: "Players" },
   { href: "/rankings", label: "Rankings" },
   { href: "/teams", label: "Team League" },
-  { href: "/compare", label: "Compare" },
   { href: "/records", label: "Stats" },
   { href: "/news", label: "News" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/" || pathname.startsWith("/matches/");
+  if (href === "/tournaments") return pathname === "/tournaments" || pathname.startsWith("/schedule/");
+  if (href === "/schedule") return pathname === "/schedule";
   if (href === "/teams") return pathname === "/teams" || pathname.startsWith("/teams/");
   if (href === "/players") return pathname === "/players" || pathname.startsWith("/players/");
-  if (href === "/compare") return pathname === "/compare" || pathname.startsWith("/compare/");
   if (href === "/records") return pathname === "/records" || pathname.startsWith("/records/");
   if (href === "/live") return pathname === "/live";
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -41,11 +42,13 @@ function isActive(pathname: string, href: string): boolean {
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const { locale, toggleLocale, t } = useLocale();
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
-  const [mounted, setMounted] = useState(false);
+  const [prefetched, setPrefetched] = useState<Record<string, true>>({});
+  const warmRoute = (href: string) =>
+    setPrefetched((prev) => (prev[href] ? prev : { ...prev, [href]: true }));
 
   useEffect(() => {
-    setMounted(true);
     const cached = getCachedLiveFeed();
     if (cached && cached.reachable !== false) {
       setLiveMatches(cached.matches);
@@ -58,10 +61,6 @@ export function SiteHeader() {
     void fetchSharedLiveFeed();
     return unsubscribe;
   }, []);
-
-  useEffect(() => {
-    void fetchSharedLiveFeed();
-  }, [pathname]);
 
   const liveCount = liveMatches.length;
 
@@ -78,6 +77,9 @@ export function SiteHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={prefetched[item.href] ? true : undefined}
+                  onMouseEnter={() => warmRoute(item.href)}
+                  onFocus={() => warmRoute(item.href)}
                   aria-current={active ? "page" : undefined}
                   className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13.5px] font-medium transition-colors ${
                     active
@@ -85,21 +87,13 @@ export function SiteHeader() {
                       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                   }`}
                 >
-                  {active &&
-                    (mounted ? (
-                      <motion.span
-                        layoutId="nav-active-pill"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 -z-10 rounded-lg bg-secondary"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span
-                        className="absolute inset-0 -z-10 rounded-lg bg-secondary"
-                        aria-hidden="true"
-                      />
-                    ))}
-                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      className="absolute inset-0 -z-10 rounded-lg bg-secondary transition-colors"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{t(item.label)}</span>
                   {item.live && liveCount > 0 && (
                     <span className="mono text-xs font-semibold text-red-600 dark:text-red-400">
                       {liveCount}
@@ -115,6 +109,15 @@ export function SiteHeader() {
         <div className="flex shrink-0 items-center gap-2">
           <CommandSearch />
           <FollowingPopover liveMatches={liveMatches} />
+          <button
+            type="button"
+            onClick={toggleLocale}
+            title={locale === "vi" ? "Switch to English" : "Chuyển sang Tiếng Việt"}
+            aria-label={locale === "vi" ? "Switch language to English" : "Switch language to Vietnamese"}
+            className="mono inline-flex h-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-card px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {locale.toUpperCase()}
+          </button>
           <ThemeToggle />
         </div>
       </div>
@@ -130,6 +133,9 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={prefetched[item.href] ? true : undefined}
+                onTouchStart={() => warmRoute(item.href)}
+                onMouseEnter={() => warmRoute(item.href)}
                 aria-current={active ? "page" : undefined}
                 className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium whitespace-nowrap transition-colors ${
                   active
@@ -137,7 +143,7 @@ export function SiteHeader() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span>{item.label}</span>
+                <span>{t(item.label)}</span>
                 {item.live && liveCount > 0 && (
                   <span className="mono text-[11px] font-semibold text-red-600 dark:text-red-400">
                     {liveCount}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GitBranch, List, Radio, Search, Trophy, X } from "lucide-react";
 import type { BracketMatch } from "@/lib/pba/bracket-parse";
 import {
@@ -93,6 +93,7 @@ export function BracketTree({
   );
   const [search, setSearch] = useState("");
   const [selectedPlayerKey, setSelectedPlayerKey] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const activeSection: BracketSection =
     tree.sections.find((s) => s.id === sectionId) ?? tree.sections[0];
@@ -118,6 +119,16 @@ export function BracketTree({
     [tracedPlayer],
   );
 
+  // Smoothly scroll straight to the traced player's highlighted match card in large draws.
+  useEffect(() => {
+    if (!tracedPlayer || !rootRef.current) return;
+    const timer = setTimeout(() => {
+      const el = rootRef.current?.querySelector<HTMLElement>('[data-traced="true"]');
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [tracedPlayer, sectionId, viewMode]);
+
   const focusPlayer = (hit: BracketPlayerHit) => {
     setSelectedPlayerKey(hit.key);
     setSearch(hit.name);
@@ -136,7 +147,7 @@ export function BracketTree({
   const champion = finalNode?.decided ? finalNode.sides.find((s) => s.won) ?? null : null;
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       {/* 1. Tournament Round Progress Ribbon (R128 -> Final) */}
       <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -149,7 +160,7 @@ export function BracketTree({
             </span>
           </div>
           {champion ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/35 bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
               <Trophy className="size-3.5" aria-hidden="true" />
               Champion: {champion.name}
             </span>
@@ -573,6 +584,7 @@ function BracketCard({
 
   const inner = (
     <div
+      data-traced={highlighted ? "true" : undefined}
       className={cn(
         "overflow-hidden rounded-lg border transition-all",
         fullWidth ? "w-full" : "w-[238px] shrink-0",

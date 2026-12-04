@@ -5,7 +5,7 @@ import { getRequestFailures } from "@/lib/pba/failures";
 import { getCurrentSeason, getSeasonList } from "@/lib/pba/service";
 import { PLAYER_LEAGUES, leagueByCode } from "@/lib/normalize";
 import { cleanDisplayText, cleanPlayerName, grouped, wonCompact, pick } from "@/lib/format";
-import { asset, isRealAsset } from "@/lib/pba/http";
+import { asset, isRealAsset, warmInBackground } from "@/lib/pba/http";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { RankingTable, type RankingCutline } from "@/components/domain/ranking-table";
 import { PlayerAvatar, NationPlate } from "@/components/ui/media";
@@ -39,22 +39,30 @@ export default async function RankingsPage({ searchParams }: PageProps) {
   const metric = params.metric === "point" ? "point" : "prize";
 
   const { tours, rows, tourCode, failures } = await trackFailures(async () => {
-    const tours = await getRankingTours({ leagueCode, season });
-    const validTour =
-      requestedTour !== "0" && tours.some((t) => String(t.TourCode) === requestedTour)
-        ? requestedTour
-        : "0";
-    const [rawRows, pointRows] = await Promise.all([
-      getRanking({
-        kind: metric === "point" ? "point" : "prize",
-        leagueCode,
-        season,
-        tourCode: validTour,
-      }),
-      metric === "prize"
-        ? getRanking({ kind: "point", leagueCode, season, tourCode: validTour })
-        : Promise.resolve([]),
-    ]);
+    let tours;
+    let validTour: string;
+    let rawRows;
+    let pointRows;
+
+    if (requestedTour === "0") {
+      validTour = "0";
+      [tours, rawRows, pointRows] = await Promise.all([
+        getRankingTours({ leagueCode, season }),
+        getRanking({ kind: metric, leagueCode, season, tourCode: "0" }),
+        metric === "prize"
+          ? getRanking({ kind: "point", leagueCode, season, tourCode: "0" })
+          : Promise.resolve([]),
+      ]);
+    } else {
+      tours = await getRankingTours({ leagueCode, season });
+      validTour = tours.some((t) => String(t.TourCode) === requestedTour) ? requestedTour : "0";
+      [rawRows, pointRows] = await Promise.all([
+        getRanking({ kind: metric, leagueCode, season, tourCode: validTour }),
+        metric === "prize"
+          ? getRanking({ kind: "point", leagueCode, season, tourCode: validTour })
+          : Promise.resolve([]),
+      ]);
+    }
     const imgByCode = new Map(
       pointRows.filter((r) => r.ImgURL).map((r) => [r.MemCode, r.ImgURL]),
     );
@@ -63,6 +71,24 @@ export default async function RankingsPage({ searchParams }: PageProps) {
     );
     return { tours, rows, tourCode: validTour, failures: getRequestFailures() };
   });
+
+  // Warm the adjacent season & alternate metric in RAM so filter switches are instant.
+  const altSeason = seasons.find((s) => s.SeasonCode !== season)?.SeasonCode;
+  const altMetric = metric === "prize" ? "point" : "prize";
+  warmInBackground(`rankings:${leagueCode}:${season}:${metric}`, () =>
+    Promise.all([
+      getRanking({ kind: altMetric, leagueCode, season, tourCode: "0" }),
+      ...(altSeason
+        ? [
+            getRankingTours({ leagueCode, season: altSeason }),
+            getRanking({ kind: metric, leagueCode, season: altSeason, tourCode: "0" }),
+            ...(metric === "prize"
+              ? [getRanking({ kind: "point", leagueCode, season: altSeason, tourCode: "0" })]
+              : []),
+          ]
+        : []),
+    ]),
+  );
 
   const podium = rows.slice(0, 3);
   const matchedTour = tours.find((t) => String(t.TourCode) === tourCode);

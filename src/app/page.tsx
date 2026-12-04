@@ -46,7 +46,7 @@ import { splitNewsHeadline } from "@/lib/news";
 import { translateArticleSummaries } from "@/lib/translate";
 import { HomeArenaHub } from "@/components/domain/home-arena-hub";
 import { HomeRankingsCard } from "@/components/domain/home-rankings-card";
-import { BarChart3, Calendar, ChevronRight, Scale, Trophy, Users } from "lucide-react";
+import { BarChart3, ChevronRight, Scale, Trophy, Users } from "lucide-react";
 import type {
   HomeCircuit,
   HomeDaySlice,
@@ -376,7 +376,7 @@ export default async function HomePage() {
     if (seenEv.has(ev.id)) continue;
     seenEv.add(ev.id);
     ribbonEvents.push(ev);
-    if (ribbonEvents.length >= 3) break;
+    if (ribbonEvents.length >= 5) break;
   }
 
   const pbaRankItems: HomeRankItem[] = pbaPointsRank.slice(0, 8).map((r) => ({
@@ -473,8 +473,8 @@ export default async function HomePage() {
       <Card className="overflow-hidden" aria-label="Active tournaments and circuits">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">Tournaments</h2>
-          <Link href="/schedule" className="text-xs font-medium text-[var(--pba)] hover:underline">
-            Calendar →
+          <Link href="/tournaments" className="text-xs font-medium text-[var(--pba)] hover:underline">
+            All stops →
           </Link>
         </div>
 
@@ -492,10 +492,17 @@ export default async function HomePage() {
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium text-foreground group-hover:text-[var(--pba)]">
+                    <div
+                      className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground group-hover:text-[var(--pba)]"
+                      title={ev.title}
+                    >
                       {shortTourTitle(ev.title)}
                     </div>
-                    <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="mono mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="font-semibold" style={{ color: leagueAccent(ev.league) }}>
+                        {leagueShort(ev.league) || mapCircuit(ev.league)}
+                      </span>
+                      <span aria-hidden="true">·</span>
                       {fmtRange(ev.start, ev.end)}
                     </div>
                   </div>
@@ -513,7 +520,6 @@ export default async function HomePage() {
               { href: "/teams", label: "PBA Team League", icon: Users },
               { href: "/records", label: "Season Stat Leaders", icon: BarChart3 },
               { href: "/compare", label: "Head-to-Head Compare", icon: Scale },
-              { href: "/schedule", label: "Full Tour Calendar", icon: Calendar },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -582,7 +588,9 @@ export default async function HomePage() {
                         {badge.code}
                       </span>
                     )}
-                    <span className="truncate">{shortClubName(team.shortName || team.name)}</span>
+                    <span className="truncate" title={team.name}>
+                      {shortClubName(team.shortName || team.name)}
+                    </span>
                   </Link>
                   <span className="mono text-right text-[11px] text-muted-foreground">
                     {team.wins}-{team.losses}

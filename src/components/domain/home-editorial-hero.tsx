@@ -11,16 +11,21 @@ import type { HomeFixtureRow, HomeLeadStory } from "./home-types";
 export function HomeEditorialHero({
   leadStory,
   upcomingToday,
+  upcomingDayLabel = "today",
+  upcomingIso = "",
   nextClock,
   countdown,
   feedReachable = true,
 }: {
   leadStory: HomeLeadStory | null;
   upcomingToday: HomeFixtureRow[];
+  upcomingDayLabel?: "today" | "tomorrow";
+  upcomingIso?: string;
   nextClock: string;
   countdown: string | null;
   feedReachable?: boolean;
 }) {
+  const isTomorrow = upcomingDayLabel === "tomorrow";
   const nextGroup = nextClock
     ? upcomingToday.filter((m) => m.clock === nextClock).slice(0, 3)
     : upcomingToday.slice(0, 3);
@@ -58,7 +63,9 @@ export function HomeEditorialHero({
               <Badge variant="secondary" className="gap-1.5 px-2 py-0.5 text-[11px]">
                 <Clock className="size-3 text-[var(--pba)]" />
                 <span suppressHydrationWarning>
-                  Next {nextClock} KST{countdown ? ` · ${countdown}` : ""}
+                  {isTomorrow
+                    ? `Tomorrow · ${nextClock} KST`
+                    : `Next ${nextClock} KST${countdown ? ` · ${countdown}` : ""}`}
                 </span>
               </Badge>
             ) : (
@@ -67,7 +74,10 @@ export function HomeEditorialHero({
               </Badge>
             )}
 
-            <h1 className="mt-3 text-xl font-semibold leading-snug tracking-tight text-foreground">
+            <h1
+              className="mt-3 line-clamp-4 text-xl font-semibold leading-snug tracking-tight text-foreground"
+              title={leadStory?.title}
+            >
               {leadStory ? leadStory.title : "Korean Professional 3-Cushion Billiards"}
             </h1>
 
@@ -97,9 +107,14 @@ export function HomeEditorialHero({
         <div className="border-t border-border bg-secondary/40 px-4 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-muted-foreground">
-              Queued at {nextClock} KST ({upcomingToday.length} today)
+              {isTomorrow
+                ? `Starts tomorrow at ${nextClock} KST (${upcomingToday.length} ${upcomingToday.length === 1 ? "match" : "matches"})`
+                : `Queued at ${nextClock} KST (${upcomingToday.length} today)`}
             </span>
-            <Link href="/schedule" className="font-medium text-[var(--pba)] hover:underline">
+            <Link
+              href={upcomingIso ? `/schedule?day=${upcomingIso}` : "/schedule"}
+              className="font-medium text-[var(--pba)] hover:underline"
+            >
               Full schedule →
             </Link>
           </div>

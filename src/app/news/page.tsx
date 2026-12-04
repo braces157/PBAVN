@@ -222,7 +222,7 @@ function LeadPressCard({ article }: { article: SummarizedArticle }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("tag", tag.cls)}>{tag.label}</span>
             {article.featured && (
-              <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
               </span>
             )}
@@ -283,7 +283,7 @@ function PressCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn("tag", tag.cls)}>{tag.label}</span>
             {article.featured && (
-              <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
               </span>
             )}

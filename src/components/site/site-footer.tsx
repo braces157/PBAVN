@@ -54,8 +54,13 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/tournaments" className="hover:text-foreground">
+                Tournaments &amp; Draws
+              </Link>
+            </li>
+            <li>
               <Link href="/schedule" className="hover:text-foreground">
-                Tournament Calendar
+                Daily Schedule
               </Link>
             </li>
             <li>

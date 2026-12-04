@@ -253,10 +253,33 @@ export function HomeArenaHub({
     () => reconciledDays.find((d) => d.key === "today") ?? reconciledDays[0],
     [reconciledDays],
   );
-  const upcomingToday = useMemo(
-    () => (todaySlice?.rows ?? []).filter((r) => r.state === "next"),
-    [todaySlice],
+  const tomorrowSlice = useMemo(
+    () => reconciledDays.find((d) => d.key === "tomorrow"),
+    [reconciledDays],
   );
+  const { upcomingMatches, upcomingDayLabel, upcomingIso } = useMemo(() => {
+    const todayNext = (todaySlice?.rows ?? []).filter((r) => r.state === "next");
+    if (todayNext.length > 0) {
+      return {
+        upcomingMatches: todayNext,
+        upcomingDayLabel: "today" as const,
+        upcomingIso: todaySlice?.iso ?? "",
+      };
+    }
+    const tomorrowNext = (tomorrowSlice?.rows ?? []).filter((r) => r.state === "next");
+    if (tomorrowNext.length > 0) {
+      return {
+        upcomingMatches: tomorrowNext,
+        upcomingDayLabel: "tomorrow" as const,
+        upcomingIso: tomorrowSlice?.iso ?? "",
+      };
+    }
+    return {
+      upcomingMatches: [] as HomeFixtureRow[],
+      upcomingDayLabel: "today" as const,
+      upcomingIso: todaySlice?.iso ?? "",
+    };
+  }, [todaySlice, tomorrowSlice]);
 
   return (
     <div className="wrap py-5 pb-12">
@@ -276,7 +299,9 @@ export function HomeArenaHub({
             refreshing={refreshing}
             onRefresh={() => refreshLive(true)}
             onSelectKey={setFocusedKey}
-            upcomingToday={upcomingToday}
+            upcomingToday={upcomingMatches}
+            upcomingDayLabel={upcomingDayLabel}
+            upcomingIso={upcomingIso}
             leadStory={leadStory}
           />
           <HomeFixturesCard
