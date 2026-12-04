@@ -1,8 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Clock, ExternalLink, Radio, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Clock,
+  ExternalLink,
+  LayoutGrid,
+  Maximize2,
+  Radio,
+  RefreshCw,
+  Star,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
 import {
   fetchSharedLiveFeed,
@@ -13,6 +24,8 @@ import {
   subscribeLiveFeed,
   subscribeLiveRefreshing,
 } from "@/lib/live-client";
+import { useFollowing } from "@/lib/following";
+import { formatKickoffDisplay, playScoreChime, useLocale, useTimeMode } from "@/lib/prefs";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,6 +83,20 @@ export function LiveArena({
   const [refreshing, setRefreshing] = useState(false);
   const [manualRefreshTick, setManualRefreshTick] = useState(0);
   const [countdown, setCountdown] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"focus" | "grid">("focus");
+  const [followingOnly, setFollowingOnly] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const prevScoresRef = useRef<Map<string, string>>(new Map());
+
+  const { players: followedPlayers } = useFollowing();
+  const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
+  const { t } = useLocale();
+
+  const followedCodes = useMemo(() => new Set(followedPlayers.map((p) => p.code)), [followedPlayers]);
+  const followedNames = useMemo(
+    () => new Set(followedPlayers.map((p) => p.name.trim().toLowerCase())),
+    [followedPlayers],
+  );
 
   const refresh = useCallback(async (fresh = false) => {
     if (fresh) setManualRefreshTick((n) => n + 1);
@@ -107,7 +134,34 @@ export function LiveArena({
     };
   }, [initial]);
 
-  const matches = feed.matches;
+  const allMatches = feed.matches;
+  const matches = useMemo(() => {
+    if (!followingOnly || followedPlayers.length === 0) return allMatches;
+    return allMatches.filter((m) =>
+      m.sides.some(
+        (s) =>
+          (s.memCode && followedCodes.has(s.memCode)) ||
+          followedNames.has(s.name.trim().toLowerCase()),
+      ),
+    );
+  }, [allMatches, followingOnly, followedPlayers.length, followedCodes, followedNames]);
+
+  // Chime gently when a point or set changes on any active table while sound alerts are on.
+  useEffect(() => {
+    const nextMap = new Map<string, string>();
+    let scored = false;
+    for (const m of matches) {
+      const sig = m.sides.map((s) => `${s.setsWon ?? 0}:${s.points ?? 0}`).join("|");
+      nextMap.set(m.key, sig);
+      const prev = prevScoresRef.current.get(m.key);
+      if (prev && prev !== sig) scored = true;
+    }
+    if (soundOn && scored && prevScoresRef.current.size > 0) {
+      playScoreChime();
+    }
+    prevScoresRef.current = nextMap;
+  }, [matches, soundOn]);
+
   const nextClock = upcoming[0]?.clock ?? "";
 
   useEffect(() => {
@@ -190,6 +244,78 @@ export function LiveArena({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {allMatches.length > 1 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setViewMode((v) => (v === "focus" ? "grid" : "focus"))}
+                  className="border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white"
+                >
+                  {viewMode === "grid" ? (
+                    <>
+                      <Maximize2 className="size-3.5" />
+                      {t("Focus view")}
+                    </>
+                  ) : (
+                    <>
+                      <LayoutGrid className="size-3.5" />
+                      {t("Grid view")}
+                    </>
+                  )}
+                </Button>
+              )}
+              {followedPlayers.length > 0 && allMatches.length > 0 && (
+                <Button
+                  type="button"
+                  variant={followingOnly ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setFollowingOnly((v) => !v)}
+                  className={
+                    followingOnly
+                      ? "bg-amber-500 text-zinc-950 hover:bg-amber-400"
+                      : "border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white"
+                  }
+                >
+                  <Star className="size-3.5" />
+                  {t("Following")}
+                </Button>
+              )}
+              {allMatches.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSoundOn((v) => {
+                      const next = !v;
+                      if (next) playScoreChime();
+                      return next;
+                    });
+                  }}
+                  aria-pressed={soundOn}
+                  title={t("Sound alerts")}
+                  className={`border-zinc-700 bg-zinc-900 hover:bg-zinc-800 ${
+                    soundOn ? "border-amber-500/50 text-amber-400" : "text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {soundOn ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
+                  <span className="hidden sm:inline">{soundOn ? "Chime on" : "Chime"}</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={toggleTimeMode}
+                title={timeMode === "local" ? t("Local time") : t("KST time")}
+                className="border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white"
+              >
+                <Clock className="size-3.5" />
+                <span className="mono uppercase" suppressHydrationWarning>
+                  {timeHydrated ? (timeMode === "local" ? "Local" : "KST") : "KST"}
+                </span>
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -273,7 +399,17 @@ export function LiveArena({
                 >
                   <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-zinc-400">
                     <span className="text-amber-400">Table {idx + 1} · {item.circuit}</span>
-                    <span className="mono text-zinc-200">{item.clock || "KST"}</span>
+                    {(() => {
+                      const kickoff = formatKickoffDisplay(item.clock, {
+                        mode: timeMode,
+                        hydrated: timeHydrated,
+                      });
+                      return (
+                        <span className="mono text-zinc-200" title={kickoff.title} suppressHydrationWarning>
+                          {kickoff.primary}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <div className="truncate text-sm font-medium text-white">{item.home}</div>
                   <div className="mt-0.5 truncate text-sm font-medium text-zinc-300">{item.away}</div>
@@ -285,7 +421,91 @@ export function LiveArena({
         </div>
       </section>
 
-      {active && (
+      {viewMode === "grid" && matches.length > 0 ? (
+        <div className="wrap pt-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-label="Multi-table live grid">
+            {matches.map((m, idx) => {
+              const sA = m.sides[0];
+              const sB = m.sides[1];
+              const setA = m.fixtureScore ? m.fixtureScore[0] : sA?.setsWon ?? 0;
+              const setB = m.fixtureScore ? m.fixtureScore[1] : sB?.setsWon ?? 0;
+              const pA = sA?.points ?? setA;
+              const pB = sB?.points ?? setB;
+              return (
+                <Card key={m.key} className="overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2.5 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                      <Radio className="size-3 text-red-500" />
+                      {m.competition ? m.venue || "Team Arena" : `Table ${idx + 1}`}
+                      {m.latestSet.setNo > 0 ? ` · Set ${m.latestSet.setNo}` : ""}
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedKey(m.key);
+                          setViewMode("focus");
+                        }}
+                        className="cursor-pointer font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        Focus
+                      </button>
+                      {m.pstCode && (
+                        <Link
+                          href={`/matches/${m.pstCode}?live=1`}
+                          className="font-medium text-[var(--pba)] hover:underline"
+                        >
+                          Card →
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-5">
+                    <div className="min-w-0">
+                      <div className="truncate text-base font-semibold text-foreground">
+                        {sA?.name ?? "Player 1"}
+                      </div>
+                      <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                        Sets {setA}
+                        {sA?.innings != null ? ` · ${sA.innings} inn` : ""}
+                      </div>
+                    </div>
+                    <div className="mono inline-flex items-center gap-2 text-2xl font-bold">
+                      <span
+                        className={`min-w-[46px] rounded-lg border px-2.5 py-1.5 text-center ${
+                          pA > pB
+                            ? "border-blue-500/40 bg-blue-500/10 text-[var(--pba)]"
+                            : "border-border bg-secondary text-foreground"
+                        }`}
+                      >
+                        <RollingNumber value={pA} />
+                      </span>
+                      <span
+                        className={`min-w-[46px] rounded-lg border px-2.5 py-1.5 text-center ${
+                          pB > pA
+                            ? "border-blue-500/40 bg-blue-500/10 text-[var(--pba)]"
+                            : "border-border bg-secondary text-foreground"
+                        }`}
+                      >
+                        <RollingNumber value={pB} />
+                      </span>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <div className="truncate text-base font-semibold text-foreground">
+                        {sB?.name ?? "Player 2"}
+                      </div>
+                      <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                        Sets {setB}
+                        {sB?.innings != null ? ` · ${sB.innings} inn` : ""}
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      ) : active ? (
         <div className="wrap pt-6">
           <Card className="overflow-hidden" aria-label="Selected live match centre">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
@@ -444,7 +664,7 @@ export function LiveArena({
             />
           </Card>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

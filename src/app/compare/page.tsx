@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getHeadToHead, getPlayerSeasonStats, getPlayers } from "@/lib/pba/api";
@@ -13,11 +14,13 @@ import {
   type Player,
 } from "@/lib/normalize";
 import { average, cleanPlayerName, grouped, percent, pick } from "@/lib/format";
-import { asset, isRealAsset } from "@/lib/pba/http";
+import { asset, isRealAsset, warmInBackground } from "@/lib/pba/http";
 import { PlayerAvatar, NationPlate } from "@/components/ui/media";
 import { Chip, EmptyState, SectionHeading, cn } from "@/components/ui/primitives";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { ComparePicker } from "@/components/domain/compare-picker";
+import { H2HMeetings, H2HMeetingsSkeleton } from "@/components/domain/h2h-meetings";
+import { ShareButton } from "@/components/ui/share-button";
 import type { RawHeadToHead } from "@/lib/pba/types";
 
 export const revalidate = 900;
@@ -189,6 +192,29 @@ export default async function ComparePage({ searchParams }: PageProps) {
         : Promise.resolve([]),
     ]);
 
+    // Silently warm All-Time H2H & recent seasons in RAM so switching Season/All-Time is instant.
+    if (codeA && codeB) {
+      const warmSeasons = seasons.filter((s) => s.SeasonCode !== seasonCode);
+      warmInBackground(`compare:${codeA}:${codeB}:${sharedType ?? ""}`, () =>
+        Promise.all([
+          ...(sharedType && !isAllSeasons
+            ? warmSeasons.map((s) =>
+                getHeadToHead({
+                  memberCode1: codeA,
+                  memberCode2: codeB,
+                  seasonCode: s.SeasonCode,
+                  pbaType: sharedType,
+                }),
+              )
+            : []),
+          ...warmSeasons.slice(0, 4).flatMap((s) => [
+            getPlayerSeasonStats({ memCode: codeA, seasonCode: s.SeasonCode, pbaType: pbaTypeA }),
+            getPlayerSeasonStats({ memCode: codeB, seasonCode: s.SeasonCode, pbaType: pbaTypeB }),
+          ]),
+        ]),
+      );
+    }
+
     return {
       seasons,
       seasonCode,
@@ -196,6 +222,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
       isAllSeasons,
       codeA,
       codeB,
+      rawA,
       playerA,
       playerB,
       sharedType,
@@ -214,6 +241,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
     isAllSeasons,
     codeA,
     codeB,
+    rawA,
     playerA,
     playerB,
     sharedType,
@@ -252,22 +280,30 @@ export default async function ComparePage({ searchParams }: PageProps) {
           />
 
           {(playerA || playerB) && seasons.length > 0 && (
-            <FilterRow
-              label="Season"
-              basePath="/compare"
-              paramKey="season"
-              active={seasonParam}
-              params={{
-                a: playerA?.code ?? params.a,
-                b: playerB?.code ?? params.b,
-                q1: !playerA && q1 ? q1 : undefined,
-                q2: !playerB && q2 ? q2 : undefined,
-              }}
-              options={[
-                { value: "all", label: "All-Time" },
-                ...seasons.map((s) => ({ value: s.SeasonCode, label: s.SeasonTitle || s.SeasonCode })),
-              ]}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <FilterRow
+                label="Season"
+                basePath="/compare"
+                paramKey="season"
+                active={seasonParam}
+                params={{
+                  a: playerA?.code ?? params.a,
+                  b: playerB?.code ?? params.b,
+                  q1: !playerA && q1 ? q1 : undefined,
+                  q2: !playerB && q2 ? q2 : undefined,
+                }}
+                options={[
+                  { value: "all", label: "All-Time" },
+                  ...seasons.map((s) => ({ value: s.SeasonCode, label: s.SeasonTitle || s.SeasonCode })),
+                ]}
+              />
+              {playerA && playerB && (
+                <ShareButton
+                  title={`${playerA.name} vs ${playerB.name} — PBA Head-to-Head`}
+                  text={`Compare ${playerA.name} vs ${playerB.name} on PBA Hub`}
+                />
+              )}
+            </div>
           )}
         </div>
       </PageHeader>
@@ -441,6 +477,23 @@ export default async function ComparePage({ searchParams }: PageProps) {
                     })}
                   </ul>
                 </div>
+
+                {codeA && codeB && playerA && playerB && sharedType && (
+                  <Suspense fallback={<H2HMeetingsSkeleton />}>
+                    <H2HMeetings
+                      codeA={codeA}
+                      nameAEn={rawA?.PlayerNameEN}
+                      nameAEnShort={rawA?.PlayerNameENShort}
+                      nameA={playerA.name}
+                      codeB={codeB}
+                      nameB={playerB.name}
+                      pbaType={sharedType}
+                      seasonCodes={
+                        isAllSeasons ? seasons.map((s) => s.SeasonCode) : [seasonCode]
+                      }
+                    />
+                  </Suspense>
+                )}
               </section>
             ) : (
               playerA &&

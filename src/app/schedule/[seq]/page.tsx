@@ -2,33 +2,39 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { getTournamentDetail } from "@/lib/pba/api";
+import { getRanking, getTournamentDetail } from "@/lib/pba/api";
 import { getEventMatches, type BracketMatch } from "@/lib/pba/bracket";
 import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName } from "@/lib/pba/service";
 import type { TeamFixture } from "@/lib/pba/team-matches";
 import { calendarEvent, calendarEvents, type CalendarEvent } from "@/lib/pba/calendar";
 import { getLiveFeed, type LiveMatch } from "@/lib/pba/live";
 import { leagueByCode, normalizeEvent, type EventStatus } from "@/lib/normalize";
-import type { RawTournamentDetail } from "@/lib/pba/types";
+import type { RawRankingRow, RawTournamentDetail } from "@/lib/pba/types";
 import {
   cleanDisplayText,
+  cleanPlayerName,
   clockLabel,
   dayCount,
   dayKeys,
   dayOfEvent,
   fmtRange,
+  grouped,
   hasHangul,
   isPlaceholder,
   kstDay,
   romanizeKoreanName,
   stampDay,
+  wonCompact,
 } from "@/lib/format";
-import { ArrowRight, ExternalLink, Radio } from "lucide-react";
-import { EventCrest } from "@/components/ui/media";
-import { Chip, EmptyState, LiveChip, Panel, TabStrip, TextLink, cn } from "@/components/ui/primitives";
+import { ArrowRight, ExternalLink, Radio, Trophy } from "lucide-react";
+import { EventCrest, NationPlate, TeamLogo } from "@/components/ui/media";
+import { EmptyState, LiveChip, Panel, RankBadge, TabStrip, TextLink, cn } from "@/components/ui/primitives";
+import { ShareButton } from "@/components/ui/share-button";
 import { BracketTree } from "@/components/domain/bracket-tree";
 import { FixtureBoard, type FixtureClub } from "@/components/domain/fixture-board";
+import { StandingsTable } from "@/components/domain/standings-table";
 import { NowNextStrip, LiveIdle, type NextFixture } from "@/components/domain/now-next";
+import { groupFixturesByMatchday } from "@/lib/team-fixtures";
 
 export const revalidate = 300;
 
@@ -37,7 +43,7 @@ interface PageProps {
   searchParams: Promise<{ all?: string; tab?: string }>;
 }
 
-const TABS = ["fixtures", "bracket", "overview"] as const;
+const TABS = ["fixtures", "bracket", "standings", "overview"] as const;
 type Tab = (typeof TABS)[number];
 
 const loadDetail = cache((seq: string) => getTournamentDetail(seq));
@@ -91,13 +97,15 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   const tab: Tab =
     search.tab === "overview"
       ? "overview"
-      : isTeamLeague && (search.tab === "fixtures" || search.tab === "results")
-        ? "fixtures"
-        : defaultTab;
+      : search.tab === "standings"
+        ? "standings"
+        : isTeamLeague && (search.tab === "fixtures" || search.tab === "results")
+          ? "fixtures"
+          : defaultTab;
 
   const matchCode = detail && /^\d+$/.test(detail.MATCH_CODE ?? "") ? detail.MATCH_CODE : "";
 
-  const [teamEvent, matches, feed] = await Promise.all([
+  const [teamEvent, matches, feed, eventRankings] = await Promise.all([
     isTeamLeague && matchCode
       ? getEventTeamFixtures({ matchCode, seasonCode: entry.season })
       : Promise.resolve(null),
@@ -109,6 +117,25 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       : entry.status === "live"
         ? getLiveFeed()
         : Promise.resolve(null),
+    !isTeamLeague && matchCode && tab === "standings"
+      ? getRanking({
+          kind: "prize",
+          leagueCode: entry.league,
+          season: entry.season,
+          tourCode: matchCode,
+        })
+          .then((rows) =>
+            rows.length > 0
+              ? rows
+              : getRanking({
+                  kind: "point",
+                  leagueCode: entry.league,
+                  season: entry.season,
+                  tourCode: matchCode,
+                }),
+          )
+          .catch(() => [] as RawRankingRow[])
+      : Promise.resolve([] as RawRankingRow[]),
   ]);
 
   const liveMatch =
@@ -153,6 +180,8 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         tab={tab}
         matchCount={matches.length || fixtures.length}
         bracketCount={matches.length}
+        standingsCount={teamEvent?.standings.length ?? 0}
+        hasMatchCode={Boolean(matchCode)}
         today={today}
         keys={keys}
         sisterEvent={sisterEvent}
@@ -191,10 +220,14 @@ export default async function EventPage({ params, searchParams }: PageProps) {
             <div className="min-w-0">
               {tab === "overview" ? (
                 <OverviewPanel event={entry} facts={facts} days={days} />
+              ) : tab === "standings" ? (
+                isTeamLeague ? (
+                  <TeamStandingsPanel teamEvent={teamEvent} event={entry} />
+                ) : (
+                  <EventStandingsPanel rows={eventRankings} event={entry} />
+                )
               ) : isTeamLeague ? (
                 <TeamFixturesPanel
-                  seq={seq}
-                  showAll={showAll}
                   teamEvent={teamEvent}
                   matchCode={matchCode}
                   today={today}
@@ -216,7 +249,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
             <aside className="space-y-4">
               <EventQuickFacts event={entry} days={days} />
-              <DaysPanel entry={entry} keys={keys} today={today} />
+              <DaysPanel entry={entry} keys={keys} today={today} fixtures={fixtures} />
               <SiblingsPanel entry={entry} />
             </aside>
           </div>
@@ -232,6 +265,8 @@ function EventHeader({
   tab,
   matchCount,
   bracketCount,
+  standingsCount,
+  hasMatchCode,
   today,
   keys,
   sisterEvent,
@@ -241,6 +276,8 @@ function EventHeader({
   tab: Tab;
   matchCount: number;
   bracketCount: number;
+  standingsCount: number;
+  hasMatchCode: boolean;
   today: string;
   keys: string[];
   sisterEvent: CalendarEvent | null;
@@ -248,24 +285,32 @@ function EventHeader({
   const league = leagueByCode(entry.league);
   const days = dayCount(entry.start, entry.end);
   const dayNumber = keys.includes(today) ? keys.indexOf(today) + 1 : null;
+  const leagueDot =
+    entry.league.startsWith("LPBA")
+      ? "bg-pink-500"
+      : entry.league === "TLG"
+        ? "bg-zinc-400"
+        : entry.league === "PBA2" || entry.league === "PBA3"
+          ? "bg-amber-500"
+          : "bg-blue-500";
 
   return (
     <header className="border-b border-border bg-card">
       <div className="wrap">
         <nav className="flex flex-wrap items-center gap-1.5 py-3 text-xs text-muted-foreground" aria-label="Breadcrumb">
-          <Link href="/schedule" className="transition-colors hover:text-foreground">
-            Schedule
+          <Link href="/tournaments" className="transition-colors hover:text-foreground">
+            Tournaments
           </Link>
           <Separator />
           <Link
-            href={`/schedule?league=${entry.league}`}
+            href={`/tournaments?league=${entry.league}`}
             className="transition-colors hover:text-foreground"
           >
             {league.name}
           </Link>
           <Separator />
           <Link
-            href={`/schedule?season=${entry.season}&league=${entry.league}`}
+            href={`/tournaments?season=${entry.season}&league=${entry.league}`}
             className="transition-colors hover:text-foreground"
           >
             {entry.season}–{Number(entry.season) + 1}
@@ -282,10 +327,19 @@ function EventHeader({
             size="lg"
           />
           <div className="min-w-0 flex-1 basis-full sm:basis-[320px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusChip status={entry.status} dayNumber={dayNumber} />
-              <Chip tone={league.tone}>{league.name}</Chip>
-              {days && <span className="text-xs text-muted-foreground">{days}-day event</span>}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-[0.08em] text-foreground">
+                <span className={cn("h-2 w-2 rounded-full", leagueDot)} aria-hidden="true" />
+                {league.name}
+              </span>
+              <span aria-hidden="true" className="text-border">·</span>
+              <StatusKicker status={entry.status} dayNumber={dayNumber} />
+              {days && (
+                <>
+                  <span aria-hidden="true" className="text-border">·</span>
+                  <span className="text-muted-foreground">{days}-day event</span>
+                </>
+              )}
             </div>
             <h1 className="mt-1.5 max-w-3xl text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
               {entry.title}
@@ -324,6 +378,7 @@ function EventHeader({
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             )}
+            <ShareButton title={`${entry.title} — PBA Hub`} text={`${entry.title} (${fmtRange(entry.start, entry.end)})`} />
             <a
               href="https://www.pbatour.org/en/tournament/schedule/index"
               target="_blank"
@@ -351,6 +406,24 @@ function EventHeader({
                   active: tab === "bracket",
                   count: bracketCount || undefined,
                 },
+            ...(entry.league === "TLG" && standingsCount > 0
+              ? [
+                  {
+                    href: `/schedule/${seq}?tab=standings`,
+                    label: "Standings",
+                    active: tab === "standings",
+                    count: standingsCount,
+                  },
+                ]
+              : entry.league !== "TLG" && hasMatchCode
+                ? [
+                    {
+                      href: `/schedule/${seq}?tab=standings`,
+                      label: "Results",
+                      active: tab === "standings",
+                    },
+                  ]
+                : []),
             { href: `/schedule/${seq}?tab=overview`, label: "Overview", active: tab === "overview" },
           ]}
         />
@@ -367,33 +440,173 @@ function Separator() {
   );
 }
 
-function StatusChip({ status, dayNumber }: { status: EventStatus; dayNumber: number | null }) {
+function EventStandingsPanel({
+  rows,
+  event,
+}: {
+  rows: RawRankingRow[];
+  event: CalendarEvent;
+}) {
+  if (rows.length === 0) {
+    return (
+      <Panel title="Tournament Results">
+        <EmptyState
+          className="border-0"
+          title={event.status === "upcoming" ? "No results yet" : "Results table not published"}
+          description={
+            event.status === "upcoming"
+              ? "Prize and ranking-point standings appear here once the tournament finishes."
+              : "The association did not publish a standalone prize table for this stop."
+          }
+        />
+      </Panel>
+    );
+  }
+  const hasPrize = rows.some((r) => Number(r.Prize) > 0);
+  const hasPoints = rows.some((r) => Number(r.RankingPoint) > 0);
+
+  return (
+    <Panel title="Tournament Results" meta={`${rows.length} ranked finishers`}>
+      <div className="overflow-x-auto">
+        <table className="stat-table">
+          <thead>
+            <tr>
+              <th className="w-12 !text-left">#</th>
+              <th className="!text-left">Player</th>
+              <th className="hidden !text-left sm:table-cell">Nation</th>
+              {hasPrize && <th>Prize</th>}
+              {hasPoints && <th>Points</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.slice(0, 64).map((row, idx) => {
+              const name = cleanPlayerName(row.PlayerNameEN || row.PlayerNameKO);
+              return (
+                <tr key={`${row.MemCode}-${idx}`}>
+                  <td className="!text-left">
+                    <RankBadge rank={row.Rank || idx + 1} />
+                  </td>
+                  <td className="!text-left text-[13px] font-semibold text-foreground">
+                    {row.MemCode ? (
+                      <Link
+                        href={`/players/${encodeURIComponent(row.MemCode)}`}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {name}
+                      </Link>
+                    ) : (
+                      name
+                    )}
+                  </td>
+                  <td className="hidden !text-left sm:table-cell">
+                    <NationPlate code={row.NationCode} />
+                  </td>
+                  {hasPrize && (
+                    <td className="mono font-semibold text-foreground">
+                      {Number(row.Prize) > 0 ? wonCompact(row.Prize) : "—"}
+                    </td>
+                  )}
+                  {hasPoints && (
+                    <td className="mono text-muted-foreground">
+                      {Number(row.RankingPoint) > 0 ? grouped(row.RankingPoint) : "—"}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function TeamStandingsPanel({
+  teamEvent,
+  event,
+}: {
+  teamEvent: Awaited<ReturnType<typeof getEventTeamFixtures>>;
+  event: CalendarEvent;
+}) {
+  if (!teamEvent || teamEvent.standings.length === 0) {
+    return (
+      <Panel title="Round Standings">
+        <EmptyState
+          className="border-0"
+          title={event.status === "upcoming" ? "Standings not open yet" : "No standings published"}
+          description="Club standings appear here once fixtures begin in this round."
+        />
+      </Panel>
+    );
+  }
+
+  const { standings, seasonCode, round } = teamEvent;
+  const roundCode = String(round.라운드코드);
+  const leader = standings[0];
+
+  return (
+    <Panel
+      title={`Round ${round.라운드} Standings`}
+      meta={`${standings.length} clubs`}
+      action={
+        <Link
+          href={`/teams?season=${encodeURIComponent(seasonCode)}&round=${encodeURIComponent(roundCode)}`}
+          className="text-[11.5px] font-semibold text-carom-300 transition-colors hover:text-carom-400"
+        >
+          Full Team League hub →
+        </Link>
+      }
+    >
+      {leader && event.status === "completed" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-secondary/25 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Trophy className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+            <TeamLogo src={leader.logo} name={leader.name} size="xs" />
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Round {round.라운드} Winner · Postseason Clinched
+              </p>
+              <Link
+                href={`/teams/${encodeURIComponent(leader.code)}?season=${encodeURIComponent(seasonCode)}&round=${encodeURIComponent(roundCode)}`}
+                className="truncate text-sm font-semibold text-foreground hover:underline"
+              >
+                {leader.name}
+              </Link>
+            </div>
+          </div>
+          <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+            {leader.wins}W–{leader.losses}L · {leader.points} pts
+          </span>
+        </div>
+      )}
+      <StandingsTable rows={standings} season={seasonCode} round={roundCode} />
+    </Panel>
+  );
+}
+
+function StatusKicker({ status, dayNumber }: { status: EventStatus; dayNumber: number | null }) {
   if (status === "live") {
     return <LiveChip label={dayNumber ? `Live · day ${dayNumber}` : "In progress"} />;
   }
   if (status === "upcoming") {
     return (
-      <Chip tone="carom" className="tracking-[0.08em]">
+      <span className="font-mono font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
         Upcoming
-      </Chip>
+      </span>
     );
   }
   return (
-    <Chip tone="neutral" className="tracking-[0.08em]">
+    <span className="font-mono font-medium uppercase tracking-[0.08em] text-muted-foreground">
       Completed
-    </Chip>
+    </span>
   );
 }
 
 function TeamFixturesPanel({
-  seq,
-  showAll,
   teamEvent,
   matchCode,
   today,
 }: {
-  seq: string;
-  showAll: boolean;
   teamEvent: Awaited<ReturnType<typeof getEventTeamFixtures>>;
   matchCode: string;
   today: string;
@@ -416,12 +629,12 @@ function TeamFixturesPanel({
 
   const { fixtures, clubs, seasonCode, round } = teamEvent;
   const played = fixtures.filter((fixture) => fixture.played).length;
+  const clubRecord: Record<string, FixtureClub> = Object.fromEntries(clubs);
 
   return (
     <Panel
-      title="Round fixtures"
-      meta={`${fixtures.length} · ${played} played · ${fixtures.length - played} upcoming`}
-      stickyHead
+      title={`Round ${round.라운드} Fixtures`}
+      meta={`${fixtures.length} matches · ${played} final${fixtures.length - played > 0 ? ` · ${fixtures.length - played} upcoming` : ""}`}
       action={
         <Link
           href={`/teams/matches?season=${encodeURIComponent(seasonCode)}&round=${round.라운드코드}`}
@@ -433,12 +646,10 @@ function TeamFixturesPanel({
     >
       <FixtureBoard
         fixtures={fixtures}
-        clubs={new Map<string, FixtureClub>(clubs)}
+        clubs={clubRecord}
         season={seasonCode}
         round={String(round.라운드코드)}
         today={today}
-        playedOpen={showAll}
-        playedHref={`/schedule/${seq}?all=1`}
       />
     </Panel>
   );
@@ -468,14 +679,31 @@ function EventQuickFacts({ event, days }: { event: CalendarEvent; days: number |
   );
 }
 
-function DaysPanel({ entry, keys, today }: { entry: CalendarEvent; keys: string[]; today: string }) {
+function DaysPanel({
+  entry,
+  keys,
+  today,
+  fixtures = [],
+}: {
+  entry: CalendarEvent;
+  keys: string[];
+  today: string;
+  fixtures?: TeamFixture[];
+}) {
   if (keys.length === 0) return null;
+  const countByDay = new Map<string, number>();
+  if (fixtures.length > 0) {
+    for (const g of groupFixturesByMatchday(fixtures, { order: "asc" })) {
+      if (g.key !== "tbd") countByDay.set(g.key, g.rows.length);
+    }
+  }
   return (
     <Panel title="Competition days" meta={String(keys.length)}>
       <ul className="divide-y divide-border/60">
         {keys.map((key) => {
           const index = dayOfEvent(key, entry.start, entry.end) ?? 0;
           const isToday = key === today;
+          const matchCount = countByDay.get(key);
           return (
             <li
               key={key}
@@ -492,7 +720,13 @@ function DaysPanel({ entry, keys, today }: { entry: CalendarEvent; keys: string[
                   {keyLabel(key)}
                 </span>
               </span>
-              {isToday && <LiveChip label="Today" />}
+              {isToday ? (
+                <LiveChip label="Today" />
+              ) : matchCount ? (
+                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {matchCount}m
+                </span>
+              ) : null}
             </li>
           );
         })}

@@ -1,5 +1,5 @@
 import { initials } from "@/lib/format";
-import { eventArtUrl } from "@/lib/event-art";
+import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
 import { LEAGUES } from "@/lib/normalize";
 import { SafeImage } from "./safe-image";
 import { cn } from "./primitives";
@@ -143,7 +143,11 @@ export function TeamLogo({
   className?: string;
 }) {
   const badge = clubBadge(name);
-  const resolved = src ? (eventArtUrl(src, PIXELS[size] * 2) ?? src) : null;
+  const basePx = PIXELS[size];
+  const resolved = src ? (eventArtUrl(src, Math.max(basePx * 2, 256)) ?? src) : null;
+  const resolvedSrcSet = src
+    ? eventArtSrcSet(src, [Math.max(basePx * 3, 384), Math.max(basePx * 4, 512)])
+    : undefined;
   if (!resolved) {
     return (
       <span
@@ -171,6 +175,7 @@ export function TeamLogo({
       </span>
       <SafeImage
         src={resolved}
+        srcSet={resolvedSrcSet}
         alt={alt}
         revealOnLoad
         className="absolute inset-1 h-[calc(100%-8px)] w-[calc(100%-8px)] bg-white object-contain"
@@ -226,7 +231,8 @@ export function EventCrest({
   const entry = LEAGUES.find((item) => item.code === league);
   const tag = entry?.tag ?? (league || "PBA");
   const label = alt ?? name ?? tag;
-  const resolved = src ? (eventArtUrl(src, 128) ?? src) : null;
+  const resolved = src ? (eventArtUrl(src, 256) ?? src) : null;
+  const resolvedSrcSet = src ? eventArtSrcSet(src, [384, 512]) : undefined;
 
   const fallback = (
     <span
@@ -262,6 +268,7 @@ export function EventCrest({
       {fallback}
       <SafeImage
         src={resolved}
+        srcSet={resolvedSrcSet}
         alt={alt ?? ""}
         revealOnLoad
         className="absolute inset-0 h-full w-full bg-zinc-900 object-contain p-1"

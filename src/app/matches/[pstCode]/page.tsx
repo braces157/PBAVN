@@ -13,6 +13,7 @@ import {
 import { youtubeWatchUrl } from "@/lib/format";
 import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summary";
 import { SetNav, SetPanel } from "@/components/domain/match/set-panel";
+import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
 import type { MatchTotalRow } from "@/lib/pba/scoreboard";
 
@@ -227,9 +228,15 @@ export default async function MatchPage({
           <span aria-hidden="true" className="text-border">/</span>
           <span className="font-mono tabular-nums text-muted-foreground">#{pstCode}</span>
         </div>
-        <span className="font-mono text-xs tabular-nums text-muted-foreground">
-          {analysed.length} sets{covered > 0 ? ` · ${covered} with inning sheet` : ""}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+            {analysed.length} sets{covered > 0 ? ` · ${covered} with inning sheet` : ""}
+          </span>
+          <ShareButton
+            title={`${names.join(" vs ")} (${summary.setsWon.join("–")}) — PBA Hub`}
+            text={`Match scorecard: ${names.join(" vs ")} (${summary.setsWon.join("–")})`}
+          />
+        </div>
       </nav>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">

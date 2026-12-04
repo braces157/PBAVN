@@ -14,6 +14,7 @@ import { LEAGUES, leagueByCode, leagueShort } from "@/lib/normalize";
 import { fmtRange, grouped, isoDay, kstDay, parseIsoDay, relativeDay, shiftIsoDay } from "@/lib/format";
 import { ArrowRight } from "lucide-react";
 import { DateRail, DateStrip } from "@/components/domain/date-rail";
+import { FilterChips } from "@/components/domain/filter-chips";
 import { Panel, EmptyState, LiveChip, Stat, cn } from "@/components/ui/primitives";
 import { boardSummary, TodayMatches } from "@/components/domain/today-matches";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
@@ -118,23 +119,17 @@ export default async function SchedulePage({ searchParams }: PageProps) {
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">Season</span>
-            <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-secondary p-1">
-              {seasons.map((entry) => (
-                <Link
-                  key={entry.code}
-                  href={query({ season: entry.code })}
-                  aria-current={entry.code === seasonCode ? "page" : undefined}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 font-mono text-xs font-medium tabular-nums transition-colors hover:no-underline",
-                    entry.code === seasonCode
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {entry.code}
-                </Link>
-              ))}
-            </div>
+            <FilterChips
+              label="Season"
+              active={seasonCode}
+              mono
+              autoPrefetchAdjacent
+              items={seasons.map((entry) => ({
+                value: entry.code,
+                label: entry.code,
+                href: query({ season: entry.code }),
+              }))}
+            />
           </div>
         </div>
       </header>

@@ -27,7 +27,17 @@ interface IndexRow {
   n?: string;
 }
 
-export async function GET() {
+const INDEX_FRESH_MS = 60 * 60 * 1000;
+const INDEX_STALE_MS = 24 * 60 * 60 * 1000;
+const INDEX_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+};
+
+let cachedBody: { json: string; freshUntil: number; staleUntil: number } | null = null;
+let buildingIndex: Promise<string | null> | null = null;
+
+async function buildIndexJson(): Promise<string | null> {
   const season = await getCurrentSeason();
   const [{ list }, pbaRanks, lpbaRanks, dreamRanks] = await Promise.all([
     getPlayers({ page: 1, pageSize: 2000 }),
@@ -67,24 +77,35 @@ export async function GET() {
       };
     });
 
-  if (rows.length === 0) {
-    return NextResponse.json(
-      { rows: [] },
-      {
-        status: 503,
-        headers: {
-          "Cache-Control": "no-store",
-        },
-      },
-    );
+  if (rows.length === 0) return null;
+  const json = JSON.stringify({ rows });
+  const now = Date.now();
+  cachedBody = { json, freshUntil: now + INDEX_FRESH_MS, staleUntil: now + INDEX_FRESH_MS + INDEX_STALE_MS };
+  return json;
+}
+
+export async function GET() {
+  const now = Date.now();
+  if (cachedBody && cachedBody.staleUntil > now) {
+    if (cachedBody.freshUntil <= now && !buildingIndex) {
+      buildingIndex = buildIndexJson().finally(() => {
+        buildingIndex = null;
+      });
+    }
+    return new NextResponse(cachedBody.json, { headers: INDEX_HEADERS });
   }
 
-  return NextResponse.json(
-    { rows },
-    {
-      headers: {
-        "Cache-Control": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
-      },
-    },
-  );
+  if (!buildingIndex) {
+    buildingIndex = buildIndexJson().finally(() => {
+      buildingIndex = null;
+    });
+  }
+  const json = await buildingIndex;
+  if (!json) {
+    return NextResponse.json(
+      { rows: [] },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  return new NextResponse(json, { headers: INDEX_HEADERS });
 }

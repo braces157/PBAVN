@@ -72,6 +72,7 @@ export async function ProfileMatchHistory({
   const played = groups.flatMap((group) => group.matches);
   const wins = played.filter((match) => match.sides.find((side) => side.memCode === memCode)?.won).length;
   const losses = played.length - wins;
+  const recentForm = played.slice(0, 5);
 
   return (
     <Panel
@@ -80,10 +81,37 @@ export async function ProfileMatchHistory({
       title="Match history"
       meta={
         played.length > 0 ? (
-          <>
-            {seasonTitle} · <span className="text-[var(--win)]">{wins}W</span>{" "}
-            <span className="text-[var(--loss)]">{losses}L</span>
-          </>
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>
+              {seasonTitle} · <span className="text-[var(--win)]">{wins}W</span>{" "}
+              <span className="text-[var(--loss)]">{losses}L</span>
+            </span>
+            {recentForm.length > 0 && (
+              <span className="inline-flex items-center gap-1" aria-label="Last 5 match form">
+                {recentForm.map((m) => {
+                  const own = m.sides.find((s) => s.memCode === memCode);
+                  const opp = m.sides.find((s) => s.memCode !== memCode);
+                  const won = Boolean(own?.won);
+                  const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
+                  return (
+                    <Link
+                      key={`form-${m.tourCode}-${m.pstCode}`}
+                      href={href}
+                      title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
+                      className={cn(
+                        "mono inline-grid size-5 place-items-center rounded text-[10px] font-bold transition-opacity hover:no-underline hover:opacity-80",
+                        won
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-red-500/15 text-red-700 dark:text-red-300",
+                      )}
+                    >
+                      {won ? "W" : "L"}
+                    </Link>
+                  );
+                })}
+              </span>
+            )}
+          </span>
         ) : (
           seasonTitle
         )
@@ -139,17 +167,14 @@ export async function ProfileMatchHistory({
               ).length;
               return (
                 <tbody key={group.code}>
-                  <tr>
-                    <td
-                      colSpan={COLUMNS}
-                      className="!bg-[var(--bar)] !py-2 !text-left"
-                    >
+                  <tr className="stat-group-row">
+                    <td colSpan={COLUMNS}>
                       <div className="flex items-baseline justify-between gap-3">
-                        <span className="text-[12.5px] font-bold leading-snug text-[var(--text)]">
+                        <span className="text-[12.5px] font-bold leading-snug text-foreground">
                           {group.title}
                         </span>
-                        <span className="tnum shrink-0 text-[11px] font-semibold text-[var(--muted)]">
-                          {groupWins}–{group.matches.length - groupWins}
+                        <span className="tnum shrink-0 text-[11px] font-semibold text-muted-foreground">
+                          {groupWins}W–{group.matches.length - groupWins}L
                         </span>
                       </div>
                     </td>

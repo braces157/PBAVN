@@ -117,14 +117,16 @@ const TRUSTED_CA = [
 
 const httpsAgent = new HttpsAgent({
   keepAlive: true,
-  maxSockets: 16,
+  maxSockets: 32,
+  maxFreeSockets: 16,
   ca: TRUSTED_CA,
   rejectUnauthorized: true,
 });
 
 const httpAgent = new HttpAgent({
   keepAlive: true,
-  maxSockets: 16,
+  maxSockets: 32,
+  maxFreeSockets: 16,
 });
 
 const gunzipAsync = promisify(gunzip);
@@ -315,34 +317,86 @@ function requestPlain(
   return sendRequest("http", url, options);
 }
 
-const inFlight = new Map<string, Promise<string>>();
-const textCache = new Map<string, { value: string; expires: number }>();
-const TEXT_CACHE_LIMIT = 500;
+interface TextCacheEntry {
+  value: string;
+  parsed?: unknown;
+  freshUntil: number;
+  staleUntil: number;
+}
 
-function readTextCache(key: string): string | undefined {
+const inFlight = new Map<string, Promise<TextCacheEntry>>();
+const refreshInFlight = new Map<string, Promise<void>>();
+const textCache = new Map<string, TextCacheEntry>();
+const warmCooldown = new Map<string, number>();
+const TEXT_CACHE_LIMIT = 1000;
+
+/**
+ * Fire-and-forget deduplicated background cache warmer. Keeps adjacent seasons
+ * and All-Time aggregates hot in RAM without delaying the current response.
+ */
+export function warmInBackground(
+  key: string,
+  task: () => Promise<unknown>,
+  cooldownMs = 10 * 60 * 1000,
+): void {
+  if (FORCED_OFFLINE) return;
+  const now = Date.now();
+  const until = warmCooldown.get(key);
+  if (until && until > now) return;
+  evictLru(warmCooldown, 500, (exp) => exp <= now);
+  warmCooldown.set(key, now + cooldownMs);
+  void Promise.resolve()
+    .then(task)
+    .catch(() => {
+      warmCooldown.delete(key);
+    });
+}
+
+function evictLru<T>(cache: Map<string, T>, limit: number, isExpired: (v: T) => boolean): void {
+  for (const [k, v] of cache) {
+    if (isExpired(v)) cache.delete(k);
+  }
+  while (cache.size >= limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
+
+function readTextCache(key: string): { entry: TextCacheEntry; stale: boolean } | undefined {
   const hit = textCache.get(key);
   if (!hit) return undefined;
-  if (hit.expires <= Date.now()) {
+  const now = Date.now();
+  if (hit.staleUntil <= now) {
     textCache.delete(key);
     return undefined;
   }
   textCache.delete(key);
   textCache.set(key, hit);
-  return hit.value;
+  return { entry: hit, stale: hit.freshUntil <= now };
 }
 
-function storeTextCache(key: string, value: string, ttlSeconds: number): void {
-  if (ttlSeconds <= 0) return;
+function storeTextCache(
+  key: string,
+  value: string,
+  ttlSeconds: number,
+  parsed?: unknown,
+): TextCacheEntry {
   const now = Date.now();
-  for (const [k, v] of textCache) {
-    if (v.expires <= now) textCache.delete(k);
+  const freshMs = Math.max(ttlSeconds, 0) * 1000;
+  // Live feeds (<=15s) never serve stale past TTL; slower feeds allow SWR grace.
+  const staleGraceMs = ttlSeconds > 15 ? Math.min(Math.max(ttlSeconds * 6, 3600), 86_400) * 1000 : 0;
+  const entry: TextCacheEntry = {
+    value,
+    ...(parsed !== undefined ? { parsed } : {}),
+    freshUntil: now + freshMs,
+    staleUntil: now + freshMs + staleGraceMs,
+  };
+  if (ttlSeconds > 0) {
+    evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
+    textCache.set(key, entry);
   }
-  while (textCache.size >= TEXT_CACHE_LIMIT) {
-    const oldest = textCache.keys().next().value;
-    if (oldest === undefined) break;
-    textCache.delete(oldest);
-  }
-  textCache.set(key, { value, expires: now + ttlSeconds * 1000 });
+  return entry;
 }
 
 function headerFingerprint(headers: Record<string, string>): string {
@@ -352,7 +406,7 @@ function headerFingerprint(headers: Record<string, string>): string {
     .join("|");
 }
 
-async function cachedText(
+async function cachedEntry(
   url: string,
   options: {
     method: "GET" | "POST";
@@ -363,12 +417,10 @@ async function cachedText(
     expectJson?: boolean;
     revalidate: number;
   },
-): Promise<string | null> {
+): Promise<TextCacheEntry | null> {
   const hdrSig = headerFingerprint(options.headers);
   const modeSig = `${options.allowEmpty ? "e1" : "e0"}-${options.expectJson ? "j1" : "j0"}`;
   const flightKey = `${options.revalidate}\0${modeSig}\0${options.method}\0${url}\0${options.body ?? ""}\0${hdrSig}`;
-  const hot = options.revalidate > 0 ? readTextCache(flightKey) : undefined;
-  if (hot !== undefined) return hot;
 
   const fetchUpstreamText = async (
     target: string,
@@ -386,16 +438,28 @@ async function cachedText(
       throw new Error(`PBA_UPSTREAM_STATUS_${result.status}`);
     }
     const text = result.body.toString("utf8");
-    if (options.expectJson) {
-      // Reject HTML error pages or malformed JSON before caching.
-      JSON.parse(text);
-    }
+    const parsed = options.expectJson ? JSON.parse(text) : undefined;
     if (options.revalidate > 0) {
-      // Populate the in-memory cache only when an actual upstream fetch ran so stale Next cache hits keep their true TTL.
-      storeTextCache(flightKey, text, options.revalidate);
+      storeTextCache(flightKey, text, options.revalidate, parsed);
     }
     return text;
   };
+
+  if (options.revalidate > 0) {
+    const hot = readTextCache(flightKey);
+    if (hot) {
+      if (hot.stale && !refreshInFlight.has(flightKey)) {
+        const bg = fetchUpstreamText(url, options.method, options.body)
+          .then(() => undefined)
+          .catch(() => undefined)
+          .finally(() => {
+            refreshInFlight.delete(flightKey);
+          });
+        refreshInFlight.set(flightKey, bg);
+      }
+      return hot.entry;
+    }
+  }
 
   // Short live TTLs (<=15s) and explicit fresh reads (<=0) bypass `unstable_cache`
   // so stale-while-revalidate cannot return an expired live score on the next poll.
@@ -416,11 +480,18 @@ async function cachedText(
 
   let pending = inFlight.get(flightKey);
   if (!pending) {
-    pending = (
-      request
-        ? request(url, options.method, options.body, modeSig, hdrSig)
-        : fetchUpstreamText(url, options.method, options.body)
-    ).finally(() => {
+    pending = (async () => {
+      const text = request
+        ? await request(url, options.method, options.body, modeSig, hdrSig)
+        : await fetchUpstreamText(url, options.method, options.body);
+      const existing = textCache.get(flightKey);
+      if (existing && existing.value === text) return existing;
+      const parsed = options.expectJson ? JSON.parse(text) : undefined;
+      // Warm RAM cache on persistent-cache hits with a short fresh TTL so repeated
+      // requests avoid disk deserialization and redundant JSON.parse().
+      const ramTtl = options.revalidate > 0 ? Math.min(options.revalidate, 300) : 0;
+      return storeTextCache(flightKey, text, ramTtl, parsed);
+    })().finally(() => {
       inFlight.delete(flightKey);
     });
     inFlight.set(flightKey, pending);
@@ -434,6 +505,22 @@ async function cachedText(
   }
 }
 
+async function cachedText(
+  url: string,
+  options: {
+    method: "GET" | "POST";
+    headers: Record<string, string>;
+    body?: string;
+    timeoutMs: number;
+    allowEmpty: boolean;
+    expectJson?: boolean;
+    revalidate: number;
+  },
+): Promise<string | null> {
+  const entry = await cachedEntry(url, options);
+  return entry ? entry.value : null;
+}
+
 /** Join a query object into a search string, dropping empty values. */
 export function qs(params: Record<string, string | number | undefined | null>): string {
   const search = new URLSearchParams();
@@ -445,10 +532,10 @@ export function qs(params: Record<string, string | number | undefined | null>): 
   return encoded ? `?${encoded}` : "";
 }
 
-async function getText(
+async function getEntry(
   url: string,
   options: FetchOptions & { accept?: string; referer?: string; expectJson?: boolean },
-): Promise<string | null> {
+): Promise<TextCacheEntry | null> {
   const {
     revalidate = 300,
     timeoutMs = DEFAULT_TIMEOUT_MS,
@@ -474,7 +561,7 @@ async function getText(
     ...headers,
   };
 
-  return cachedText(url, {
+  return cachedEntry(url, {
     method,
     headers: mergedHeaders,
     body,
@@ -483,6 +570,14 @@ async function getText(
     expectJson,
     revalidate,
   });
+}
+
+async function getText(
+  url: string,
+  options: FetchOptions & { accept?: string; referer?: string; expectJson?: boolean },
+): Promise<string | null> {
+  const entry = await getEntry(url, options);
+  return entry ? entry.value : null;
 }
 
 export interface BinaryAsset {
@@ -523,15 +618,16 @@ function detectRasterMime(buf: Buffer): string | null {
  */
 function storeBinary(url: string, asset: BinaryAsset, ttlSeconds: number): void {
   const now = Date.now();
-  for (const [key, entry] of binaryCache) {
-    if (entry.expires <= now) binaryCache.delete(key);
-  }
-  while (binaryCache.size >= BINARY_CACHE_LIMIT) {
-    const oldest = binaryCache.keys().next().value;
-    if (oldest === undefined) break;
-    binaryCache.delete(oldest);
-  }
+  evictLru(binaryCache, BINARY_CACHE_LIMIT, (v) => v.expires <= now);
   binaryCache.set(url, { expires: now + ttlSeconds * 1000, asset });
+}
+
+export function peekBinaryCache(url: string): BinaryAsset | null {
+  const cached = binaryCache.get(url);
+  if (!cached || cached.expires <= Date.now()) return null;
+  binaryCache.delete(url);
+  binaryCache.set(url, cached);
+  return cached.asset;
 }
 
 /**
@@ -594,10 +690,13 @@ export async function fetchJson<T = PbaEnvelope<unknown>>(
   options: FetchOptions = {},
 ): Promise<T | null> {
   const url = path.startsWith("http") ? path : `${SITE_ORIGIN}/${LANG}${path}`;
-  const text = await getText(url, { ...options, expectJson: true });
-  if (!text) return null;
+  const entry = await getEntry(url, { ...options, expectJson: true });
+  if (!entry) return null;
+  if (entry.parsed !== undefined) return entry.parsed as T;
   try {
-    return JSON.parse(text) as T;
+    const parsed = JSON.parse(entry.value) as T;
+    entry.parsed = parsed;
+    return parsed;
   } catch {
     recordFailure(url);
     return null;

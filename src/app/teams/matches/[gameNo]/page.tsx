@@ -17,6 +17,7 @@ import {
   getFixtureBouts,
   getRoundFixtures,
 } from "@/lib/pba/team-matches";
+import { selectSameDayFixtures } from "@/lib/team-fixtures";
 import { normalizeTeam, normalizeTeamPlayer } from "@/lib/normalize";
 import {
   extractClubCodeFromLogo,
@@ -30,7 +31,7 @@ import { TeamBoutList, type ResolvedBoutPlayer } from "@/components/domain/team-
 import { DataStatus } from "@/components/site/data-status";
 import { ArrowLeft } from "lucide-react";
 import { TeamLogo } from "@/components/ui/media";
-import { Chip, EmptyState, LiveChip, SectionHeading, TextLink, cn } from "@/components/ui/primitives";
+import { EmptyState, LiveChip, SectionHeading, TextLink, cn } from "@/components/ui/primitives";
 
 export const revalidate = 300;
 
@@ -248,11 +249,14 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
 
   const clubs = new Map<string, FixtureClub>();
   for (const team of standings) {
-    clubs.set(team.code, { name: team.name, logo: team.logo });
+    clubs.set(team.code, {
+      name: team.name,
+      shortName: team.shortName || team.name,
+      logo: team.logo,
+    });
   }
-  const siblingFixtures = roundFixtures
-    .filter((f) => f.gameNo && f.gameNo !== gameNo)
-    .slice(0, 6);
+  const sameDay = selectSameDayFixtures(roundFixtures, gameNo, 6);
+  const siblingFixtures = sameDay.fixtures;
 
   const homeDisplayName = homeTeam?.name || bouts.homeName || "—";
   const awayDisplayName = awayTeam?.name || bouts.awayName || "—";
@@ -373,7 +377,11 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                   ) : (
                     <div className="flex min-w-0 flex-1 items-center gap-3">{clubContent}</div>
                   )}
-                  {side.won && <Chip tone="carom">W</Chip>}
+                  {side.won && (
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      W
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "font-mono text-3xl font-semibold tabular-nums",
@@ -396,9 +404,9 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
             <div className="flex min-w-0 items-center justify-end gap-3 sm:gap-4">
               <div className="min-w-0 text-right">
                 {bouts.winner === "home" && (
-                  <Chip tone="carom" className="mb-1">
+                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-emerald-400">
                     Winner
-                  </Chip>
+                  </p>
                 )}
                 {homeHref ? (
                   <Link
@@ -467,9 +475,9 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
               )}
               <div className="min-w-0">
                 {bouts.winner === "away" && (
-                  <Chip tone="carom" className="mb-1">
+                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-emerald-400">
                     Winner
-                  </Chip>
+                  </p>
                 )}
                 {awayHref ? (
                   <Link
@@ -525,22 +533,28 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
         {siblingFixtures.length > 0 && (
           <section className="mt-10">
             <SectionHeading
-              eyebrow={`Round ${selectedRound.라운드}`}
-              title="Other Fixtures in This Round"
+              eyebrow={
+                sameDay.dayNumber
+                  ? `Round ${selectedRound.라운드} · Day ${sameDay.dayNumber}${sameDay.dateLabel ? ` · ${sameDay.dateLabel}` : ""}`
+                  : `Round ${selectedRound.라운드}`
+              }
+              title={sameDay.dayNumber ? `Other Fixtures on Day ${sameDay.dayNumber}` : "Other Fixtures in This Round"}
               action={
                 <TextLink
                   href={`/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
                 >
-                  All fixtures
+                  All round fixtures
                 </TextLink>
               }
             />
             <div className="mt-4">
               <FixtureList
                 fixtures={siblingFixtures}
+                allRoundFixtures={roundFixtures}
                 clubs={clubs}
                 season={season.시즌코드}
                 round={roundCode}
+                grouped={false}
               />
             </div>
           </section>

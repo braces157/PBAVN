@@ -1,13 +1,14 @@
-import Link from "next/link";
-import { TeamLogo } from "@/components/ui/media";
-import { cn } from "@/components/ui/primitives";
-import { clockLabel, stampDay } from "@/lib/format";
-import type { TeamFixture } from "@/lib/pba/team-matches";
+"use client";
 
-export interface FixtureClub {
-  name: string;
-  logo: string | null;
-}
+import { useMemo, useState } from "react";
+import { ArrowDownUp, Clock, X } from "lucide-react";
+import { EmptyState, cn } from "@/components/ui/primitives";
+import { useTimeMode } from "@/lib/prefs";
+import { fixtureLeaguePoints, groupFixturesByMatchday } from "@/lib/team-fixtures";
+import type { TeamFixture } from "@/lib/pba/team-matches-parse";
+import { ClubLogo, MatchdaySection, type FixtureClub } from "./fixture-board-section";
+
+export type { FixtureClub };
 
 export function FixtureBoard({
   fixtures,
@@ -15,216 +16,280 @@ export function FixtureBoard({
   season,
   round,
   today,
-  playedOpen = false,
-  playedHref,
+  initialClub = "",
+  hideClubFilter = false,
+  emptyTitle = "No fixtures match this filter",
+  emptyDescription = "Try switching Matchday or clearing the club filter.",
 }: {
   fixtures: TeamFixture[];
-  clubs?: Map<string, FixtureClub>;
+  clubs?: Record<string, FixtureClub>;
   season?: string;
   round?: string;
   today?: string;
-  playedOpen?: boolean;
-  playedHref?: string;
+  initialClub?: string;
+  hideClubFilter?: boolean;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }) {
-  const club = (code: string | null, fallback: string): FixtureClub => {
-    const known = code ? clubs?.get(code) : undefined;
-    return known ?? { name: fallback, logo: null };
+  const { timeMode, hydrated, toggleTimeMode } = useTimeMode();
+  const [selectedDay, setSelectedDay] = useState<string>("all");
+  const [selectedClub, setSelectedClub] = useState<string>(initialClub);
+  const [order, setOrder] = useState<"smart" | "asc" | "desc">("smart");
+
+  const clubInfo = (code: string | null, fallback: string): FixtureClub => {
+    const known = code ? clubs?.[code] : undefined;
+    return known ?? { name: fallback, shortName: fallback, logo: null };
   };
 
-  const groups = groupByDay(fixtures, today);
-  const hasToPlay = groups.some((group) => group.key !== "played");
+  // Canonical list of all matchdays in the round (for the Day 1..9 quick-jump bar).
+  const allMatchdays = useMemo(
+    () => groupFixturesByMatchday(fixtures, { order: "asc", today }),
+    [fixtures, today],
+  );
+  const datedDays = useMemo(() => allMatchdays.filter((g) => g.key !== "tbd"), [allMatchdays]);
+
+  // Available clubs sorted alphabetically for the club filter dropdown.
+  const clubOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const f of fixtures) {
+      if (f.home.clubCode) {
+        const info = clubInfo(f.home.clubCode, f.home.name);
+        seen.set(f.home.clubCode, info.shortName || info.name);
+      }
+      if (f.away.clubCode) {
+        const info = clubInfo(f.away.clubCode, f.away.name);
+        seen.set(f.away.clubCode, info.shortName || info.name);
+      }
+    }
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixtures, clubs]);
+
+  // Apply club filter first, then group with canonical day numbers preserved.
+  const clubFiltered = useMemo(() => {
+    if (!selectedClub) return fixtures;
+    return fixtures.filter(
+      (f) => f.home.clubCode === selectedClub || f.away.clubCode === selectedClub,
+    );
+  }, [fixtures, selectedClub]);
+
+  const groups = useMemo(() => {
+    const grouped = groupFixturesByMatchday(clubFiltered, {
+      allRoundFixtures: fixtures,
+      order,
+      today,
+    });
+    if (selectedDay === "all") return grouped;
+    return grouped.filter((g) => g.key === selectedDay);
+  }, [clubFiltered, fixtures, order, selectedDay, today]);
+
+  // Club record summary strip when a single club is selected.
+  const clubSummary = useMemo(() => {
+    if (!selectedClub) return null;
+    const info = clubInfo(selectedClub, selectedClub);
+    let played = 0;
+    let wins = 0;
+    let losses = 0;
+    let pts = 0;
+    let setsFor = 0;
+    let setsAgainst = 0;
+    for (const f of clubFiltered) {
+      if (!f.played) continue;
+      played += 1;
+      const isHome = f.home.clubCode === selectedClub;
+      const own = isHome ? f.home : f.away;
+      const opp = isHome ? f.away : f.home;
+      if (own.won) wins += 1;
+      else if (opp.won) losses += 1;
+      setsFor += own.sets ?? 0;
+      setsAgainst += opp.sets ?? 0;
+      const lp = fixtureLeaguePoints(f);
+      if (lp) pts += isHome ? lp.homePts : lp.awayPts;
+    }
+    return { info, played, wins, losses, pts, setsFor, setsAgainst, total: clubFiltered.length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedClub, clubFiltered, clubs]);
+
+  const isChronoAsc =
+    order === "asc" ||
+    (order === "smart" && !allMatchdays.some((g) => g.upcomingCount > 0 && g.playedCount > 0));
+  const visibleCount = groups.reduce((acc, g) => acc + g.rows.length, 0);
+
+  if (fixtures.length === 0) {
+    return <EmptyState className="border-0" title={emptyTitle} description={emptyDescription} />;
+  }
 
   return (
     <div>
-      {groups.map((group) => {
-        const collapsed = group.key === "played" && !playedOpen && hasToPlay;
-        return (
-          <section key={group.key}>
-            {group.label && (
-              <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-y border-border/60 bg-secondary/90 px-4 py-2 backdrop-blur-md">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {group.label}
-                </p>
-                <p className="flex items-center gap-2 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
-                  {collapsed && playedHref ? (
-                    <Link href={playedHref} className="font-sans font-medium text-foreground transition-colors hover:underline">
-                      Show {group.rows.length} results →
-                    </Link>
-                  ) : (
-                    group.rows.length
-                  )}
-                </p>
-              </header>
+      {/* Matchday & Club control bar */}
+      <div className="border-b border-border/70 bg-secondary/25 px-3 py-2.5 sm:px-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {datedDays.length > 1 ? (
+            <div
+              className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]"
+              role="tablist"
+              aria-label="Filter by matchday"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedDay === "all"}
+                onClick={() => setSelectedDay("all")}
+                className={cn(
+                  "shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  selectedDay === "all"
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                All days
+              </button>
+              {datedDays.map((g) => {
+                const isActive = selectedDay === g.key;
+                const isToday = g.key === today;
+                return (
+                  <button
+                    key={g.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    title={`Day ${g.dayNumber} · ${g.dateLabel} (${g.rows.length} matches)`}
+                    onClick={() => setSelectedDay(g.key)}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11.5px] font-medium tabular-nums transition-colors",
+                      isActive
+                        ? "bg-foreground text-background"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                  >
+                    {isToday && (
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          isActive ? "bg-red-400" : "bg-red-500",
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>D{g.dayNumber}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-xs font-medium text-muted-foreground">
+              {visibleCount} {visibleCount === 1 ? "fixture" : "fixtures"}
+            </span>
+          )}
+
+          {/* Right controls: club selector, sort order, timezone */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!hideClubFilter && clubOptions.length > 1 && (
+              <label className="relative inline-flex items-center">
+                <span className="sr-only">Filter by club</span>
+                <select
+                  value={selectedClub}
+                  onChange={(e) => setSelectedClub(e.target.value)}
+                  className="h-7 max-w-[185px] rounded-md border border-border bg-background px-2 pr-6 text-xs font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus:border-foreground/50"
+                >
+                  <option value="">All clubs ({clubOptions.length})</option>
+                  {clubOptions.map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
-            {collapsed ? null : (
-              <ul className="divide-y divide-border/60">
-                {group.rows.map((fixture, index) => {
-                  const home = club(fixture.home.clubCode, fixture.home.name);
-                  const away = club(fixture.away.clubCode, fixture.away.name);
-                  const query = new URLSearchParams({
-                    ...(season ? { season } : {}),
-                    ...(round ? { round } : {}),
-                  }).toString();
-                  const link = fixture.gameNo
-                    ? `/teams/matches/${encodeURIComponent(fixture.gameNo)}${query ? `?${query}` : ""}`
-                    : null;
-                  const clock = clockLabel(fixture.playedAt);
-                  const drawn = fixture.played && fixture.home.sets === fixture.away.sets;
 
-                  return (
-                    <li key={fixture.gameNo ?? `fixture-${group.key}-${index}`}>
-                      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/50">
-                        <div className="grid min-w-0 gap-1">
-                          <SideLine
-                            name={home.name}
-                            logo={home.logo}
-                            won={fixture.played && fixture.home.won}
-                            dim={fixture.played && !fixture.home.won && !drawn}
-                          />
-                          <SideLine
-                            name={away.name}
-                            logo={away.logo}
-                            won={fixture.played && fixture.away.won}
-                            dim={fixture.played && !fixture.away.won && !drawn}
-                          />
-                        </div>
-
-                        <div className="flex flex-col items-end">
-                          <Score
-                            value={fixture.played ? fixture.home.sets : null}
-                            won={fixture.played && fixture.home.won}
-                          />
-                          <Score
-                            value={fixture.played ? fixture.away.sets : null}
-                            won={fixture.played && fixture.away.won}
-                          />
-                        </div>
-
-                        <div className="w-[62px] shrink-0 text-right">
-                          <p className="font-mono text-[11px] leading-tight tabular-nums text-muted-foreground">
-                            No {fixture.gameNo ?? "—"}
-                          </p>
-                          <p className="font-mono text-[10px] leading-tight tabular-nums text-muted-foreground/80">
-                            {clock ?? ""}
-                          </p>
-                        </div>
-
-                        {link ? (
-                          <Link
-                            href={link}
-                            aria-label={`${home.name} against ${away.name}`}
-                            className="absolute inset-0 z-[1] rounded-sm focus-visible:z-[3]"
-                          />
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+            {datedDays.length > 1 && selectedDay === "all" && (
+              <button
+                type="button"
+                onClick={() => setOrder(isChronoAsc ? "desc" : "asc")}
+                title={isChronoAsc ? "Switch to latest matchday first" : "Switch to Day 1 first"}
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
+                <span>{isChronoAsc ? "Day 1 → " + datedDays.length : "Latest first"}</span>
+              </button>
             )}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
 
-interface FixtureGroup {
-  key: string;
-  label: string;
-  rows: TeamFixture[];
-}
+            <button
+              type="button"
+              onClick={toggleTimeMode}
+              title="Toggle kickoff times between your local timezone and Korea Standard Time (KST)"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 font-mono text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              <span>{hydrated && timeMode === "local" ? "Local" : "KST"}</span>
+            </button>
+          </div>
+        </div>
 
-function groupByDay(fixtures: TeamFixture[], today?: string): FixtureGroup[] {
-  const played: TeamFixture[] = [];
-  const byDay = new Map<string, TeamFixture[]>();
-  const undated: TeamFixture[] = [];
-
-  for (const fixture of fixtures) {
-    if (fixture.played) {
-      played.push(fixture);
-      continue;
-    }
-    const day = stampDay(fixture.playedAt);
-    if (!day) {
-      undated.push(fixture);
-      continue;
-    }
-    const bucket = byDay.get(day) ?? [];
-    bucket.push(fixture);
-    byDay.set(day, bucket);
-  }
-
-  const FUTURE = today ? [...byDay.keys()].filter((day) => day >= today).sort() : [...byDay.keys()].sort();
-  const PAST = today ? [...byDay.keys()].filter((day) => day < today).sort() : [];
-  const upcoming = [...FUTURE, ...PAST].map<FixtureGroup>((day) => ({
-    key: day,
-    label: day === today ? `Today · ${dayLabel(day)}` : dayLabel(day),
-    rows: byDay.get(day) ?? [],
-  }));
-
-  const playedGroup: FixtureGroup = { key: "played", label: "Played", rows: played };
-  const undatedGroup: FixtureGroup = {
-    key: "tbd",
-    label: "Time to be confirmed",
-    rows: undated,
-  };
-
-  const groups = played.length > 0 && FUTURE.length > 0
-    ? [...upcoming, playedGroup]
-    : [...played.length > 0 ? [playedGroup] : [], ...upcoming];
-
-  if (undated.length > 0) groups.push(undatedGroup);
-  return groups;
-}
-
-function dayLabel(day: string): string {
-  return new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-  });
-}
-
-function Score({ value, won }: { value: number | null | undefined; won: boolean }) {
-  return (
-    <span
-      className={cn(
-        "flex h-[22px] w-5 items-center justify-end font-mono text-sm font-semibold tabular-nums",
-        value === null || value === undefined
-          ? "text-muted-foreground/50"
-          : won
-            ? "text-emerald-600 dark:text-emerald-400"
-            : "text-muted-foreground",
-      )}
-    >
-      {value ?? "–"}
-    </span>
-  );
-}
-
-function SideLine({
-  name,
-  logo,
-  won,
-  dim,
-}: {
-  name: string;
-  logo: string | null;
-  won: boolean;
-  dim: boolean;
-}) {
-  return (
-    <span className="flex h-[22px] min-w-0 items-center gap-2">
-      <TeamLogo src={logo} name={name} size="xs" className="!h-[19px] !w-[19px] !rounded !p-0.5" />
-      <span
-        className={cn(
-          "min-w-0 truncate text-[13px] leading-none",
-          won ? "font-semibold text-foreground" : dim ? "text-muted-foreground" : "text-foreground/90",
+        {/* Active club record bar */}
+        {clubSummary && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <ClubLogo
+                src={clubSummary.info.logo}
+                name={clubSummary.info.name}
+                className="h-5 w-5"
+              />
+              <span className="truncate font-semibold text-foreground">{clubSummary.info.name}</span>
+              <span className="text-border">·</span>
+              <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+                <strong className="font-semibold text-foreground">{clubSummary.wins}W–{clubSummary.losses}L</strong>
+                {" · "}
+                {clubSummary.pts} pts
+                {" · "}
+                {clubSummary.setsFor}–{clubSummary.setsAgainst} sets
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedClub("");
+                setSelectedDay("all");
+              }}
+              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+              Clear filter
+            </button>
+          </div>
         )}
-      >
-        {name}
-      </span>
-    </span>
+      </div>
+
+      {/* Matchday sections */}
+      {groups.length === 0 ? (
+        <EmptyState className="border-0" title={emptyTitle} description={emptyDescription} />
+      ) : (
+        <div>
+          {groups.map((group) => (
+            <MatchdaySection
+              key={group.key}
+              group={group}
+              today={today}
+              season={season}
+              round={round}
+              timeMode={timeMode}
+              hydrated={hydrated}
+              focusClubCode={selectedClub}
+              clubInfo={clubInfo}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Subtle footer legend for scoring */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-secondary/15 px-4 py-2 text-[11px] text-muted-foreground">
+        <span>
+          7-set team matches · 4–0/4–1/4–2 = 3–0 pts · 4–3 = 2–1 pts · Click any match for set-by-set bouts
+        </span>
+        <span className="font-mono tabular-nums">
+          {visibleCount} of {fixtures.length} shown
+        </span>
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Radio, RefreshCw } from "lucide-react";
 import { flagClass } from "@/lib/flag";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -83,6 +82,8 @@ export function HomeFeaturedLive({
   onRefresh,
   onSelectKey,
   upcomingToday,
+  upcomingDayLabel = "today",
+  upcomingIso = "",
   leadStory,
 }: {
   liveCards: HomeLiveCard[];
@@ -92,10 +93,11 @@ export function HomeFeaturedLive({
   onRefresh?: () => void;
   onSelectKey: (key: string) => void;
   upcomingToday: HomeFixtureRow[];
+  upcomingDayLabel?: "today" | "tomorrow";
+  upcomingIso?: string;
   leadStory: HomeLeadStory | null;
 }) {
   const [countdown, setCountdown] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
   const railRef = useRef<HTMLDivElement>(null);
   const nextClock = upcomingToday[0]?.clock ?? "";
 
@@ -104,11 +106,7 @@ export function HomeFeaturedLive({
   };
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (featured || !nextClock) {
+    if (featured || !nextClock || upcomingDayLabel !== "today") {
       setCountdown(null);
       return;
     }
@@ -116,13 +114,15 @@ export function HomeFeaturedLive({
     tick();
     const timer = setInterval(tick, 30_000);
     return () => clearInterval(timer);
-  }, [featured, nextClock]);
+  }, [featured, nextClock, upcomingDayLabel]);
 
   if (!featured) {
     return (
       <HomeEditorialHero
         leadStory={leadStory}
         upcomingToday={upcomingToday}
+        upcomingDayLabel={upcomingDayLabel}
+        upcomingIso={upcomingIso}
         nextClock={nextClock}
         countdown={countdown}
         feedReachable={feedReachable}
@@ -348,20 +348,12 @@ export function HomeFeaturedLive({
                     active ? "text-white" : "text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200"
                   }`}
                 >
-                  {active &&
-                    (mounted ? (
-                      <motion.span
-                        layoutId="live-table-active"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 -z-0 rounded-md border border-zinc-700 bg-zinc-800"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span
-                        className="absolute inset-0 -z-0 rounded-md border border-zinc-700 bg-zinc-800"
-                        aria-hidden="true"
-                      />
-                    ))}
+                  {active && (
+                    <span
+                      className="absolute inset-0 -z-0 rounded-md border border-zinc-700 bg-zinc-800 transition-colors"
+                      aria-hidden="true"
+                    />
+                  )}
                   <span className="mono relative z-10 text-[10px] text-zinc-500">T{idx + 1}</span>
                   <span className="relative z-10">{splitNameParts(sA?.name ?? "P1").surname}</span>
                   <span className="mono relative z-10 rounded bg-zinc-950/70 px-1.5 py-0.5 text-[11px] font-semibold text-amber-400">

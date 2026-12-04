@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPeriodStats, getSeasonLeaders, getTourHistory, getWelcomeTopRanking, trackFailures } from "@/lib/pba/api";
+import { getAwards, getPeriodStats, getSeasonLeaders, getTourHistory, getWelcomeTopRanking, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
+import { warmInBackground } from "@/lib/pba/http";
 import {
   getCurrentSeason,
   getPlayerNameIndex,
   getSeasonList,
   resolveKoreanName,
+  resolvePlayerCode,
   resolveTourLabels,
 } from "@/lib/pba/service";
 import { LEADER_CATEGORIES, leagueShort } from "@/lib/normalize";
@@ -21,7 +23,8 @@ import {
 import { cleanPlayerName, grouped, hasHangul, percent } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { PeriodTable } from "@/components/domain/period-table";
-import { EmptyState, SectionHeading, TextLink, cn } from "@/components/ui/primitives";
+import { NationPlate } from "@/components/ui/media";
+import { EmptyState, RankBadge, SectionHeading, TextLink, cn } from "@/components/ui/primitives";
 
 export const revalidate = 900;
 
@@ -53,17 +56,33 @@ export default async function RecordsPage({ searchParams }: PageProps) {
   const category = periodCategory(params.stat);
   const window = seasonWindow(seasonCode);
 
-  const { leaders, tours, period, welcomeTop, failures } = await trackFailures(async () => {
-    const [leaders, tours, period, welcomeTop] = await Promise.all([
+  const { leaders, tours, period, welcomeTop, perfectQ, failures } = await trackFailures(async () => {
+    const [leaders, tours, period, welcomeTop, perfectQ] = await Promise.all([
       getSeasonLeaders({ seasonCode, pbaType: circuit }),
       getTourHistory(),
       getPeriodStats({ startDate: window.startDate, endDate: window.endDate, pbaType: circuit }),
       circuit === "PBA1" || circuit === "LPBA1"
         ? getWelcomeTopRanking({ leagueCode: circuit, season: seasonCode })
         : Promise.resolve([]),
+      getAwards({ category: "퍼펙트큐", season: "2022-2026" }).catch(() => []),
     ]);
-    return { leaders, tours, period, welcomeTop, failures: getRequestFailures() };
+    return { leaders, tours, period, welcomeTop, perfectQ, failures: getRequestFailures() };
   });
+
+  // Warm the previous season's stats & leaders in RAM so switching seasons is instant.
+  const altSeason = seasons.find((s) => s.SeasonCode !== seasonCode)?.SeasonCode;
+  if (altSeason) {
+    const altWindow = seasonWindow(altSeason);
+    warmInBackground(`records:${circuit}:${altSeason}`, () =>
+      Promise.all([
+        getSeasonLeaders({ seasonCode: altSeason, pbaType: circuit }),
+        getPeriodStats({ startDate: altWindow.startDate, endDate: altWindow.endDate, pbaType: circuit }),
+        ...(circuit === "PBA1" || circuit === "LPBA1"
+          ? [getWelcomeTopRanking({ leagueCode: circuit, season: altSeason })]
+          : []),
+      ]),
+    );
+  }
 
   const ranked = rankPeriod(period.map(normalizePeriodStat), category);
   const nameIndex = getPlayerNameIndex();
@@ -95,6 +114,42 @@ export default async function RecordsPage({ searchParams }: PageProps) {
   const honourLabels = resolveTourLabels(
     rollOfHonour.map((tour) => ({ title: tour.투어명, champion: tour.우승자, code: tour.투어코드 })),
   );
+
+  // Group Roll of Honour by season so multi-season champions read cleanly.
+  const honourBySeason: {
+    season: string;
+    rows: { tour: (typeof rollOfHonour)[number]; label: (typeof honourLabels)[number] }[];
+  }[] = [];
+  rollOfHonour.forEach((tour, index) => {
+    const s = String(tour.시즌코드);
+    let bucket = honourBySeason.find((b) => b.season === s);
+    if (!bucket) {
+      bucket = { season: s, rows: [] };
+      honourBySeason.push(bucket);
+    }
+    bucket.rows.push({ tour, label: honourLabels[index] });
+  });
+
+  const seasonTitleStr = `${seasonCode}-${Number(seasonCode) + 1}`;
+  const isWomenCircuit = circuit === "LPBA1";
+  const allPerfectQ = perfectQ
+    .map((row) => {
+      const winner = cleanPlayerName(isWomenCircuit ? row.LPBA_NAME : row.PBA_NAME);
+      const round = (isWomenCircuit ? row.LPBA_DESCRIPTION : row.PBA_DESCRIPTION)?.trim() ?? "";
+      const detail = (isWomenCircuit ? row.LPBA_DES2 : row.PBA_DES2)?.trim() ?? "";
+      return {
+        season: row.SEASON,
+        event: row.RALLY_NAME,
+        winner,
+        code: winner ? resolvePlayerCode(winner) : null,
+        round,
+        detail,
+      };
+    })
+    .filter((item) => item.winner && item.winner !== "—");
+  const seasonPerfectQ = allPerfectQ.filter((item) => item.season === seasonTitleStr);
+  const visiblePerfectQ = (seasonPerfectQ.length > 0 ? seasonPerfectQ : allPerfectQ).slice(0, 16);
+  const perfectQLabel = seasonPerfectQ.length > 0 ? seasonTitleStr : "2022–2026 Archive";
 
   return (
     <>
@@ -192,7 +247,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                   <tr>
                     <th className="!w-10">#</th>
                     <th className="!text-left">Player</th>
-                    <th className="hidden sm:table-cell">Nation</th>
+                    <th className="hidden !text-left sm:table-cell">Nation</th>
                     <th className="hidden sm:table-cell">Round</th>
                     <th>Match AVG</th>
                     <th>HR</th>
@@ -215,8 +270,8 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                       : "—";
                     return (
                       <tr key={`${row.MemCode}-${idx}`}>
-                        <td className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
-                          {row.Rank || idx + 1}
+                        <td>
+                          <RankBadge rank={row.Rank || idx + 1} size="sm" />
                         </td>
                         <td className="!text-left">
                           <Link
@@ -226,8 +281,8 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                             {display || row.MemCode}
                           </Link>
                         </td>
-                        <td className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
-                          {row.NationCode || "—"}
+                        <td className="hidden !text-left sm:table-cell">
+                          <NationPlate code={row.NationCode ?? ""} />
                         </td>
                         <td className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
                           {roundLabel}
@@ -275,6 +330,63 @@ export default async function RecordsPage({ searchParams }: PageProps) {
             )}
           </div>
         </section>
+
+        {visiblePerfectQ.length > 0 && (
+          <section className="mt-10">
+            <SectionHeading
+              eyebrow="Special Awards · TS Shampoo Perfect Q"
+              title={`Perfect Q Winners · ${perfectQLabel}`}
+            />
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Awarded for winning a set in a single unbroken inning ({isWomenCircuit ? "11 pts in 1 inn" : "15 pts in 1 inn"}).
+            </p>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
+              <table className="stat-table">
+                <thead>
+                  <tr>
+                    <th className="!text-left">Season</th>
+                    <th className="!text-left">Player</th>
+                    <th className="!text-left">Tournament</th>
+                    <th className="hidden sm:table-cell !text-left">Round</th>
+                    <th className="hidden md:table-cell !text-right">Inning</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visiblePerfectQ.map((item, idx) => (
+                    <tr key={`${item.season}-${item.event}-${item.winner}-${idx}`}>
+                      <td className="!text-left font-mono text-xs tabular-nums text-muted-foreground">
+                        {item.season}
+                      </td>
+                      <td className="!text-left text-[13px] font-semibold text-foreground">
+                        {item.code ? (
+                          <Link
+                            href={`/players/${encodeURIComponent(item.code)}`}
+                            className="underline-offset-2 transition-colors hover:underline"
+                          >
+                            {item.winner}
+                          </Link>
+                        ) : (
+                          item.winner
+                        )}
+                      </td>
+                      <td className="!text-left">
+                        <span className="block max-w-[260px] truncate text-[13px] text-muted-foreground">
+                          {item.event}
+                        </span>
+                      </td>
+                      <td className="hidden text-left text-xs text-muted-foreground sm:table-cell">
+                        {item.round || "—"}
+                      </td>
+                      <td className="hidden text-right font-mono text-xs text-amber-600 dark:text-amber-400 md:table-cell">
+                        {item.detail || "Perfect Q"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         <div className="mt-10 grid gap-6 lg:grid-cols-2 lg:gap-8">
           <section className="min-w-0">
@@ -339,37 +451,63 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                 <table className="stat-table">
                   <thead>
                     <tr>
-                      <th className="!text-left">Season</th>
+                      <th className="!text-left">Circuit</th>
                       <th className="!text-left">Tour</th>
                       <th className="!text-left">Champion</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {rollOfHonour.map((tour, index) => (
-                      <tr key={`${tour.투어코드}-h`}>
-                        <td className="!text-left font-mono text-xs tabular-nums text-muted-foreground">
-                          {tour.시즌코드}
-                        </td>
-                        <td className="!text-left">
-                          <span className="block max-w-[220px] truncate text-[13px] text-muted-foreground">
-                            {honourLabels[index]?.title ?? tour.투어명}
-                          </span>
-                        </td>
-                        <td className="!text-left text-[13px] font-semibold text-foreground">
-                          {honourLabels[index]?.championCode ? (
-                            <Link
-                              href={`/players/${encodeURIComponent(honourLabels[index].championCode!)}`}
-                              className="underline-offset-2 transition-colors hover:underline"
-                            >
-                              {honourLabels[index]?.champion || "—"}
-                            </Link>
-                          ) : (
-                            honourLabels[index]?.champion || "—"
-                          )}
+                  {honourBySeason.map((group) => (
+                    <tbody key={group.season}>
+                      <tr className="stat-group-row">
+                        <td colSpan={3}>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                              {group.season}–{Number(group.season) + 1} Season
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                              {group.rows.length} {group.rows.length === 1 ? "title" : "titles"}
+                            </span>
+                          </div>
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
+                      {group.rows.map(({ tour, label }) => {
+                        const short = leagueShort(tour.PBA타입);
+                        const dot =
+                          tour.PBA타입.toUpperCase().startsWith("LPBA")
+                            ? "bg-pink-500"
+                            : tour.PBA타입 === "PBA2" || tour.PBA타입 === "PBA3"
+                              ? "bg-amber-500"
+                              : "bg-blue-500";
+                        return (
+                          <tr key={`${tour.투어코드}-h`}>
+                            <td className="!text-left whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-muted-foreground">
+                                <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
+                                {short}
+                              </span>
+                            </td>
+                            <td className="!text-left">
+                              <span className="block max-w-[230px] truncate text-[13px] text-muted-foreground">
+                                {label?.title ?? tour.투어명}
+                              </span>
+                            </td>
+                            <td className="!text-left text-[13px] font-semibold text-foreground">
+                              {label?.championCode ? (
+                                <Link
+                                  href={`/players/${encodeURIComponent(label.championCode)}`}
+                                  className="underline-offset-2 transition-colors hover:underline"
+                                >
+                                  {label?.champion || "—"}
+                                </Link>
+                              ) : (
+                                label?.champion || "—"
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  ))}
                 </table>
               ) : (
                 <EmptyState className="border-0" title="No champions recorded" />

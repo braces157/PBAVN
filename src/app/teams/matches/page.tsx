@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   getTeamLeagueRounds,
   getTeamLeagueSeasons,
@@ -9,16 +10,17 @@ import { getRequestFailures } from "@/lib/pba/failures";
 import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
 import { normalizeTeam } from "@/lib/normalize";
 import { englishRoundStatus, teamLeagueTitle } from "@/lib/pba/service";
-import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
+import { kstDay } from "@/lib/format";
+import { FixtureBoard, type FixtureClub } from "@/components/domain/fixture-board";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
-import { EmptyState } from "@/components/ui/primitives";
+import { EmptyState, Panel } from "@/components/ui/primitives";
 
 export const revalidate = 900;
 
 export const metadata: Metadata = {
   title: "Team league fixtures",
   description:
-    "Every fixture of the current PBA Team League round, played results and scheduled kickoffs, bout by bout.",
+    "Every fixture of the current PBA Team League round, organized by matchday with played results, league points, and scheduled kickoffs.",
 };
 
 interface PageProps {
@@ -81,7 +83,11 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
     const clubs = new Map<string, FixtureClub>();
     for (const raw of standingsRaw) {
       const team = normalizeTeam(raw);
-      clubs.set(team.code, { name: team.name, logo: team.logo });
+      clubs.set(team.code, {
+        name: team.name,
+        shortName: team.shortName || team.name,
+        logo: team.logo,
+      });
     }
 
     return {
@@ -97,15 +103,15 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
 
   const { seasons, season, rounds, selectedRound, fixtures, clubs, failures } = loaded;
   const selectedClub = params.club && clubs.has(params.club) ? params.club : "";
-  const visibleFixtures = selectedClub
-    ? fixtures.filter((f) => f.home.clubCode === selectedClub || f.away.clubCode === selectedClub)
-    : fixtures;
+  const clubRecord: Record<string, FixtureClub> = Object.fromEntries(clubs);
   const clubOptions = [
     { value: "", label: "All clubs" },
     ...[...clubs.entries()]
-      .sort((a, b) => a[1].name.localeCompare(b[1].name))
-      .map(([code, club]) => ({ value: code, label: club.name })),
+      .sort((a, b) => (a[1].shortName || a[1].name).localeCompare(b[1].shortName || b[1].name))
+      .map(([code, club]) => ({ value: code, label: club.shortName || club.name })),
   ];
+  const playedCount = fixtures.filter((f) => f.played).length;
+  const today = kstDay();
 
   return (
     <>
@@ -115,8 +121,8 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
         title="Round Fixtures"
         description={
           season && selectedRound
-            ? `${teamLeagueTitle(season.시즌명)} · Round ${selectedRound.라운드} · ${visibleFixtures.length} fixtures`
-            : "Played results and scheduled fixtures by round"
+            ? `${teamLeagueTitle(season.시즌명)} · Round ${selectedRound.라운드} · ${fixtures.length} matches organized by matchday`
+            : "Played results and scheduled fixtures by matchday"
         }
       >
         {season && (
@@ -168,32 +174,31 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
             description="The association has not opened a team league season yet."
           />
         ) : (
-          <>
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-border bg-card px-4 py-3">
-              <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                <span className="font-sans font-semibold text-foreground">
-                  Round {selectedRound.라운드}
-                  {selectedRound.포스트여부 === "Y" ? " · Postseason" : ""}
-                </span>
-                <span className="mx-2 text-border">·</span>
-                <span className="font-sans">{englishRoundStatus(selectedRound.진행상황)}</span>
-                <span className="mx-2 text-border">·</span>
-                {selectedRound.시작일자} → {selectedRound.종료일자}
-              </p>
-              <p className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                {visibleFixtures.length} {visibleFixtures.length === 1 ? "fixture" : "fixtures"}
-              </p>
-            </div>
-
-            <FixtureList
-              fixtures={visibleFixtures}
-              clubs={clubs}
+          <Panel
+            title={`Round ${selectedRound.라운드}${selectedRound.포스트여부 === "Y" ? " · Postseason" : ""} Matchdays`}
+            meta={`${englishRoundStatus(selectedRound.진행상황)} · ${selectedRound.시작일자} → ${selectedRound.종료일자} · ${playedCount}/${fixtures.length} final`}
+            action={
+              <Link
+                href={`/teams?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(String(selectedRound.라운드코드))}`}
+                className="text-xs font-medium text-[var(--pba)] hover:underline"
+              >
+                Round standings →
+              </Link>
+            }
+          >
+            <FixtureBoard
+              key={`${season.시즌코드}-${selectedRound.라운드코드}-${selectedClub}`}
+              fixtures={fixtures}
+              clubs={clubRecord}
               season={season.시즌코드}
               round={String(selectedRound.라운드코드)}
+              today={today}
+              initialClub={selectedClub}
+              hideClubFilter
               emptyTitle="No fixtures published for this filter"
               emptyDescription="Try another club or round above."
             />
-          </>
+          </Panel>
         )}
       </div>
     </>

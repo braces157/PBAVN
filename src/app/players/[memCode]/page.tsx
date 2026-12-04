@@ -11,6 +11,7 @@ import {
   trackFailures,
 } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
+import { warmInBackground } from "@/lib/pba/http";
 import {
   getCurrentSeason,
   getPlayerCached,
@@ -32,9 +33,11 @@ import { Trophy } from "lucide-react";
 import { InitialsPlate, NationPlate } from "@/components/ui/media";
 import { SafeImage } from "@/components/ui/safe-image";
 import { FollowButton } from "@/components/ui/follow-button";
+import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, KeyValue, Panel, TextLink, cn } from "@/components/ui/primitives";
 import { FilterRow } from "@/components/domain/filter-bar";
 import { ProfileMatchHistory, ProfileMatchHistorySkeleton } from "@/components/domain/player-match-history";
+import { TourTrendChart } from "@/components/domain/tour-trend-chart";
 import { DataStatus } from "@/components/site/data-status";
 
 export const revalidate = 900;
@@ -82,38 +85,97 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
     ? []
     : seasons.filter((s) => s.SeasonCode !== currentSeason.SeasonCode).slice(0, 4);
 
-  const [first, ...probes] = await Promise.all([
-    readPlayerSeasonStats({ memCode, seasonCode, pbaType }),
-    ...candidates.map((candidate) =>
-      readPlayerSeasonStats({ memCode, seasonCode: candidate.SeasonCode, pbaType }),
-    ),
-  ]);
-  let seasonStat = first.stat;
+  let seasonStat;
+  let firstAnswered = true;
   let fallbackUnavailable = false;
-  if (first.answered && !requestedSeason && !hasStatData(normalizePlayerStat(seasonStat))) {
-    const winnerIndex = probes.findIndex((probe) => probe.answered && hasStatData(normalizePlayerStat(probe.stat)));
-    const firstFailure = probes.findIndex((probe) => !probe.answered);
-    fallbackUnavailable = firstFailure >= 0 && (winnerIndex < 0 || firstFailure < winnerIndex);
-    if (winnerIndex >= 0 && !fallbackUnavailable) {
-      seasonCode = candidates[winnerIndex].SeasonCode;
-      seasonStat = probes[winnerIndex].stat;
+  let tourStats;
+  let championships;
+  let seasonRank;
+  let careerRank;
+  let circuitRanks;
+  let teamClub;
+  let failures: string[];
+
+  if (requestedSeason) {
+    // Explicit season switch: run every read in one parallel batch (zero waterfall).
+    const bundled = await trackFailures(async () => {
+      const [first, ts, champs, sRank, cRank, cRanks, club] = await Promise.all([
+        readPlayerSeasonStats({ memCode, seasonCode, pbaType }),
+        getPlayerTourStats({ memCode, seasonCode, pbaType }),
+        getPlayerChampionships(memCode),
+        getPlayerSeasonRank({ memCode, seasonCode, pbaType }),
+        getPlayerCareerRank(memCode),
+        getSeasonCircuitRanks(seasonCode, pbaType),
+        getPlayerTeamClub(memCode),
+      ]);
+      return { first, ts, champs, sRank, cRank, cRanks, club, failures: getRequestFailures() };
+    });
+    firstAnswered = bundled.first.answered;
+    seasonStat = bundled.first.stat;
+    tourStats = bundled.ts;
+    championships = bundled.champs;
+    seasonRank = bundled.sRank;
+    careerRank = bundled.cRank;
+    circuitRanks = bundled.cRanks;
+    teamClub = bundled.club;
+    failures = bundled.failures;
+  } else {
+    // Default load: start season-independent reads alongside season probing.
+    const [first, probes, champs, cRank, club] = await Promise.all([
+      readPlayerSeasonStats({ memCode, seasonCode, pbaType }),
+      Promise.all(
+        candidates.map((candidate) =>
+          readPlayerSeasonStats({ memCode, seasonCode: candidate.SeasonCode, pbaType }),
+        ),
+      ),
+      getPlayerChampionships(memCode),
+      getPlayerCareerRank(memCode),
+      getPlayerTeamClub(memCode),
+    ]);
+    firstAnswered = first.answered;
+    seasonStat = first.stat;
+    championships = champs;
+    careerRank = cRank;
+    teamClub = club;
+    if (first.answered && !requestedSeason && !hasStatData(normalizePlayerStat(seasonStat))) {
+      const winnerIndex = probes.findIndex(
+        (probe) => probe.answered && hasStatData(normalizePlayerStat(probe.stat)),
+      );
+      const firstFailure = probes.findIndex((probe) => !probe.answered);
+      fallbackUnavailable = firstFailure >= 0 && (winnerIndex < 0 || firstFailure < winnerIndex);
+      if (winnerIndex >= 0 && !fallbackUnavailable) {
+        seasonCode = candidates[winnerIndex].SeasonCode;
+        seasonStat = probes[winnerIndex].stat;
+      }
     }
+    const baseCheck = hasStatData(normalizePlayerStat(seasonStat));
+    [tourStats, seasonRank, circuitRanks, failures] = await trackFailures(async () => {
+      const [ts, sRank, cRanks] = await Promise.all([
+        getPlayerTourStats({ memCode, seasonCode, pbaType }),
+        getPlayerSeasonRank({ memCode, seasonCode, pbaType }),
+        baseCheck ? getSeasonCircuitRanks(seasonCode, pbaType) : Promise.resolve(new Map()),
+      ]);
+      return [ts, sRank, cRanks, getRequestFailures()] as const;
+    });
+  }
+
+  // Silently warm adjacent visible seasons so clicking another Season chip hits RAM immediately.
+  const otherSeasons = seasons.slice(0, 5).filter((s) => s.SeasonCode !== seasonCode);
+  if (otherSeasons.length > 0) {
+    warmInBackground(`player-seasons:${memCode}:${pbaType}`, () =>
+      Promise.all(
+        otherSeasons.flatMap((s) => [
+          readPlayerSeasonStats({ memCode, seasonCode: s.SeasonCode, pbaType }),
+          getPlayerTourStats({ memCode, seasonCode: s.SeasonCode, pbaType }),
+          getPlayerSeasonRank({ memCode, seasonCode: s.SeasonCode, pbaType }),
+          getSeasonCircuitRanks(s.SeasonCode, pbaType),
+        ]),
+      ),
+    );
   }
 
   const baseLine = normalizePlayerStat(seasonStat);
   const hasData = hasStatData(baseLine);
-
-  const [tourStats, championships, seasonRank, careerRank, circuitRanks, teamClub, failures] = await trackFailures(async () => {
-    const [tourStats, championships, seasonRank, careerRank, circuitRanks, teamClub] = await Promise.all([
-      getPlayerTourStats({ memCode, seasonCode, pbaType }),
-      getPlayerChampionships(memCode),
-      getPlayerSeasonRank({ memCode, seasonCode, pbaType }),
-      getPlayerCareerRank(memCode),
-      hasData ? getSeasonCircuitRanks(seasonCode, pbaType) : Promise.resolve(new Map()),
-      getPlayerTeamClub(memCode),
-    ]);
-    return [tourStats, championships, seasonRank, careerRank, circuitRanks, teamClub, getRequestFailures()] as const;
-  });
 
   const computedRanks = circuitRanks.get(memCode);
   const line = computedRanks
@@ -127,7 +189,11 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
         },
       }
     : baseLine;
-  const seasonUnavailable = !first.answered || fallbackUnavailable;
+  // Circuit field size lets ranks read as "28th of 132" with a percentile cue.
+  const fieldSize = circuitRanks.size;
+  const careerMatches = player.wins + player.losses;
+  const careerEvents = careerRank ? Number(careerRank.참가횟수) || 0 : 0;
+  const seasonUnavailable = !firstAnswered || fallbackUnavailable;
   const rate = winRate(player);
   const age = (() => {
     if (!player.birth) return null;
@@ -174,6 +240,11 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 }}
                 className="h-8 w-8 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
               />
+              <ShareButton
+                dark
+                title={`${player.name} — PBA Hub`}
+                text={`${player.name} · Career AVG ${average(player.average)}, HR ${grouped(player.highRun)}`}
+              />
               <HeroButton href={`/players/${player.code}/matches`}>Match history</HeroButton>
               <HeroButton href={`/compare?a=${player.code}`} primary>
                 Compare H2H
@@ -201,22 +272,48 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
             </div>
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <HeroTag tone="accent">{league.name}</HeroTag>
-                <HeroTag>{player.gender === "F" ? "Women" : "Men"}</HeroTag>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      player.league.startsWith("LPBA")
+                        ? "bg-pink-400"
+                        : player.league === "PBA2" || player.league === "PBA3"
+                          ? "bg-amber-400"
+                          : "bg-blue-400",
+                    )}
+                  />
+                  {league.name}
+                </span>
+                <span aria-hidden="true" className="text-zinc-700">/</span>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                  {player.gender === "F" ? "Women" : "Men"}
+                </span>
                 {teamClub && (
-                  <Link
-                    href={`/teams/${encodeURIComponent(teamClub.teamCode)}?season=${encodeURIComponent(teamClub.seasonCode)}`}
-                    className="inline-flex items-center gap-1 rounded-md border border-blue-500/35 bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-200 transition-colors hover:bg-blue-500/25 hover:no-underline"
-                  >
-                    Team League · {teamClub.teamName}
-                  </Link>
+                  <>
+                    <span aria-hidden="true" className="text-zinc-700">·</span>
+                    <Link
+                      href={`/teams/${encodeURIComponent(teamClub.teamCode)}?season=${encodeURIComponent(teamClub.seasonCode)}`}
+                      className="inline-flex items-center gap-1 font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
+                    >
+                      <span>{teamClub.teamName}</span>
+                      <span aria-hidden="true" className="text-[10px] text-zinc-500">↗</span>
+                    </Link>
+                  </>
                 )}
                 {championships.length > 0 && (
-                  <HeroTag tone="gold">
-                    <Trophy className="h-3 w-3" aria-hidden="true" />
-                    {championships.length} {championships.length === 1 ? "title" : "titles"}
-                  </HeroTag>
+                  <>
+                    <span aria-hidden="true" className="text-zinc-700">·</span>
+                    <a
+                      href="#titles"
+                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
+                    >
+                      <Trophy className="h-3 w-3" aria-hidden="true" />
+                      {championships.length} {championships.length === 1 ? "title" : "titles"}
+                    </a>
+                  </>
                 )}
               </div>
 
@@ -278,10 +375,10 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 <>
                   <Panel>
                     <div className="grid grid-cols-2 md:grid-cols-4">
-                      <HeadlineStat label="Average" value={average(line.average)} rank={line.ranks.average} accent />
-                      <HeadlineStat label="High run" value={grouped(line.highRun)} rank={line.ranks.highRun} />
-                      <HeadlineStat label="Win rate" value={percent(line.winRate)} rank={line.ranks.winRate} />
-                      <HeadlineStat label="Points" value={grouped(line.points)} rank={line.ranks.points} />
+                      <HeadlineStat label="Average" value={average(line.average)} rank={line.ranks.average} field={fieldSize} accent />
+                      <HeadlineStat label="High run" value={grouped(line.highRun)} rank={line.ranks.highRun} field={fieldSize} />
+                      <HeadlineStat label="Win rate" value={percent(line.winRate)} rank={line.ranks.winRate} field={fieldSize} />
+                      <HeadlineStat label="Points" value={grouped(line.points)} rank={line.ranks.points} field={fieldSize} />
                     </div>
                     <div className="grid gap-x-8 gap-y-4 border-t border-border bg-secondary/40 px-4 py-4 md:grid-cols-2">
                       <RecordBar label="Match record" wins={line.wins} losses={line.losses} />
@@ -297,32 +394,48 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                           hint="Share of total points scored via 2-point bank shots."
                           value={line.bankShotRate}
                           rank={line.ranks.bankShotRate}
+                          field={fieldSize}
                         />
                         <RateRow
                           label="First shot"
                           hint="Success rate on the opening break/first shot of an inning."
                           value={line.firstShotRate}
                           rank={line.ranks.firstShotRate}
+                          field={fieldSize}
                         />
                         <RateRow
                           label="Attack success"
                           hint="Percentage of all shot attempts scored."
                           value={line.attackRate}
                           rank={line.ranks.attackRate}
+                          field={fieldSize}
                         />
                         <RateRow
                           label="Long run"
                           hint="Frequency of high-scoring 5+ point runs."
                           value={line.longRunRate}
                           rank={line.ranks.longRunRate}
+                          field={fieldSize}
                         />
                         <RateRow
                           label="Shootout"
                           hint="Win rate in sudden-death 2–2 shootouts (R128/R64)."
                           value={line.shootoutRate}
                           rank={line.ranks.shootoutRate}
+                          field={fieldSize}
                         />
                       </ul>
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 bg-secondary/40 px-4 py-2 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span aria-hidden="true" className="h-1.5 w-3 rounded-full bg-amber-500" />
+                          Top 3
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span aria-hidden="true" className="h-1.5 w-3 rounded-full bg-emerald-500" />
+                          Top 25%
+                        </span>
+                        <span className="ml-auto hidden sm:inline">Hover a row for its definition</span>
+                      </p>
                     </Panel>
 
                     <Panel title="Volume">
@@ -334,14 +447,8 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                           value={line.matches ? (line.innings / line.matches).toFixed(1) : "—"}
                         />
                         <VolumeCell
-                          label="Bank shots made"
-                          value={
-                            line.bankShots > 0
-                              ? grouped(line.bankShots)
-                              : line.twoPoint > 0
-                                ? grouped(line.twoPoint)
-                                : "—"
-                          }
+                          label="Sets played"
+                          value={line.setWins + line.setLosses > 0 ? grouped(line.setWins + line.setLosses) : "—"}
                         />
                         <VolumeCell label="One-point scores" value={grouped(line.onePoint)} />
                         <VolumeCell label="Two-point scores" value={grouped(line.twoPoint)} />
@@ -378,6 +485,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 title="Tour-by-tour results"
                 meta={`${tourStats.length} ${tourStats.length === 1 ? "event" : "events"} · ${seasonTitle}`}
               >
+                <TourTrendChart tours={tourStats} seasonAverage={line.average} />
                 <div className="overflow-x-auto">
                   <table className="stat-table">
                     <thead>
@@ -463,10 +571,31 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 <KeyValue label="Titles">
                   <span className="font-semibold text-amber-500">{grouped(championships.length)}</span>
                 </KeyValue>
-                <KeyValue label="Ranking points">{grouped(player.points)}</KeyValue>
+                {careerEvents > 0 && championships.length > 0 && (
+                  <KeyValue label="Title rate">
+                    <span className="font-mono tabular-nums">
+                      {percent((championships.length / careerEvents) * 100, 1)}
+                      <span className="text-muted-foreground"> of events</span>
+                    </span>
+                  </KeyValue>
+                )}
+                {careerMatches > 0 && (
+                  <KeyValue label="Match record">
+                    <span className="font-mono tabular-nums">
+                      <span className="text-emerald-600 dark:text-emerald-400">{grouped(player.wins)}W</span>
+                      <span className="mx-1 text-muted-foreground">–</span>
+                      <span className="text-rose-600 dark:text-rose-400">{grouped(player.losses)}L</span>
+                    </span>
+                  </KeyValue>
+                )}
                 <KeyValue label="Career prize">
                   <span className="font-semibold text-foreground">{won(player.prize)}</span>
                 </KeyValue>
+                {careerEvents > 0 && player.prize > 0 && (
+                  <KeyValue label="Prize / event">
+                    <span className="font-mono tabular-nums">{wonCompact(player.prize / careerEvents)}</span>
+                  </KeyValue>
+                )}
               </dl>
             </Panel>
 
@@ -529,6 +658,13 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   );
 }
 
+function rankTone(rank?: number, field?: number): "top" | "strong" | null {
+  if (!rank || rank <= 0) return null;
+  if (rank <= 3) return "top";
+  if (field && field >= 8 && rank <= field && rank / field <= 0.25) return "strong";
+  return null;
+}
+
 function HeroButton({ href, children, primary = false }: { href: string; children: ReactNode; primary?: boolean }) {
   return (
     <Link
@@ -542,21 +678,6 @@ function HeroButton({ href, children, primary = false }: { href: string; childre
     >
       {children}
     </Link>
-  );
-}
-
-function HeroTag({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "accent" | "gold" }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-medium",
-        tone === "accent" && "bg-zinc-800 text-zinc-100",
-        tone === "gold" && "bg-amber-500/15 text-amber-400",
-        tone === "plain" && "border border-zinc-800 bg-zinc-900 text-zinc-400",
-      )}
-    >
-      {children}
-    </span>
   );
 }
 
@@ -608,13 +729,17 @@ function HeadlineStat({
   label,
   value,
   rank,
+  field,
   accent = false,
 }: {
   label: string;
   value: string;
   rank?: number;
+  field?: number;
   accent?: boolean;
 }) {
+  const knownField = rank && field && rank <= field ? field : 0;
+  const topShare = knownField && rank ? Math.max(1, Math.ceil((rank / knownField) * 100)) : 0;
   return (
     <div className="border-b border-r border-border/60 px-4 py-4 even:border-r-0 md:border-b-0 md:even:border-r md:last:border-r-0">
       <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -630,7 +755,12 @@ function HeadlineStat({
         {rank ? (
           <>
             <RankText rank={rank} />
-            <span>on circuit</span>
+            <span>{knownField ? `of ${grouped(knownField)}` : "on circuit"}</span>
+            {topShare > 0 && topShare <= 25 && (
+              <span className="rounded bg-emerald-500/10 px-1 py-px font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                Top {topShare}%
+              </span>
+            )}
           </>
         ) : (
           <span>—</span>
@@ -661,15 +791,33 @@ function RecordBar({ label, wins, losses }: { label: string; wins: number; losse
   );
 }
 
-function RateRow({ label, hint, value, rank }: { label: string; hint?: string; value: number; rank?: number }) {
+function RateRow({
+  label,
+  hint,
+  value,
+  rank,
+  field,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  rank?: number;
+  field?: number;
+}) {
   const width = Math.max(0, Math.min(100, value || 0));
-  const top = rank !== undefined && rank > 0 && rank <= 3;
+  const tone = rankTone(rank, field);
   return (
-    <li className="grid grid-cols-[110px_minmax(0,1fr)_56px_44px] items-center gap-3 px-4 py-2.5" title={hint}>
+    <li
+      className="grid cursor-help grid-cols-[110px_minmax(0,1fr)_56px_44px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-secondary/40"
+      title={hint}
+    >
       <span className="text-[13px] font-medium text-foreground">{label}</span>
       <span className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
         <span
-          className={cn("block h-full rounded-full", top ? "bg-amber-500" : "bg-foreground/75")}
+          className={cn(
+            "block h-full rounded-full",
+            tone === "top" ? "bg-amber-500" : tone === "strong" ? "bg-emerald-500" : "bg-foreground/60",
+          )}
           style={{ width: `${width}%` }}
         />
       </span>

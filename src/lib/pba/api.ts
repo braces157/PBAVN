@@ -38,6 +38,8 @@ import type {
 const CACHE = {
   /** Leagues and seasons change once a year. */
   static: 86_400,
+  /** Completed historical seasons never change. */
+  archive: 604_800,
   /** Rankings and stats settle over hours. */
   stats: 900,
   /** Schedules change rarely but matter when they do. */
@@ -49,6 +51,24 @@ const CACHE = {
   /** Live-ish data. */
   live: 30,
 } as const;
+
+let latestTourSeason = 0;
+let latestTeamSeason = 0;
+
+/** Completed past seasons are immutable and cached for 7 days. */
+export function seasonTtl(seasonCode: string | number | undefined, team = false): number {
+  const num = Number(seasonCode);
+  const latest = team ? latestTeamSeason : latestTourSeason;
+  if (num > 0 && latest > 0 && num < latest) return CACHE.archive;
+  return CACHE.stats;
+}
+
+function periodTtl(endDate: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(endDate);
+  if (!match) return CACHE.stats;
+  const endMs = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 2);
+  return endMs < Date.now() ? CACHE.archive : CACHE.stats;
+}
 
 function rows<T>(envelope: PbaEnvelope<T> | null): T[] {
   if (!envelope) return [];
@@ -74,7 +94,10 @@ export async function getSeasons(): Promise<RawSeason[]> {
   const data = await fetchJson<PbaEnvelope<RawSeason>>("/tournament/schedule/ajax/season", {
     revalidate: CACHE.static,
   });
-  return rows(data);
+  const list = rows(data);
+  const newest = Number(list[0]?.SeasonCode);
+  if (newest > latestTourSeason) latestTourSeason = newest;
+  return list;
 }
 
 export async function getTournaments(params: {
@@ -170,7 +193,7 @@ export async function getRanking(params: {
   const { kind = "prize", leagueCode, season, tourCode = "0" } = params;
   const data = await fetchJson<PbaEnvelope<RawRankingRow>>(
     `${RANKING_PATHS[kind]}${qs(rankingParams(leagueCode, season, tourCode))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(season) },
   );
   return rows(data);
 }
@@ -183,7 +206,7 @@ export async function getWelcomeTopRanking(params: {
   const { leagueCode, season, tourCode = "0" } = params;
   const data = await fetchJson<PbaEnvelope<RawWelcomeTopRow>>(
     `${RANKING_PATHS.welcome}${qs(rankingParams(leagueCode, season, tourCode))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(season) },
   );
   return rows(data);
 }
@@ -194,7 +217,7 @@ export async function getRankingTours(params: {
 }): Promise<RawRankTour[]> {
   const data = await fetchJson<PbaEnvelope<RawRankTour>>(
     `/stats/ranking_prize/ajax/tourList${qs(rankingParams(params.leagueCode, params.season, "0"))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.season) },
   );
   return rows(data);
 }
@@ -231,7 +254,7 @@ export async function readPlayerSeasonStats(params: {
       memCode: params.memCode,
       pbaType: params.pbaType,
     })}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode) },
   );
   return { answered: data !== null, stat: rows(data)[0] ?? null };
 }
@@ -243,7 +266,7 @@ export async function getPlayerTourStats(params: {
 }): Promise<RawPlayerStat[]> {
   const data = await fetchJson<PbaEnvelope<RawPlayerStat>>(
     `/stats/service/tour${qs(params)}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode) },
   );
   return rows(data);
 }
@@ -263,7 +286,7 @@ export async function getPlayerSeasonRank(params: {
 }): Promise<RawSeasonRank | null> {
   const data = await fetchJson<PbaEnvelope<RawSeasonRank>>(
     `/stats/service/rank${qs(params)}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode) },
   );
   return rows(data)[0] ?? null;
 }
@@ -282,7 +305,7 @@ export async function getSeasonLeaders(params: {
 }): Promise<RawTop5Row[]> {
   const data = await fetchJson<PbaEnvelope<RawTop5Row>>(
     `/stats/service/top5/season${qs(params)}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode) },
   );
   return rows(data);
 }
@@ -311,7 +334,7 @@ export async function getPeriodStats(params: {
       sort: params.sort ?? "desc",
       langCode: "en",
     })}`,
-    { revalidate: CACHE.stats, timeoutMs: 25_000 },
+    { revalidate: periodTtl(params.endDate), timeoutMs: 25_000 },
   );
   return rows(data);
 }
@@ -334,7 +357,7 @@ export async function getHeadToHead(params: {
   if (!memberCode1 || !memberCode2) return null;
   const data = await fetchJson<{ result?: { data?: RawHeadToHead[] } }>(
     `/stats/service/headtohead${qs({ seasonCode, memberCode1, memberCode2, pbaType })}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(seasonCode) },
   );
   return data?.result?.data?.[0] ?? null;
 }
@@ -343,7 +366,10 @@ export async function getTeamLeagueSeasons(): Promise<RawTeamSeason[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamSeason>>("/teamLeague/ajax/season", {
     revalidate: CACHE.static,
   });
-  return rows(data);
+  const list = rows(data);
+  const newest = Number(list[0]?.시즌코드);
+  if (newest > latestTeamSeason) latestTeamSeason = newest;
+  return list;
 }
 
 export async function getTeamLeagueRounds(leagueCode: string | number): Promise<RawTeamRound[]> {
@@ -376,7 +402,7 @@ export async function getTeamStandings(params: {
   const { seasonCode, leagueCode, roundCode = "0", orderBy = "", orderDirection = "" } = params;
   const data = await fetchJson<PbaEnvelope<RawTeamStat>>(
     `/teamLeague/stats/ajax/seasonTeam${qs(teamParams(seasonCode, leagueCode, roundCode, { orderBy, orderDirection }))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(seasonCode, true) },
   );
   return rows(data);
 }
@@ -414,7 +440,7 @@ export async function getTeamPlayerStats(params: {
   const { seasonCode, leagueCode, roundCode = "0", orderBy = "", orderDirection = "" } = params;
   const data = await fetchJson<PbaEnvelope<RawTeamPlayerStat>>(
     `/teamLeague/stats/ajax/seasonPlayer${qs(teamParams(seasonCode, leagueCode, roundCode, { orderBy, orderDirection }))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(seasonCode, true) },
   );
   return rows(data);
 }
@@ -426,7 +452,7 @@ export async function getTeamRoster(params: {
 }): Promise<RawTeamInfo[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamInfo>>(
     `/teamLeague/stats/ajax/getTeamListBySeasonRound${qs(teamParams(params.seasonCode, params.leagueCode, params.roundCode ?? "0"))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode, true) },
   );
   return rows(data);
 }
@@ -438,7 +464,7 @@ export async function getTeamMatchMatrix(params: {
 }): Promise<RawTeamMatch[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamMatch>>(
     `/teamLeague/stats/ajax/getTeamWinLoseByTeam${qs(teamParams(params.seasonCode, params.leagueCode, params.roundCode ?? "0"))}`,
-    { revalidate: CACHE.stats },
+    { revalidate: seasonTtl(params.seasonCode, true) },
   );
   return rows(data);
 }

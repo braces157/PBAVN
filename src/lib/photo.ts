@@ -31,7 +31,7 @@ export function playerPhotoPath(raw: string | null | undefined): string | null {
 export function photoUrl(path: string | null | undefined, width: number): string | null {
   const clean = playerPhotoPath(path);
   if (!clean) return null;
-  return `/api/photo?src=${encodeURIComponent(clean)}&w=${Math.round(width)}`;
+  return `/api/photo?src=${encodeURIComponent(clean)}&w=${Math.round(width)}&v=3`;
 }
 
 /** `2x, 3x` candidates so a retina screen gets a sharp file and others do not. */
