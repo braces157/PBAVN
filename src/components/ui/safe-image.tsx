@@ -15,6 +15,7 @@ import { photoSrcSet, photoUrl } from "@/lib/photo";
  */
 export function SafeImage({
   src,
+  srcSet: explicitSrcSet,
   path,
   width = 320,
   alt,
@@ -24,6 +25,7 @@ export function SafeImage({
   revealOnLoad = false,
 }: {
   src?: string | null;
+  srcSet?: string;
   path?: string | null;
   /** Requested width in CSS pixels; 2x and 3x candidates are added for retina. */
   width?: number;
@@ -34,7 +36,7 @@ export function SafeImage({
   revealOnLoad?: boolean;
 }) {
   const resolved = (path ? photoUrl(path, width) : null) ?? src ?? null;
-  const srcSet = path ? photoSrcSet(path, [width * 2, width * 3]) : undefined;
+  const srcSet = explicitSrcSet ?? (path ? photoSrcSet(path, [width * 2, width * 3]) : undefined);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);

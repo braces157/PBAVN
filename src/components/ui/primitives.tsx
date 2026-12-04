@@ -45,16 +45,16 @@ export function TextLink({ href, children }: { href: string; children: ReactNode
 }
 
 const TONE: Record<string, string> = {
-  carom: "border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  lime: "border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  cloth: "border-blue-500/25 bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  rose: "border-red-500/25 bg-red-500/10 text-red-600 dark:text-red-400",
-  cyan: "border-sky-500/25 bg-sky-500/10 text-sky-600 dark:text-sky-400",
-  amber: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  violet: "border-pink-500/25 bg-pink-500/10 text-pink-600 dark:text-pink-400",
-  neutral: "border-border bg-secondary text-muted-foreground",
-  live: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
-  gold: "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-400",
+  carom: "border-border/80 bg-secondary/70 text-foreground",
+  lime: "border-border/80 bg-secondary/70 text-emerald-700 dark:text-emerald-400",
+  cloth: "border-border/80 bg-secondary/70 text-blue-700 dark:text-blue-400",
+  rose: "border-border/80 bg-secondary/70 text-red-700 dark:text-red-400",
+  cyan: "border-border/80 bg-secondary/70 text-blue-700 dark:text-blue-400",
+  amber: "border-border/80 bg-secondary/70 text-amber-700 dark:text-amber-400",
+  violet: "border-border/80 bg-secondary/70 text-pink-700 dark:text-pink-400",
+  neutral: "border-border/80 bg-secondary/70 text-muted-foreground",
+  live: "border-red-500/35 bg-red-600/10 text-red-600 dark:text-red-400",
+  gold: "border-border/80 bg-secondary/70 text-amber-700 dark:text-amber-400",
 };
 
 export function Chip({

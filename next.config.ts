@@ -40,6 +40,17 @@ const nextConfig = (phase: string): NextConfig => {
     experimental: {
       // The PBA feeds are large JSON documents; keep them out of client bundles.
       serverSourceMaps: false,
+      staleTimes: {
+        dynamic: 120,
+        static: 300,
+      },
+      optimizePackageImports: [
+        "lucide-react",
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-popover",
+        "@radix-ui/react-tabs",
+        "cmdk",
+      ],
     },
     async headers() {
       return [

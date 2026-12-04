@@ -30,6 +30,7 @@ interface IndexRow {
 
 const QUICK_ROUTES = [
   { href: "/live", label: "Live Arena", hint: "Real-time tables & scorecards", icon: Radio },
+  { href: "/tournaments", label: "Tournaments", hint: "Every tour stop, draw & champion", icon: Trophy },
   { href: "/schedule", label: "Schedule", hint: "Daily matches & tour calendar", icon: Calendar },
   { href: "/players", label: "Player Directory", hint: "Browse 1,700+ pros by circuit & nation", icon: UserSearch },
   { href: "/rankings", label: "World Rankings", hint: "PBA, LPBA, World Champ & Q-School cutlines", icon: Trophy },
@@ -55,15 +56,31 @@ function squeeze(value: string): string {
     .replace(/[^a-z0-9가-힣]/g, "");
 }
 
-function searchPlayers(rows: IndexRow[], query: string): IndexRow[] {
+interface IndexedRow {
+  row: IndexRow;
+  en: string;
+  ko: string;
+  family: string;
+  code: string;
+}
+
+function buildSearchIndex(rows: IndexRow[]): IndexedRow[] {
+  return rows.map((row) => ({
+    row,
+    en: squeeze(row.e),
+    ko: squeeze(row.k),
+    family: squeeze(row.e.split(/\s+/).pop() ?? ""),
+    code: squeeze(row.c),
+  }));
+}
+
+function searchPlayers(indexed: IndexedRow[], query: string): IndexRow[] {
   const needle = squeeze(query);
   const isHangul = /[가-힣]/.test(needle);
   if (needle.length < (isHangul ? 1 : 2)) return [];
   const scored: { row: IndexRow; score: number }[] = [];
-  for (const row of rows) {
-    const en = squeeze(row.e);
-    const ko = squeeze(row.k);
-    const family = squeeze((row.e.split(/\s+/).pop() ?? "") || "");
+  for (const item of indexed) {
+    const { row, en, ko, family, code } = item;
     let score = 0;
     if (ko === needle) score = 140;
     else if (family === needle) score = 120;
@@ -72,7 +89,7 @@ function searchPlayers(rows: IndexRow[], query: string): IndexRow[] {
     else if (en === needle) score = 135;
     else if (en.startsWith(needle)) score = 95;
     else if (en.includes(needle) || ko.includes(needle)) score = 60;
-    else if (squeeze(row.c).startsWith(needle)) score = 45;
+    else if (code.startsWith(needle)) score = 45;
     if (score > 0) {
       const tier = TIER_BONUS[row.l] ?? 0;
       const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
@@ -89,7 +106,7 @@ export function CommandSearch() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
-  const [rows, setRows] = useState<IndexRow[] | null>(null);
+  const [rows, setRows] = useState<IndexedRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const inFlightRef = useRef(false);
 
@@ -101,7 +118,7 @@ export function CommandSearch() {
       const res = await fetch("/api/search-index");
       if (res.ok) {
         const data = (await res.json()) as { rows?: IndexRow[] };
-        if (Array.isArray(data.rows)) setRows(data.rows);
+        if (Array.isArray(data.rows)) setRows(buildSearchIndex(data.rows));
       }
     } catch {
     } finally {
@@ -143,6 +160,8 @@ export function CommandSearch() {
         type="button"
         variant="outline"
         onClick={() => setOpen(true)}
+        onMouseEnter={() => void loadIndex()}
+        onFocus={() => void loadIndex()}
         className="hidden h-9 w-[210px] justify-between px-3 text-xs font-normal text-muted-foreground sm:inline-flex xl:w-[240px]"
         aria-label="Search players"
       >
@@ -160,6 +179,8 @@ export function CommandSearch() {
         variant="outline"
         size="icon"
         onClick={() => setOpen(true)}
+        onMouseEnter={() => void loadIndex()}
+        onFocus={() => void loadIndex()}
         className="sm:hidden"
         aria-label="Search players"
         title="Search players"

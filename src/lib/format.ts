@@ -349,6 +349,8 @@ export function cleanPlayerName(value: string | null | undefined): string {
   return cleaned
     .replace(/\?+/g, " ")
     .replace(/([A-Za-z\uAC00-\uD7A3])\s*[1-9]+$/, "$1")
+    // Upstream lower-cases hyphenated given-name parts (`Quoc-nguyen` -> `Quoc-Nguyen`).
+    .replace(/([A-Za-z])-([a-z])/g, (_, a: string, b: string) => `${a}-${b.toUpperCase()}`)
     .replace(/\s+/g, " ")
     .trim();
 }

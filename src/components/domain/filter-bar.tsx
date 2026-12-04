@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { DataStatus } from "@/components/site/data-status";
+import { FilterChips } from "./filter-chips";
 
 export interface FilterOption {
   value: string;
@@ -37,45 +37,25 @@ export function FilterRow({
   };
 
   const scrollable = options.length > 4;
+  const items = options.map((option) => ({
+    value: option.value,
+    label: option.label,
+    href: buildHref(option.value),
+    count: option.count,
+  }));
 
   return (
     <div className={cn("flex w-full min-w-0 flex-col gap-1.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3", className)}>
       <span className="min-w-[56px] shrink-0 text-xs font-medium text-muted-foreground">
         {label}
       </span>
-      <nav
-        aria-label={label}
-        className={cn(
-          "inline-flex w-full min-w-0 max-w-full items-center gap-0.5 rounded-lg bg-secondary p-1 sm:w-auto",
-          scrollable
-            ? "no-scrollbar mask-fade-r flex-nowrap overflow-x-auto pr-4 sm:flex-wrap sm:overflow-visible sm:pr-1 sm:[mask-image:none]"
-            : "flex-wrap",
-        )}
-      >
-        {options.map((option) => {
-          const isActive = option.value === active;
-          return (
-            <Link
-              key={option.value || "all"}
-              href={buildHref(option.value)}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all hover:no-underline sm:min-h-0 sm:py-1",
-                isActive
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span>{option.label}</span>
-              {typeof option.count === "number" && (
-                <span className={cn("mono text-[11px]", isActive ? "text-muted-foreground" : "opacity-65")}>
-                  {option.count}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
+      <FilterChips
+        label={label}
+        items={items}
+        active={active}
+        scrollable={scrollable}
+        autoPrefetchAdjacent={paramKey === "season" || paramKey === "metric"}
+      />
     </div>
   );
 }
