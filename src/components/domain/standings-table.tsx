@@ -9,14 +9,22 @@ export function StandingsTable({
   limit,
   className,
   compact = false,
+  season,
+  round,
 }: {
   rows: TeamStanding[];
   limit?: number;
   className?: string;
   compact?: boolean;
+  season?: string;
+  round?: string;
 }) {
   const visible = typeof limit === "number" ? rows.slice(0, limit) : rows;
   const hasDraws = visible.some((team) => team.draws > 0);
+  const linkQuery = new URLSearchParams({
+    ...(season ? { season } : {}),
+    ...(round ? { round } : {}),
+  }).toString();
 
   return (
     <div className={cn("overflow-x-auto", className)}>
@@ -25,59 +33,114 @@ export function StandingsTable({
           <tr>
             <th scope="col" className="!w-10">#</th>
             <th scope="col" className="!text-left">Club</th>
-            <th scope="col" title="Match points: 4–0/1/2 win = 3 pts, 4–3 win = 2 pts, 3–4 loss = 1 pt">Pts</th>
+            {!compact && (
+              <th scope="col" className="hidden sm:table-cell" title="Matches played">
+                P
+              </th>
+            )}
             <th scope="col" title="Matches won">W</th>
-            {!compact && hasDraws && <th scope="col" className="hidden sm:table-cell" title="Matches drawn (legacy 6-set format)">D</th>}
+            {!compact && hasDraws && (
+              <th scope="col" className="hidden sm:table-cell" title="Matches drawn (legacy 6-set format)">
+                D
+              </th>
+            )}
             <th scope="col" title="Matches lost">L</th>
+            <th scope="col" title="Match points: 4–0/1/2 win = 3 pts, 4–3 win = 2 pts, 3–4 loss = 1 pt">
+              Pts
+            </th>
             {!compact && <th scope="col" title="Sets won – lost">Sets</th>}
-            {!compact && <th scope="col" className="hidden md:table-cell" title="Set win/loss ratio (tiebreaker)">Set ratio</th>}
-            {!compact && <th scope="col" className="hidden lg:table-cell" title="Point win/loss ratio (tiebreaker)">Point ratio</th>}
+            {!compact && (
+              <th scope="col" className="hidden sm:table-cell" title="Set differential (won minus lost)">
+                ±
+              </th>
+            )}
+            {!compact && (
+              <th scope="col" className="hidden md:table-cell" title="Set win/loss ratio (tiebreaker)">
+                Set ratio
+              </th>
+            )}
+            {!compact && (
+              <th scope="col" className="hidden lg:table-cell" title="Point win/loss ratio (tiebreaker)">
+                Pt ratio
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
-          {visible.map((team, index) => (
-            <tr key={team.code || index} className="group">
-              <td>
-                <RankBadge rank={team.rank || index + 1} size="sm" />
-              </td>
-              <td className="!text-left">
-                <Link
-                  href={`/teams/${encodeURIComponent(team.code)}`}
-                  className="flex items-center gap-2.5 transition-colors hover:text-[var(--pba)]"
-                >
-                  <TeamLogo src={team.logo} name={team.name} size="xs" />
-                  <span className="block min-w-0 max-w-[165px] truncate text-sm font-medium text-foreground group-hover:text-[var(--pba)] sm:max-w-none">
-                    <span className="sm:hidden">{team.shortName || team.name}</span>
-                    <span className="hidden sm:inline">{team.name}</span>
-                  </span>
-                </Link>
-              </td>
-              <td className="mono font-semibold text-foreground">{team.points}</td>
-              <td className="mono text-muted-foreground">{team.wins}</td>
-              {!compact && hasDraws && <td className="mono hidden text-muted-foreground sm:table-cell">{team.draws}</td>}
-              <td className="mono text-muted-foreground">{team.losses}</td>
-              {!compact && (
-                <td className="mono text-muted-foreground">
-                  {team.setWins}–{team.setLosses}
+          {visible.map((team, index) => {
+            const rank = team.rank || index + 1;
+            const isLeader = rank === 1;
+            const setDiff = team.setWins - team.setLosses;
+            const teamHref = `/teams/${encodeURIComponent(team.code)}${linkQuery ? `?${linkQuery}` : ""}`;
+
+            return (
+              <tr
+                key={team.code || index}
+                className={cn("group", isLeader && "bg-emerald-500/[0.04]")}
+              >
+                <td className={cn(isLeader && "border-l-2 border-l-emerald-500")}>
+                  <RankBadge rank={rank} size="sm" />
                 </td>
-              )}
-              {!compact && (
-                <td className="mono hidden text-muted-foreground md:table-cell">
-                  {team.setRatio ? team.setRatio.toFixed(3) : "—"}
+                <td className="!text-left">
+                  <Link
+                    href={teamHref}
+                    className="flex items-center gap-2.5 transition-colors hover:text-[var(--pba)]"
+                  >
+                    <TeamLogo src={team.logo} name={team.name} size="xs" />
+                    <span className="block min-w-0 max-w-[165px] truncate text-sm font-medium text-foreground group-hover:text-[var(--pba)] sm:max-w-none">
+                      <span className="sm:hidden">{team.shortName || team.name}</span>
+                      <span className="hidden sm:inline">{team.name}</span>
+                    </span>
+                  </Link>
                 </td>
-              )}
-              {!compact && (
-                <td className="mono hidden text-muted-foreground lg:table-cell">
-                  {team.pointRatio ? team.pointRatio.toFixed(3) : "—"}
-                </td>
-              )}
-            </tr>
-          ))}
+                {!compact && (
+                  <td className="mono hidden text-muted-foreground sm:table-cell">
+                    {team.matches || team.wins + team.losses + team.draws}
+                  </td>
+                )}
+                <td className="mono text-foreground">{team.wins}</td>
+                {!compact && hasDraws && (
+                  <td className="mono hidden text-muted-foreground sm:table-cell">{team.draws}</td>
+                )}
+                <td className="mono text-muted-foreground">{team.losses}</td>
+                <td className="mono font-bold text-foreground">{team.points}</td>
+                {!compact && (
+                  <td className="mono whitespace-nowrap text-muted-foreground">
+                    {team.setWins}–{team.setLosses}
+                  </td>
+                )}
+                {!compact && (
+                  <td
+                    className={cn(
+                      "mono hidden sm:table-cell",
+                      setDiff > 0
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : setDiff < 0
+                          ? "text-muted-foreground"
+                          : "text-muted-foreground/70",
+                    )}
+                  >
+                    {setDiff > 0 ? `+${setDiff}` : setDiff}
+                  </td>
+                )}
+                {!compact && (
+                  <td className="mono hidden text-muted-foreground md:table-cell">
+                    {team.setRatio ? team.setRatio.toFixed(3) : "—"}
+                  </td>
+                )}
+                {!compact && (
+                  <td className="mono hidden text-muted-foreground lg:table-cell">
+                    {team.pointRatio ? team.pointRatio.toFixed(3) : "—"}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {!compact && !hasDraws && visible.length > 0 && (
         <p className="border-t border-border/60 bg-secondary/20 px-4 py-2 text-[11px] text-muted-foreground">
-          Scoring: 4–0/4–1/4–2 win = 3 pts · 4–3 win = 2 pts · 3–4 loss = 1 pt · Tiebreakers: Set ratio → Point ratio.
+          #1 wins the round and clinches Postseason · 4–0/1/2 = 3 pts · 4–3 = 2–1 pts · Tiebreakers: Set ratio → Point ratio.
         </p>
       )}
     </div>

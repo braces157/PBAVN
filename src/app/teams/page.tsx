@@ -11,14 +11,16 @@ import {
   teamLeagueTitle,
 } from "@/lib/pba/service";
 import { getRequestFailures } from "@/lib/pba/failures";
+import { warmInBackground } from "@/lib/pba/http";
 import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
+import { selectPreviewMatchdays } from "@/lib/team-fixtures";
 import { normalizeTeam, normalizeTeamPlayer, normalizeTeamProfile } from "@/lib/normalize";
 import { grouped, hasHangul, percent, wonCompact } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { StandingsTable } from "@/components/domain/standings-table";
 import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/media";
-import { Chip, EmptyState, LiveChip, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
+import { EmptyState, LiveChip, RankBadge, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
 
 export const revalidate = 900;
 
@@ -115,11 +117,42 @@ export default async function TeamsPage({ searchParams }: PageProps) {
     };
   });
 
+  // Warm the overall season table and previous Team League season in RAM for instant switching.
+  const prevSeason = seasons.find((s) => s.시즌코드 !== season.시즌코드);
+  warmInBackground(`teams:${season.시즌코드}:${roundCode}`, () =>
+    Promise.all([
+      ...(!isOverall
+        ? [
+            getTeamStandings({ seasonCode: season.시즌코드, leagueCode: String(season.리그코드), roundCode: "0" }),
+            getTeamPlayerStats({ seasonCode: season.시즌코드, leagueCode: String(season.리그코드), roundCode: "0" }),
+            getTeamRoster({ seasonCode: season.시즌코드, leagueCode: String(season.리그코드), roundCode: "0" }),
+          ]
+        : []),
+      ...(prevSeason
+        ? [
+            getTeamLeagueRounds(prevSeason.리그코드).then((prevRounds) => {
+              const firstRound = prevRounds[0];
+              const rc = firstRound ? String(firstRound.라운드코드) : "0";
+              return Promise.all([
+                getTeamStandings({ seasonCode: prevSeason.시즌코드, leagueCode: String(prevSeason.리그코드), roundCode: rc }),
+                getTeamPlayerStats({ seasonCode: prevSeason.시즌코드, leagueCode: String(prevSeason.리그코드), roundCode: rc }),
+                getTeamRoster({ seasonCode: prevSeason.시즌코드, leagueCode: String(prevSeason.리그코드), roundCode: rc }),
+              ]);
+            }),
+          ]
+        : []),
+    ]),
+  );
+
   const nameIndex = getPlayerNameIndex();
   const standings = standingsRaw.map(normalizeTeam);
   const clubs = new Map<string, FixtureClub>(
-    standings.map((team) => [team.code, { name: team.name, logo: team.logo }]),
+    standings.map((team) => [
+      team.code,
+      { name: team.name, shortName: team.shortName || team.name, logo: team.logo },
+    ]),
   );
+  const preview = selectPreviewMatchdays(fixtures, 2);
   const players = playersRaw.map(normalizeTeamPlayer).map((p) => resolveOfficialTeamPlayer(p, nameIndex));
 
   const profiles = new Map<string, ReturnType<typeof normalizeTeamProfile>>();
@@ -184,21 +217,24 @@ export default async function TeamsPage({ searchParams }: PageProps) {
       <div className="wrap py-6">
         {selectedRound ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-5 py-4">
-            <div className="flex items-center gap-3">
-              {selectedRound.진행상황 === "진행중" ? (
-                <LiveChip label="In progress" />
-              ) : (
-                <Chip tone="neutral">{englishRoundStatus(selectedRound.진행상황)}</Chip>
-              )}
-              <div>
-                <p className="text-base font-semibold text-foreground">
-                  Round {selectedRound.라운드}
-                  {selectedRound.포스트여부 === "Y" ? " · Postseason" : ""}
-                </p>
-                <p className="mt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                {selectedRound.진행상황 === "진행중" ? (
+                  <LiveChip label="In progress" />
+                ) : (
+                  <span className="font-mono font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                    {englishRoundStatus(selectedRound.진행상황)}
+                  </span>
+                )}
+                <span className="text-border">·</span>
+                <span className="font-mono tabular-nums text-muted-foreground">
                   {selectedRound.시작일자} → {selectedRound.종료일자}
-                </p>
+                </span>
               </div>
+              <p className="mt-1 text-base font-semibold text-foreground">
+                Round {selectedRound.라운드}
+                {selectedRound.포스트여부 === "Y" ? " · Postseason" : ""}
+              </p>
             </div>
             <div className="flex flex-wrap gap-x-7 gap-y-2">
               <Stat label="Venue" value={<span className="text-sm font-medium">{englishVenue(selectedRound.경기장소)}</span>} />
@@ -209,8 +245,10 @@ export default async function TeamsPage({ searchParams }: PageProps) {
         ) : (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-5 py-4">
             <div>
-              <Chip tone="carom">Full Season</Chip>
-              <p className="mt-1.5 text-base font-semibold text-foreground">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
+                Full Season
+              </p>
+              <p className="mt-1 text-base font-semibold text-foreground">
                 Overall Standings · {season.시즌명}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -262,7 +300,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
             />
             <div className="mt-3 overflow-hidden rounded-xl border border-border bg-card">
               {standings.length > 0 ? (
-                <StandingsTable rows={standings} />
+                <StandingsTable rows={standings} season={season.시즌코드} round={roundCode} />
               ) : (
                 <EmptyState className="border-0" title="No standings for this round" />
               )}
@@ -308,8 +346,8 @@ export default async function TeamsPage({ searchParams }: PageProps) {
               eyebrow="Fixtures"
               title={`Round ${selectedRound.라운드} Fixtures`}
               description={
-                fixtures.length > 12
-                  ? `Showing 12 of ${fixtures.length} round fixtures.`
+                preview.dayRangeLabel
+                  ? `${preview.dayRangeLabel} · showing ${preview.fixtures.length} of ${fixtures.length} round matches.`
                   : `${fixtures.length} fixtures`
               }
               action={
@@ -322,10 +360,12 @@ export default async function TeamsPage({ searchParams }: PageProps) {
             />
             <div className="mt-4">
               <FixtureList
-                fixtures={fixtures.slice(0, 12)}
+                fixtures={preview.fixtures}
+                allRoundFixtures={fixtures}
                 clubs={clubs}
                 season={season.시즌코드}
                 round={roundCode}
+                order={selectedRound.진행상황 === "진행중" ? "asc" : "desc"}
               />
             </div>
           </section>
@@ -387,6 +427,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
               <table className="stat-table">
                 <thead>
                   <tr>
+                    <th scope="col" className="!w-10">#</th>
                     <th scope="col" className="!text-left">Player</th>
                     <th scope="col" className="!text-left hidden sm:table-cell">Team</th>
                     <th scope="col">Avg</th>
@@ -398,8 +439,11 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {playersByAverage.slice(0, 12).map((player) => (
+                  {playersByAverage.slice(0, 12).map((player, index) => (
                     <tr key={player.code}>
+                      <td>
+                        <RankBadge rank={index + 1} size="sm" />
+                      </td>
                       <td className="!text-left">
                         <Link href={`/players/${player.code}`} className="flex items-center gap-2 hover:underline">
                           <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="xs" />

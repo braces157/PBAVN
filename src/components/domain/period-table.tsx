@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cn } from "@/components/ui/primitives";
+import { RankBadge } from "@/components/ui/primitives";
 import { formatPeriodValue, type PeriodCategory, type PeriodStat } from "@/lib/period";
 
 export function PeriodTable({
@@ -11,7 +11,7 @@ export function PeriodTable({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="px-4 py-10 text-center text-[12.5px] text-fog-450">
+      <p className="px-4 py-10 text-center text-[12.5px] text-muted-foreground">
         The association has published no {category.label.toLowerCase()} figures for this window.
       </p>
     );
@@ -33,13 +33,15 @@ export function PeriodTable({
         </caption>
         <thead>
           <tr>
-            <th scope="col" className="!text-left">
+            <th scope="col" className="!w-10 !text-left">
               #
             </th>
             <th scope="col" className="!text-left">
               Player
             </th>
-            <th scope="col" className="!text-carom-300">{category.column}</th>
+            <th scope="col" className="bg-secondary/60 !text-foreground">
+              {category.column}
+            </th>
             {showAvg && (
               <th scope="col" className="hidden sm:table-cell">
                 <abbr title="Points per inning" className="no-underline">Avg</abbr>
@@ -86,58 +88,57 @@ export function PeriodTable({
         <tbody>
           {rows.map((row, index) => (
             <tr key={row.memCode}>
-              <td
-                className={cn(
-                  "tnum !text-left",
-                  index === 0 ? "font-bold text-gold-300" : "text-fog-550",
-                )}
-              >
-                {index + 1}
+              <td className="!text-left">
+                <RankBadge rank={index + 1} size="sm" />
               </td>
               <td className="!text-left">
                 <Link
                   href={`/players/${row.memCode}`}
-                  className="block max-w-[190px] truncate text-[12.5px] font-semibold text-fog-100 hover:text-carom-300"
+                  className="block max-w-[190px] truncate text-[13px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline"
                 >
                   {row.name}
                 </Link>
               </td>
-              <td className="tnum font-bold text-carom-300">
+              <td className="tnum bg-secondary/25 font-bold text-foreground">
                 {formatPeriodValue(category.unit, category.value(row))}
               </td>
               {showAvg && (
-                <td className="tnum hidden text-fog-300 sm:table-cell">
+                <td className="tnum hidden text-muted-foreground sm:table-cell">
                   {formatPeriodValue("avg", row.average)}
                 </td>
               )}
-              <td className="tnum hidden text-fog-400 sm:table-cell">{row.innings.toLocaleString("en-US")}</td>
+              <td className="tnum hidden text-muted-foreground sm:table-cell">
+                {row.innings.toLocaleString("en-US")}
+              </td>
               {showOnePoints && (
-                <td className="tnum hidden text-fog-300 md:table-cell">{row.onePoints.toLocaleString("en-US")}</td>
+                <td className="tnum hidden text-muted-foreground md:table-cell">
+                  {row.onePoints.toLocaleString("en-US")}
+                </td>
               )}
               {showLongRun && (
-                <td className="tnum hidden text-fog-300 md:table-cell">
+                <td className="tnum hidden text-muted-foreground md:table-cell">
                   {formatPeriodValue("pct", row.longRunRate)}
                 </td>
               )}
               {showBankShot && (
-                <td className="tnum hidden text-fog-300 lg:table-cell">
+                <td className="tnum hidden text-muted-foreground lg:table-cell">
                   {formatPeriodValue("pct", row.bankShotRate)}
                 </td>
               )}
               {showFirstShot && (
-                <td className="tnum hidden text-fog-300 lg:table-cell">
+                <td className="tnum hidden text-muted-foreground lg:table-cell">
                   {formatPeriodValue("pct", row.firstShotRate)}
                 </td>
               )}
               {showExpected && (
-                <td className="tnum hidden text-fog-300 xl:table-cell">
+                <td className="tnum hidden text-muted-foreground xl:table-cell">
                   {formatPeriodValue("num", row.expectedPoints)}
                 </td>
               )}
               {showHighRun && (
-                <td className="tnum hidden text-fog-300 xl:table-cell">{row.highRun}</td>
+                <td className="tnum hidden text-muted-foreground xl:table-cell">{row.highRun}</td>
               )}
-              <td className="tnum text-fog-200">
+              <td className="tnum whitespace-nowrap text-foreground">
                 {row.wins}–{row.losses}
               </td>
             </tr>

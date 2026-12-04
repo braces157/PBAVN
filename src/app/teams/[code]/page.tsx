@@ -26,7 +26,7 @@ import {
 } from "@/lib/normalize";
 import { average, grouped, hasHangul, percent } from "@/lib/format";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/media";
-import { Chip, EmptyState, KeyValue, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
+import { EmptyState, KeyValue, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
 import { TeamStatGrid } from "@/components/domain/standings-table";
 import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
 import { DataStatus } from "@/components/site/data-status";
@@ -132,6 +132,7 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
     players,
     standings,
     matrix: matchMatrix(matrixRaw, activeRosterToClub),
+    allFixtures: fixtures,
     fixtures: fixtures.filter(
       (fixture) => fixture.home.clubCode === profile.code || fixture.away.clubCode === profile.code,
     ),
@@ -139,7 +140,10 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
     clubs: new Map<string, FixtureClub>(
       standingsRaw.map((raw) => {
         const team = normalizeTeam(raw);
-        return [team.code, { name: team.name, logo: team.logo }];
+        return [
+          team.code,
+          { name: team.name, shortName: team.shortName || team.name, logo: team.logo },
+        ];
       }),
     ),
     profileIndex: profileMap,
@@ -167,7 +171,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) notFound();
 
-  const { season, round, roundCode, profile, standing, players, standings, matrix, fixtures, clubs, failures, profileIndex } =
+  const { season, round, roundCode, profile, standing, players, standings, matrix, allFixtures, fixtures, clubs, failures, profileIndex } =
     resolved;
 
   return (
@@ -186,10 +190,23 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <TeamLogo src={standing?.logo || profile.logo} name={profile.name} size="xl" />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Chip tone="violet">Team league</Chip>
-                  {standing && <Chip tone="neutral">Rank #{standing.rank}</Chip>}
-                  {round && <Chip tone="neutral">Round {round.라운드}</Chip>}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-[0.1em] text-foreground">
+                    <span className="h-2 w-2 rounded-full bg-pink-500" aria-hidden="true" />
+                    Team League
+                  </span>
+                  {standing && (
+                    <>
+                      <span aria-hidden="true" className="text-border">·</span>
+                      <span className="font-mono font-semibold text-foreground">Rank #{standing.rank}</span>
+                    </>
+                  )}
+                  {round && (
+                    <>
+                      <span aria-hidden="true" className="text-border">·</span>
+                      <span className="font-mono text-muted-foreground">Round {round.라운드}</span>
+                    </>
+                  )}
                 </div>
                 <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                   {profile.name}
@@ -281,21 +298,26 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             <section className="mt-10">
               <SectionHeading
                 eyebrow="Fixtures"
-                title={`Round ${round?.라운드 ?? ""} Fixtures`}
+                title={`Round ${round?.라운드 ?? ""} Schedule`}
+                description="Ordered chronologically by matchday (Day 1 → Day 9)."
                 action={
                   <TextLink
-                    href={`/teams/matches?season=${season.시즌코드}&round=${roundCode}`}
+                    href={`/teams/matches?season=${season.시즌코드}&round=${roundCode}&club=${encodeURIComponent(profile.code)}`}
                   >
-                    All round fixtures
+                    Matchday board
                   </TextLink>
                 }
               />
               <div className="mt-4">
                 <FixtureList
                   fixtures={fixtures}
+                  allRoundFixtures={allFixtures}
                   clubs={clubs}
                   season={season.시즌코드}
                   round={roundCode}
+                  grouped={false}
+                  order="asc"
+                  focusClubCode={profile.code}
                   emptyTitle={
                     standing
                       ? "No fixtures published for this club"
@@ -334,7 +356,11 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                     const ownWins = cell && profile.code <= other.code ? cell.wins : cell?.losses ?? 0;
                     const ownLosses = cell && profile.code <= other.code ? cell.losses : cell?.wins ?? 0;
                     return (
-                      <div key={other.code} className="flex items-center gap-2.5 px-4 py-2.5">
+                      <Link
+                        key={other.code}
+                        href={`/teams/${encodeURIComponent(other.code)}?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
+                        className="flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline"
+                      >
                         <TeamLogo src={other.logo} name={other.name} size="xs" />
                         <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                           {profileIndex.get(other.code)?.shortName ?? other.shortName}
@@ -352,7 +378,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                         >
                           {cell ? `${ownWins}–${ownLosses}` : "—"}
                         </span>
-                      </div>
+                      </Link>
                     );
                   })}
               </div>

@@ -36,6 +36,13 @@ import {
   matchRosterPlayer,
   matchTeamByNameOrLogo,
 } from "../src/lib/team-links.ts";
+import {
+  fixtureLeaguePoints,
+  groupFixturesByMatchday,
+  parseFixtureStamp,
+  selectPreviewMatchdays,
+  selectSameDayFixtures,
+} from "../src/lib/team-fixtures.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -971,6 +978,60 @@ check("mergeDatedBracketRows enriches English bracket rows with match dates and 
   );
   assert.equal(merged[1].scheduledAt, "2026-10-26 14:26");
   assert.equal(merged[1].table, "T1");
+});
+
+check("parseFixtureStamp shifts post-midnight finishes back to the competition matchday", () => {
+  const normal = parseFixtureStamp("2026-07-05 21:20");
+  assert.equal(normal?.matchday, "2026-07-05");
+  assert.equal(normal?.afterMidnight, false);
+
+  const late = parseFixtureStamp("2026-07-06 00:11");
+  assert.equal(late?.matchday, "2026-07-05");
+  assert.equal(late?.afterMidnight, true);
+  assert.equal(late?.clock, "00:11");
+
+  const shortYear = parseFixtureStamp("26-08-12 13:41");
+  assert.equal(shortYear?.isoDay, "2026-08-12");
+  assert.equal(shortYear?.matchday, "2026-08-12");
+});
+
+check("groupFixturesByMatchday orders scrambled pairing-matrix fixtures chronologically by matchday", () => {
+  const mk = (gameNo, playedAt, homeSets, awaySets, played = true) => ({
+    gameNo,
+    playedAt,
+    played,
+    home: { clubCode: "T00001", name: "Home", sets: homeSets, average: 1.5, highRun: 7, draws: 0, losses: 0, won: homeSets > awaySets },
+    away: { clubCode: "T00002", name: "Away", sets: awaySets, average: 1.3, highRun: 5, draws: 0, losses: 0, won: awaySets > homeSets },
+  });
+  const scrambled = [
+    mk("1", "2026-07-06 16:53", 4, 2),
+    mk("2", "2026-07-05 21:20", 4, 3),
+    mk("3", "2026-07-06 00:11", 2, 4), // post-midnight finish of Day 1
+    mk("4", "2026-07-05 15:56", 4, 1),
+    mk("5", "2026-07-06 14:39", 4, 0),
+  ];
+  const groups = groupFixturesByMatchday(scrambled, { order: "asc" });
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].dayNumber, 1);
+  assert.equal(groups[0].key, "2026-07-05");
+  assert.deepEqual(groups[0].rows.map((r) => r.gameNo), ["4", "2", "3"]);
+  assert.equal(groups[1].dayNumber, 2);
+  assert.equal(groups[1].key, "2026-07-06");
+  assert.deepEqual(groups[1].rows.map((r) => r.gameNo), ["5", "1"]);
+
+  // League points calculation: 4-2 = 3-0, 4-3 = 2-1, 2-4 = 0-3
+  assert.deepEqual(fixtureLeaguePoints(scrambled[0]), { homePts: 3, awayPts: 0, isFullDistance: false });
+  assert.deepEqual(fixtureLeaguePoints(scrambled[1]), { homePts: 2, awayPts: 1, isFullDistance: true });
+  assert.deepEqual(fixtureLeaguePoints(scrambled[2]), { homePts: 0, awayPts: 3, isFullDistance: false });
+
+  // Preview and same-day sibling selection
+  const sameDay = selectSameDayFixtures(scrambled, "2", 6);
+  assert.equal(sameDay.dayNumber, 1);
+  assert.deepEqual(sameDay.fixtures.map((r) => r.gameNo), ["4", "3"]);
+
+  const preview = selectPreviewMatchdays(scrambled, 1);
+  assert.equal(preview.dayRangeLabel, "Day 2");
+  assert.deepEqual(preview.fixtures.map((r) => r.gameNo), ["5", "1"]);
 });
 
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);
