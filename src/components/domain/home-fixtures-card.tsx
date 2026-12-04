@@ -2,52 +2,40 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronRight, Clock, Radio, Star } from "lucide-react";
-import { flagClass } from "@/lib/flag";
+import { ChevronDown, ChevronRight, Clock, Radio, Star } from "lucide-react";
+import { flagClass, normalizeNationCode } from "@/lib/flag";
+import { formatPlayerName, formatRoundLabel, isQualifyingRound } from "@/lib/format";
 import { useFollowing } from "@/lib/following";
 import { formatKickoffDisplay, useLocale, useTimeMode } from "@/lib/prefs";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import type { HomeCircuit, HomeDaySlice, HomeFixtureRow } from "./home-types";
 
 type CircuitFilter = "ALL" | "PBA" | "LPBA" | "TEAM" | "FOLLOWING";
 
-function circuitColor(circuit: HomeCircuit): string {
-  if (circuit === "LPBA") return "text-pink-600 dark:text-pink-400";
-  if (circuit === "TEAM") return "text-muted-foreground";
-  if (circuit === "DREAM") return "text-amber-600 dark:text-amber-400";
-  return "text-blue-600 dark:text-blue-400";
+function circuitDotColor(circuit: HomeCircuit): string {
+  if (circuit === "LPBA") return "bg-pink-500 dark:bg-pink-400";
+  if (circuit === "TEAM") return "bg-zinc-400";
+  if (circuit === "DREAM") return "bg-amber-500";
+  return "bg-blue-500 dark:bg-blue-400";
 }
 
-function shortRound(round: string): string {
-  return round
-    .replace(/^Round of /i, "R")
-    .replace(/^Quarter-final$/i, "QF")
-    .replace(/^Semi-final$/i, "SF");
+function roundPriority(round: string): number {
+  const r = formatRoundLabel(round).toLowerCase();
+  if (r === "final") return 0;
+  if (r === "semi-final") return 1;
+  if (r === "quarter-final") return 2;
+  if (r.includes("16")) return 3;
+  if (r.includes("32")) return 4;
+  if (r.includes("64")) return 5;
+  if (r.includes("128")) return 6;
+  if (r.includes("team") || r.startsWith("round ")) return 7;
+  if (isQualifyingRound(r)) return 20;
+  return 10;
 }
 
-function formatLocalKickoff(clock: string | undefined): string | undefined {
-  if (!clock) return undefined;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
-  if (!m) return undefined;
-  try {
-    const now = new Date();
-    const y = now.getUTCFullYear();
-    const mo = String(now.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(now.getUTCDate()).padStart(2, "0");
-    const kstDate = new Date(`${y}-${mo}-${d}T${m[1].padStart(2, "0")}:${m[2]}:00+09:00`);
-    if (Number.isNaN(kstDate.getTime())) return undefined;
-    const local = new Intl.DateTimeFormat(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZoneName: "short",
-    }).format(kstDate);
-    return `${clock} KST (${local} local)`;
-  } catch {
-    return `${clock} KST`;
-  }
+function fixturePairKey(home: string, away: string): string {
+  return [home.trim().toLowerCase(), away.trim().toLowerCase()].sort().join("::");
 }
 
 function pickDefaultDayKey(days: HomeDaySlice[]): HomeDaySlice["key"] {
@@ -61,10 +49,14 @@ function pickDefaultDayKey(days: HomeDaySlice[]): HomeDaySlice["key"] {
 export function HomeFixturesCard({
   days,
   teamFallback,
+  heroLiveKeys,
+  heroLiveCount = 0,
   onRequestLiveRefresh,
 }: {
   days: HomeDaySlice[];
   teamFallback: HomeFixtureRow[];
+  heroLiveKeys?: Set<string>;
+  heroLiveCount?: number;
   onRequestLiveRefresh?: () => void;
 }) {
   const initialDayKey = pickDefaultDayKey(days);
@@ -73,7 +65,7 @@ export function HomeFixturesCard({
   const [circuit, setCircuit] = useState<CircuitFilter>("ALL");
   const [nation, setNation] = useState<string>("ALL");
   const [liveOnly, setLiveOnly] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
 
   const { players: followedPlayers } = useFollowing();
   const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
@@ -102,13 +94,19 @@ export function HomeFixturesCard({
     [days, effectiveDayKey],
   );
 
+  const isShownInHero = (row: HomeFixtureRow): boolean => {
+    if (row.state !== "live" || !heroLiveKeys || heroLiveKeys.size === 0) return false;
+    if (row.pstCode && heroLiveKeys.has(`pst:${row.pstCode}`)) return true;
+    return heroLiveKeys.has(`pair:${fixturePairKey(row.home, row.away)}`);
+  };
+
   const activeNations = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of activeDay?.rows ?? []) {
       const seen = new Set<string>();
       for (const n of [row.homeNation, row.awayNation]) {
-        const code = (n ?? "").trim().toUpperCase();
-        if (!code || code === "—" || seen.has(code)) continue;
+        const code = normalizeNationCode(n);
+        if (!code || seen.has(code)) continue;
         seen.add(code);
         counts.set(code, (counts.get(code) ?? 0) + 1);
       }
@@ -126,20 +124,24 @@ export function HomeFixturesCard({
     const source = activeDay?.rows ?? [];
     return source.filter((row) => {
       if (liveOnly && row.state !== "live") return false;
+      // Avoid repeating the live tables already featured on the Arena stage above unless Live-only or a specific filter is active.
+      if (!liveOnly && effectiveDayKey === "today" && nation === "ALL" && circuit === "ALL" && isShownInHero(row)) {
+        return false;
+      }
       if (circuit === "FOLLOWING") {
         if (!matchesFollowed(row)) return false;
       } else if (circuit !== "ALL" && row.circuit !== circuit) {
         return false;
       }
       if (nation !== "ALL") {
-        const h = (row.homeNation ?? "").trim().toUpperCase();
-        const a = (row.awayNation ?? "").trim().toUpperCase();
+        const h = normalizeNationCode(row.homeNation);
+        const a = normalizeNationCode(row.awayNation);
         if (h !== nation && a !== nation) return false;
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDay, circuit, liveOnly, nation, followedCodes, followedNames]);
+  }, [activeDay, circuit, liveOnly, nation, effectiveDayKey, heroLiveKeys, followedCodes, followedNames]);
 
   const circuitCounts = useMemo(() => {
     const counts = { PBA: 0, LPBA: 0, TEAM: 0, FOLLOWING: 0 };
@@ -182,13 +184,52 @@ export function HomeFixturesCard({
     [activeDay],
   );
 
-  const visibleLimit = expanded ? filteredFixtures.length : 14;
-  const visibleFixtures = filteredFixtures.slice(0, visibleLimit);
+  const groupedFixtures = useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        circuit: HomeCircuit;
+        circuitLabel: string;
+        roundLabel: string;
+        isQualifying: boolean;
+        priority: number;
+        rows: HomeFixtureRow[];
+      }
+    >();
+
+    for (const row of filteredFixtures) {
+      const roundLabel = formatRoundLabel(row.round);
+      const key = `${row.circuitLabel}::${roundLabel}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          circuit: row.circuit,
+          circuitLabel: row.circuitLabel,
+          roundLabel,
+          isQualifying: isQualifyingRound(roundLabel),
+          priority: roundPriority(roundLabel),
+          rows: [],
+        };
+        groups.set(key, group);
+      }
+      group.rows.push(row);
+    }
+
+    return [...groups.values()].sort((a, b) => a.priority - b.priority || b.rows.length - a.rows.length);
+  }, [filteredFixtures]);
+
+  const hasMainDrawGroup = groupedFixtures.some((g) => !g.isQualifying);
+  const deduplicatedHeroCount =
+    !liveOnly && effectiveDayKey === "today" && nation === "ALL" && circuit === "ALL" && heroLiveCount > 0
+      ? (activeDay?.rows ?? []).filter((r) => isShownInHero(r)).length
+      : 0;
 
   const selectDay = (next: HomeDaySlice["key"], resetFilters = false) => {
     setDayKey(next);
     setUserPickedDay(true);
-    setExpanded(false);
+    setExpandedGroups({});
     setNation("ALL");
     if (resetFilters) {
       setCircuit("ALL");
@@ -196,19 +237,25 @@ export function HomeFixturesCard({
     }
   };
 
+  const toggleGroup = (key: string) =>
+    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+
   return (
-    <section aria-label="Daily matches and fixtures">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+    <section aria-label="Daily matches and fixtures" className="border-t border-border pt-4">
+      <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
             {t("Matches & Results")}
           </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground">
             {autoSwitchedFromToday && (
               <span className="text-foreground/80">No matches today · Showing </span>
             )}
-            {activeDay?.label} · {filteredFixtures.length}{" "}
-            {filteredFixtures.length === 1 ? "match" : "matches"}
+            {activeDay?.label} · {filteredFixtures.length + deduplicatedHeroCount}{" "}
+            {filteredFixtures.length + deduplicatedHeroCount === 1 ? "match" : "matches"}
+            {deduplicatedHeroCount > 0 && (
+              <span> · {deduplicatedHeroCount} live on stage above</span>
+            )}
           </p>
         </div>
 
@@ -216,9 +263,9 @@ export function HomeFixturesCard({
           value={effectiveDayKey}
           onValueChange={(v) => selectDay(v as HomeDaySlice["key"])}
         >
-          <TabsList>
+          <TabsList className="h-8">
             {days.map((d) => (
-              <TabsTrigger key={d.key} value={d.key} className="gap-1.5">
+              <TabsTrigger key={d.key} value={d.key} className="h-7 gap-1.5 px-2.5 text-xs">
                 <span>{t(d.shortLabel)}</span>
                 {d.rows.length > 0 && (
                   <span className="mono text-[11px] opacity-65">{d.rows.length}</span>
@@ -229,36 +276,36 @@ export function HomeFixturesCard({
         </Tabs>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <Tabs
           value={circuit}
           onValueChange={(v) => {
             setCircuit(v as CircuitFilter);
-            setExpanded(false);
+            setExpandedGroups({});
           }}
         >
-          <TabsList>
-            <TabsTrigger value="ALL">{t("All")}</TabsTrigger>
-            <TabsTrigger value="PBA" className="gap-1">
+          <TabsList className="h-8">
+            <TabsTrigger value="ALL" className="h-7 px-2.5 text-xs">{t("All")}</TabsTrigger>
+            <TabsTrigger value="PBA" className="h-7 gap-1 px-2.5 text-xs">
               <span>PBA</span>
               {circuitCounts.PBA > 0 && (
                 <span className="mono text-[10px] opacity-60">{circuitCounts.PBA}</span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="LPBA" className="gap-1">
+            <TabsTrigger value="LPBA" className="h-7 gap-1 px-2.5 text-xs">
               <span>LPBA</span>
               {circuitCounts.LPBA > 0 && (
                 <span className="mono text-[10px] opacity-60">{circuitCounts.LPBA}</span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="TEAM" className="gap-1">
+            <TabsTrigger value="TEAM" className="h-7 gap-1 px-2.5 text-xs">
               <span>{t("Team")}</span>
               {circuitCounts.TEAM > 0 && (
                 <span className="mono text-[10px] opacity-60">{circuitCounts.TEAM}</span>
               )}
             </TabsTrigger>
             {followedPlayers.length > 0 && (
-              <TabsTrigger value="FOLLOWING" className="gap-1">
+              <TabsTrigger value="FOLLOWING" className="h-7 gap-1 px-2.5 text-xs">
                 <Star className="size-3 fill-amber-500 text-amber-500" aria-hidden="true" />
                 <span>{t("Following")}</span>
                 {circuitCounts.FOLLOWING > 0 && (
@@ -276,7 +323,7 @@ export function HomeFixturesCard({
             size="sm"
             onClick={toggleTimeMode}
             title={timeMode === "local" ? t("Local time") : t("KST time")}
-            className="h-9 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <Clock className="size-3.5" aria-hidden="true" />
             <span className="mono uppercase" suppressHydrationWarning>
@@ -296,7 +343,7 @@ export function HomeFixturesCard({
               });
             }}
             aria-pressed={liveOnly}
-            className="h-9 gap-1.5 text-xs"
+            className="h-8 gap-1.5 px-2.5 text-xs"
           >
             <Radio className={`size-3.5 ${liveOnly ? "text-white" : "text-red-500"}`} />
             <span>{t("Live")}{liveTotal > 0 ? ` (${liveTotal})` : ""}</span>
@@ -310,13 +357,13 @@ export function HomeFixturesCard({
             type="button"
             onClick={() => {
               setNation("ALL");
-              setExpanded(false);
+              setExpandedGroups({});
             }}
             aria-pressed={nation === "ALL"}
-            className={`inline-flex h-7 shrink-0 cursor-pointer items-center rounded-md border px-2 text-[11px] font-medium transition-colors ${
+            className={`inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded px-2 text-[11px] font-medium transition-colors ${
               nation === "ALL"
-                ? "border-foreground/25 bg-card text-foreground shadow-xs"
-                : "border-border bg-secondary/50 text-muted-foreground hover:text-foreground"
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
             }`}
           >
             All nations
@@ -327,170 +374,235 @@ export function HomeFixturesCard({
               type="button"
               onClick={() => {
                 setNation((prev) => (prev === code ? "ALL" : code));
-                setExpanded(false);
+                setExpandedGroups({});
               }}
               aria-pressed={nation === code}
-              className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+              className={`inline-flex h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-[11px] font-medium transition-colors ${
                 nation === code
-                  ? "border-foreground/25 bg-card text-foreground shadow-xs"
-                  : "border-border bg-secondary/50 text-muted-foreground hover:text-foreground"
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
               }`}
             >
               <i className={flagClass(code)} aria-hidden="true" />
               <span className="mono">{code}</span>
-              <span className="mono text-[10px] opacity-60">{count}</span>
+              <span className="mono text-[10px] opacity-65">{count}</span>
             </button>
           ))}
         </div>
       )}
 
-      <Card className="overflow-hidden">
-        {filteredFixtures.length > 0 ? (
+      <div className="overflow-hidden border-y border-border bg-card/60">
+        {groupedFixtures.length > 0 ? (
           <div className="divide-y divide-border">
-            {visibleFixtures.map((row) => {
-              const isLive = row.state === "live";
-              const isFinal = row.state === "final";
-              const isNext = row.state === "next";
-              const isShootout =
-                isFinal && row.homeScore === 2 && row.awayScore === 2;
+            {groupedFixtures.map((group) => {
+              const isExpanded = Boolean(expandedGroups[group.key]);
+              const defaultVisible =
+                group.isQualifying && group.rows.length > 4
+                  ? hasMainDrawGroup
+                    ? 0
+                    : 8
+                  : 10;
+              const shownRows = isExpanded ? group.rows : group.rows.slice(0, defaultVisible);
+              const hiddenCount = group.rows.length - shownRows.length;
+
               return (
-                <Link
-                  key={row.key}
-                  href={row.href}
-                  className="group flex flex-col gap-1.5 px-4 py-3 transition-colors hover:bg-accent/50 sm:grid sm:grid-cols-[88px_minmax(0,1fr)] sm:items-center sm:gap-3 md:grid-cols-[96px_minmax(0,1fr)_116px] md:px-5"
-                >
-                  <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start sm:gap-0.5">
-                    <div className="flex items-center gap-2 sm:flex-col sm:items-start sm:gap-0.5">
-                      {isLive ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
-                          <Radio className="size-3" />
-                          Live
-                        </span>
-                      ) : isFinal ? (
-                        <span className="mono inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                          FT
-                          {isShootout && (
-                            <span
-                              title="Decided by sudden-death shootout (2–2 tie)"
-                              className="rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase text-amber-700 dark:text-amber-300"
-                            >
-                              SO
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        (() => {
-                          const kickoff = formatKickoffDisplay(row.clock, {
-                            isoDay: activeDay?.iso,
-                            mode: timeMode,
-                            hydrated: timeHydrated,
-                          });
-                          return (
-                            <span
-                              className="mono whitespace-nowrap text-xs font-semibold text-foreground"
-                              title={kickoff.title}
-                              suppressHydrationWarning
-                            >
-                              {kickoff.primary}
-                            </span>
-                          );
-                        })()
-                      )}
-                      <span className={`text-[11px] font-medium ${circuitColor(row.circuit)}`}>
-                        {row.circuitLabel}
+                <div key={group.key}>
+                  <div className="flex items-center justify-between gap-2 bg-secondary/50 px-3.5 py-2 text-xs md:px-4">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`size-1.5 shrink-0 rounded-full ${circuitDotColor(group.circuit)}`}
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold text-foreground">{group.circuitLabel}</span>
+                      <span className="text-muted-foreground">·</span>
+                      <span className="font-medium text-muted-foreground">{group.roundLabel}</span>
+                      <span className="mono text-[11px] text-muted-foreground/75">
+                        ({group.rows.length})
                       </span>
                     </div>
-                    <span className="text-[11px] text-muted-foreground sm:hidden">
-                      {shortRound(row.round)}
-                    </span>
+                    {group.rows.length > defaultVisible && (
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(group.key)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <span>
+                          {isExpanded
+                            ? "Collapse"
+                            : defaultVisible === 0
+                              ? `Show ${group.rows.length} matches`
+                              : `Show all ${group.rows.length}`}
+                        </span>
+                        <ChevronDown
+                          className={`size-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                    )}
                   </div>
 
-                  <div className="duel-spine min-w-0">
-                    <div className="flex min-w-0 items-center justify-end gap-2 text-right">
-                      <span
-                        className={`truncate text-sm ${
-                          isFinal && row.homeWon
-                            ? "font-semibold text-foreground"
-                            : isFinal && row.awayWon
-                              ? "font-normal text-muted-foreground"
-                              : "font-medium text-foreground"
-                        }`}
-                      >
-                        {row.home}
-                      </span>
-                      <i className={flagClass(row.homeNation)} aria-hidden="true" />
-                    </div>
+                  {shownRows.length > 0 && (
+                    <div className="divide-y divide-border/70">
+                      {shownRows.map((row) => {
+                        const isLive = row.state === "live";
+                        const isFinal = row.state === "final";
+                        const isNext = row.state === "next";
+                        const isShootout =
+                          isFinal && row.homeScore === 2 && row.awayScore === 2;
+                        const homeLabel = formatPlayerName(row.home);
+                        const awayLabel = formatPlayerName(row.away);
 
-                    <div className="mono flex flex-col items-center justify-center gap-0.5">
-                      {isNext ? (
-                        <span className="text-xs text-muted-foreground">vs</span>
-                      ) : (
-                        <>
-                          <span
-                            className={`inline-flex min-w-[60px] items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold ${
-                              isLive
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-secondary text-foreground"
-                            }`}
+                        return (
+                          <Link
+                            key={row.key}
+                            href={row.href}
+                            className="group flex flex-col gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-accent/40 sm:grid sm:grid-cols-[72px_minmax(0,1fr)_20px] sm:items-center sm:gap-3 md:px-4"
                           >
-                            <span className={isFinal && !row.homeWon && row.awayWon ? "opacity-45" : ""}>
-                              {row.homeScore ?? 0}
-                            </span>
-                            <span className="opacity-40">–</span>
-                            <span className={isFinal && !row.awayWon && row.homeWon ? "opacity-45" : ""}>
-                              {row.awayScore ?? 0}
-                            </span>
-                          </span>
-                          {isLive &&
-                            row.homeLivePoints != null &&
-                            row.awayLivePoints != null && (
-                              <span className="text-[10px] font-medium text-red-600 dark:text-red-400">
-                                {row.liveSetNo ? `S${row.liveSetNo} · ` : ""}
-                                {row.homeLivePoints}–{row.awayLivePoints}
+                            <div className="flex items-center justify-between gap-2 sm:block">
+                              {isLive ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                                  <Radio className="size-3" />
+                                  Live
+                                </span>
+                              ) : isFinal ? (
+                                <span className="mono inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                                  FT
+                                  {isShootout && (
+                                    <span
+                                      title="Decided by sudden-death shootout (2–2 tie)"
+                                      className="rounded bg-secondary px-1 py-0.5 text-[9.5px] font-semibold uppercase text-foreground"
+                                    >
+                                      SO
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                (() => {
+                                  const kickoff = formatKickoffDisplay(row.clock, {
+                                    isoDay: activeDay?.iso,
+                                    mode: timeMode,
+                                    hydrated: timeHydrated,
+                                  });
+                                  return (
+                                    <span
+                                      className="mono whitespace-nowrap text-xs font-medium text-muted-foreground"
+                                      title={kickoff.title}
+                                      suppressHydrationWarning
+                                    >
+                                      {kickoff.primary}
+                                    </span>
+                                  );
+                                })()
+                              )}
+                              <span className="text-[11px] text-muted-foreground sm:hidden">
+                                {group.roundLabel}
                               </span>
-                            )}
-                        </>
-                      )}
-                    </div>
+                            </div>
 
-                    <div className="flex min-w-0 items-center justify-start gap-2 text-left">
-                      <i className={flagClass(row.awayNation)} aria-hidden="true" />
-                      <span
-                        className={`truncate text-sm ${
-                          isFinal && row.awayWon
-                            ? "font-semibold text-foreground"
-                            : isFinal && row.homeWon
-                              ? "font-normal text-muted-foreground"
-                              : "font-medium text-foreground"
-                        }`}
-                      >
-                        {row.away}
+                            <div className="duel-spine min-w-0">
+                              <div className="flex min-w-0 items-center justify-end gap-2 text-right">
+                                <span
+                                  title={homeLabel}
+                                  className={`truncate text-[13.5px] ${
+                                    isFinal && row.homeWon
+                                      ? "font-semibold text-foreground"
+                                      : isFinal && row.awayWon
+                                        ? "font-normal text-muted-foreground"
+                                        : "font-medium text-foreground"
+                                  }`}
+                                >
+                                  {homeLabel}
+                                </span>
+                                <i className={flagClass(row.homeNation)} aria-hidden="true" />
+                              </div>
+
+                              <div className="mono flex flex-col items-center justify-center gap-0.5">
+                                {isNext ? (
+                                  <span className="text-xs text-muted-foreground/80">vs</span>
+                                ) : (
+                                  <>
+                                    <span
+                                      className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13.5px] font-semibold ${
+                                        isLive
+                                          ? "bg-red-600/15 text-red-600 dark:bg-red-500/20 dark:text-red-400"
+                                          : "bg-secondary/80 text-foreground"
+                                      }`}
+                                    >
+                                      <span className={isFinal && !row.homeWon && row.awayWon ? "opacity-45" : ""}>
+                                        {row.homeScore ?? 0}
+                                      </span>
+                                      <span className="opacity-40">–</span>
+                                      <span className={isFinal && !row.awayWon && row.homeWon ? "opacity-45" : ""}>
+                                        {row.awayScore ?? 0}
+                                      </span>
+                                    </span>
+                                    {isLive &&
+                                      row.homeLivePoints != null &&
+                                      row.awayLivePoints != null && (
+                                        <span className="text-[10px] font-medium text-red-600 dark:text-red-400">
+                                          {row.liveSetNo ? `S${row.liveSetNo} · ` : ""}
+                                          {row.homeLivePoints}–{row.awayLivePoints}
+                                        </span>
+                                      )}
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="flex min-w-0 items-center justify-start gap-2 text-left">
+                                <i className={flagClass(row.awayNation)} aria-hidden="true" />
+                                <span
+                                  title={awayLabel}
+                                  className={`truncate text-[13.5px] ${
+                                    isFinal && row.awayWon
+                                      ? "font-semibold text-foreground"
+                                      : isFinal && row.homeWon
+                                        ? "font-normal text-muted-foreground"
+                                        : "font-medium text-foreground"
+                                  }`}
+                                >
+                                  {awayLabel}
+                                </span>
+                              </div>
+                            </div>
+
+                            <ChevronRight className="hidden size-3.5 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground sm:block" />
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {hiddenCount > 0 && shownRows.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(group.key)}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border/60 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+                    >
+                      <span>
+                        Show {hiddenCount} more {group.roundLabel.toLowerCase()} matches
                       </span>
-                    </div>
-                  </div>
-
-                  <div className="hidden items-center justify-end gap-1.5 text-right text-xs text-muted-foreground md:flex">
-                    <span className="truncate">{row.round}</span>
-                    <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
-                  </div>
-                </Link>
+                      <ChevronDown className="size-3.5" />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
         ) : (
-          <div className="px-6 py-10 text-center">
+          <div className="px-6 py-9 text-center">
             <p className="text-sm font-medium text-foreground">
-              {activeDay?.partial
-                ? "Match feed did not answer completely for this date."
-                : liveOnly
-                  ? `No live tables on ${activeDay?.shortLabel.toLowerCase() ?? "this day"} right now.`
-                  : circuit !== "ALL"
-                    ? `No ${circuit} matches scheduled for ${activeDay?.shortLabel.toLowerCase() ?? "this day"}.`
-                    : `No matches scheduled for ${activeDay?.label ?? "this day"}.`}
+              {deduplicatedHeroCount > 0
+                ? `All ${deduplicatedHeroCount} active matches are live on the stage above.`
+                : activeDay?.partial
+                  ? "Match feed did not answer completely for this date."
+                  : liveOnly
+                    ? `No live tables on ${activeDay?.shortLabel.toLowerCase() ?? "this day"} right now.`
+                    : circuit !== "ALL"
+                      ? `No ${circuit} matches scheduled for ${activeDay?.shortLabel.toLowerCase() ?? "this day"}.`
+                      : `No matches scheduled for ${activeDay?.label ?? "this day"}.`}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {alternateDays.length > 0
-                ? "Jump straight to the next active matchday or browse the full tour calendar."
+                ? "Jump to another matchday or browse the full tour calendar."
                 : "Tour play resumes on the next scheduled stop."}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -528,51 +640,44 @@ export function HomeFixturesCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-secondary/50 px-5 py-3 text-xs">
-          <div className="flex items-center gap-3">
-            <span className="text-muted-foreground">
-              Showing {visibleFixtures.length} of {filteredFixtures.length}
-            </span>
-            {filteredFixtures.length > 14 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                className="cursor-pointer font-medium text-foreground underline-offset-2 hover:underline"
-              >
-                {expanded ? "Show fewer" : `Show all ${filteredFixtures.length}`}
-              </button>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-secondary/35 px-4 py-2.5 text-xs">
+          <span className="text-muted-foreground">
+            {activeDay?.label}
+            {deduplicatedHeroCount > 0 ? ` · ${deduplicatedHeroCount} live above` : ""}
+          </span>
           <Link
             href={`/schedule?day=${activeDay?.iso ?? ""}`}
-            className="font-medium text-[var(--pba)] hover:underline"
+            className="font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             Full day schedule →
           </Link>
         </div>
-      </Card>
+      </div>
 
       {showTeamRoundFallback && (
-        <Card className="mt-4 overflow-hidden" aria-label="Current Team League round fixtures">
-          <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-2.5 text-xs">
+        <div className="mt-5 border-t border-border pt-3" aria-label="Current Team League round fixtures">
+          <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-semibold text-foreground">
               Current Team League Round
-              <span className="ml-1.5 font-mono font-normal text-muted-foreground">
-                ({teamFallback.length} fixtures)
+              <span className="mono ml-1.5 font-normal text-muted-foreground">
+                ({teamFallback.length})
               </span>
             </span>
-            <Link href="/teams/matches" className="font-medium text-[var(--pba)] hover:underline">
+            <Link
+              href="/teams/matches"
+              className="font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
               All round fixtures →
             </Link>
           </div>
-          <div className="divide-y divide-border">
+          <div className="divide-y divide-border border-y border-border bg-card/60">
             {teamFallback.slice(0, 6).map((row) => {
               const isFinal = row.state === "final";
               return (
                 <Link
                   key={row.key}
                   href={row.href}
-                  className="group flex items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors hover:bg-accent/50"
+                  className="group flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-accent/40"
                 >
                   <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                     {row.home} <span className="text-muted-foreground">vs</span> {row.away}
@@ -584,7 +689,7 @@ export function HomeFixturesCard({
               );
             })}
           </div>
-        </Card>
+        </div>
       )}
     </section>
   );
