@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
+import { normalizeNationCode } from "@/lib/flag";
+import { formatPlayerName } from "@/lib/format";
 import {
   fetchSharedLiveFeed,
   getCachedLiveFeed,
@@ -54,9 +56,9 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
           prev.sides[si]
         : undefined;
       return {
-        name: s.name,
+        name: formatPlayerName(s.name),
         memCode: s.memCode ?? prevSide?.memCode ?? null,
-        nation: prevSide?.nation ?? null,
+        nation: normalizeNationCode(prevSide?.nation),
         photo: prevSide?.photo ?? null,
         setsWon: m.fixtureScore ? m.fixtureScore[si] ?? s.setsWon : s.setsWon,
         points: s.points,
@@ -82,12 +84,12 @@ function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
     matchNo: "",
     href: card.pstCode ? `/matches/${encodeURIComponent(card.pstCode)}?live=1` : "/live",
     pstCode: card.pstCode,
-    home: s0?.name ?? "Player 1",
-    away: s1?.name ?? "Player 2",
+    home: formatPlayerName(s0?.name ?? "Player 1"),
+    away: formatPlayerName(s1?.name ?? "Player 2"),
     homeMemCode: s0?.memCode ?? null,
     awayMemCode: s1?.memCode ?? null,
-    homeNation: s0?.nation ?? null,
-    awayNation: s1?.nation ?? null,
+    homeNation: normalizeNationCode(s0?.nation),
+    awayNation: normalizeNationCode(s1?.nation),
     homeScore: s0?.setsWon ?? s0?.points ?? null,
     awayScore: s1?.setsWon ?? s1?.points ?? null,
     homeLivePoints: s0?.points ?? null,
@@ -281,17 +283,28 @@ export function HomeArenaHub({
     };
   }, [todaySlice, tomorrowSlice]);
 
+  const heroLivePairs = useMemo(() => {
+    const keys = new Set<string>();
+    for (const card of liveCards) {
+      if (card.pstCode) keys.add(`pst:${card.pstCode}`);
+      if (card.sides[0]?.name && card.sides[1]?.name) {
+        keys.add(`pair:${pairKey(card.sides[0].name, card.sides[1].name)}`);
+      }
+    }
+    return keys;
+  }, [liveCards]);
+
   return (
     <div className="wrap py-5 pb-12">
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)_316px]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[268px_minmax(0,1fr)_332px]">
         <aside
-          className="order-3 flex min-w-0 flex-col gap-5 lg:order-1"
+          className="order-3 flex min-w-0 flex-col gap-7 lg:order-1"
           aria-label="Tournaments and league overview"
         >
           {leftRailSlot}
         </aside>
 
-        <div className="order-1 flex min-w-0 flex-col gap-5 lg:order-2">
+        <div className="order-1 flex min-w-0 flex-col gap-6 lg:order-2">
           <HomeFeaturedLive
             liveCards={liveCards}
             featured={featured}
@@ -307,12 +320,14 @@ export function HomeArenaHub({
           <HomeFixturesCard
             days={reconciledDays}
             teamFallback={teamFallback}
+            heroLiveKeys={heroLivePairs}
+            heroLiveCount={liveCards.length}
             onRequestLiveRefresh={() => refreshLive(true)}
           />
         </div>
 
         <aside
-          className="order-2 flex min-w-0 flex-col gap-5 lg:order-3"
+          className="order-2 flex min-w-0 flex-col gap-7 lg:order-3"
           aria-label="Rankings and news"
         >
           {rightRailSlot}

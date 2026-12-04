@@ -28,25 +28,27 @@ import {
   cleanPlayerName,
   fmtDate,
   fmtRange,
+  formatPlayerName,
   grouped,
   hasHangul,
   isoDay,
   kstDay,
   parseIsoDay,
   shiftIsoDay,
+  splitPlayerName,
   wonCompact,
 } from "@/lib/format";
+import { normalizeNationCode } from "@/lib/flag";
 import { eventArtUrl } from "@/lib/event-art";
 import { photoUrl } from "@/lib/photo";
 import { SafeImage } from "@/components/ui/safe-image";
 import { clubBadge, flagClass } from "@/components/ui/media";
-import { Card } from "@/components/ui/card";
 import { matchTeamByNameOrLogo } from "@/lib/team-links";
 import { splitNewsHeadline } from "@/lib/news";
 import { translateArticleSummaries } from "@/lib/translate";
 import { HomeArenaHub } from "@/components/domain/home-arena-hub";
 import { HomeRankingsCard } from "@/components/domain/home-rankings-card";
-import { BarChart3, ChevronRight, Scale, Trophy, Users } from "lucide-react";
+import { Scale, Trophy, Users } from "lucide-react";
 import type {
   HomeCircuit,
   HomeDaySlice,
@@ -80,10 +82,22 @@ function shortTourTitle(title: string): string {
 }
 
 function shortClubName(name: string): string {
-  return name
+  const n = name.trim();
+  if (/woori/i.test(n)) return "Woori WON";
+  if (/crown\s*haitai/i.test(n)) return "Crown Haitai";
+  if (/sk\s*rent/i.test(n)) return "SK Rent-a-Car";
+  if (/nh\s*nonghyup/i.test(n)) return "NH Nonghyup";
+  if (/hana\s*card/i.test(n)) return "Hana Card";
+  if (/welcome/i.test(n)) return "Welcome";
+  if (/huons/i.test(n)) return "Huons";
+  if (/high1/i.test(n)) return "High1";
+  if (/sy\b/i.test(n)) return "SY Builders";
+  if (/harim/i.test(n)) return "Harim";
+  return n
     .replace(/\s+Direct\s+Car\s+Insurance$/i, "")
     .replace(/\s+Direct$/i, "")
     .replace(/\s+Savings\s+Bank$/i, "")
+    .replace(/\s+Financial\s+Capital$/i, "")
     .replace(/\s+Card$/i, "")
     .replace(/\s+Resort$/i, "")
     .replace(/\s+Bazaars?$/i, "")
@@ -92,7 +106,7 @@ function shortClubName(name: string): string {
     .replace(/\s+Alphas$/i, "")
     .replace(/\s+Pigeons$/i, "")
     .replace(/\s+Laon$/i, "")
-    .replace(/\s+Legends$/i, "")
+    .replace(/\s+Legends?$/i, "")
     .replace(/\s+Phoenix$/i, "")
     .replace(/\s+Wonder\s+Woman$/i, "")
     .trim();
@@ -184,21 +198,35 @@ export default async function HomePage() {
   const nationByKey = new Map<string, string>();
   const codeByName = new Map<string, string>();
   const photoByKey = new Map<string, string>();
+  const rawPhotoByKey = new Map<string, string>();
+  const fullNameByCode = new Map<string, string>();
   for (const row of [...pbaPointsRank, ...lpbaPointsRank]) {
     const cleanEn = cleanPlayerName(row.PlayerNameEN);
     const cleanShort = cleanPlayerName(row.PlayerNameENShort);
+    const formattedEn = formatPlayerName(row.PlayerNameEN);
     const portrait = row.ImgURL ? photoUrl(row.ImgURL, 128) : null;
-    if (row.NationCode) {
-      if (row.MemCode) nationByKey.set(row.MemCode, row.NationCode);
-      if (cleanEn) nationByKey.set(cleanEn.toLowerCase(), row.NationCode);
-      if (cleanShort) nationByKey.set(cleanShort.toLowerCase(), row.NationCode);
+    const normNation = normalizeNationCode(row.NationCode);
+    if (normNation) {
+      if (row.MemCode) nationByKey.set(row.MemCode, normNation);
+      if (cleanEn) nationByKey.set(cleanEn.toLowerCase(), normNation);
+      if (cleanShort) nationByKey.set(cleanShort.toLowerCase(), normNation);
     }
-    if (portrait) {
-      if (row.MemCode) photoByKey.set(row.MemCode, portrait);
-      if (cleanEn) photoByKey.set(cleanEn.toLowerCase(), portrait);
-      if (cleanShort) photoByKey.set(cleanShort.toLowerCase(), portrait);
+    if (portrait && row.ImgURL) {
+      if (row.MemCode) {
+        photoByKey.set(row.MemCode, portrait);
+        rawPhotoByKey.set(row.MemCode, row.ImgURL);
+      }
+      if (cleanEn) {
+        photoByKey.set(cleanEn.toLowerCase(), portrait);
+        rawPhotoByKey.set(cleanEn.toLowerCase(), row.ImgURL);
+      }
+      if (cleanShort) {
+        photoByKey.set(cleanShort.toLowerCase(), portrait);
+        rawPhotoByKey.set(cleanShort.toLowerCase(), row.ImgURL);
+      }
     }
     if (row.MemCode) {
+      if (formattedEn) fullNameByCode.set(row.MemCode, formattedEn);
       if (cleanEn) codeByName.set(cleanEn.toLowerCase(), row.MemCode);
       if (cleanShort) codeByName.set(cleanShort.toLowerCase(), row.MemCode);
     }
@@ -209,16 +237,32 @@ export default async function HomePage() {
     if (name) return nationByKey.get(name.trim().toLowerCase()) ?? null;
     return null;
   };
-  const photoFor = (code: string | null | undefined, name: string | null | undefined) => {
+  const photoFor = (
+    code: string | null | undefined,
+    name: string | null | undefined,
+    width?: number,
+  ) => {
+    if (width) {
+      const raw =
+        (code ? rawPhotoByKey.get(code) : undefined) ??
+        (name ? rawPhotoByKey.get(name.trim().toLowerCase()) : undefined);
+      if (raw) return photoUrl(raw, width);
+    }
     if (code && photoByKey.has(code)) return photoByKey.get(code) ?? null;
     if (name) return photoByKey.get(name.trim().toLowerCase()) ?? null;
     return null;
   };
   const codeFor = (name: string | null | undefined) =>
     name ? codeByName.get(name.trim().toLowerCase()) ?? null : null;
+  const fullNameFor = (code: string | null | undefined, fallback: string) => {
+    if (code && fullNameByCode.has(code)) return fullNameByCode.get(code)!;
+    return formatPlayerName(fallback);
+  };
 
   const dayMatchToRow = (m: DayMatch): HomeFixtureRow => {
     const c = mapCircuit(m.event?.league);
+    const homeMemCode = m.homeMemCode ?? codeFor(m.home);
+    const awayMemCode = m.awayMemCode ?? codeFor(m.away);
     return {
       key: m.key,
       state: m.state,
@@ -230,12 +274,12 @@ export default async function HomePage() {
       matchNo: m.matchNo,
       href: m.href ?? "/schedule",
       pstCode: m.pstCode,
-      home: m.home,
-      away: m.away,
-      homeMemCode: m.homeMemCode ?? codeFor(m.home),
-      awayMemCode: m.awayMemCode ?? codeFor(m.away),
-      homeNation: nationFor(m.homeMemCode, m.home),
-      awayNation: nationFor(m.awayMemCode, m.away),
+      home: c === "TEAM" ? shortClubName(m.home) : fullNameFor(homeMemCode, m.home),
+      away: c === "TEAM" ? shortClubName(m.away) : fullNameFor(awayMemCode, m.away),
+      homeMemCode,
+      awayMemCode,
+      homeNation: c === "TEAM" ? "KOR" : nationFor(homeMemCode, m.home),
+      awayNation: c === "TEAM" ? "KOR" : nationFor(awayMemCode, m.away),
       homeScore: m.homeSets,
       awayScore: m.awaySets,
       homeWon: m.homeWon,
@@ -267,8 +311,8 @@ export default async function HomePage() {
       away: shortClubName(fix.away.name),
       homeMemCode: null,
       awayMemCode: null,
-      homeNation: "KR",
-      awayNation: "KR",
+      homeNation: "KOR",
+      awayNation: "KOR",
       homeScore: fix.home.sets,
       awayScore: fix.away.sets,
       homeWon: fix.home.won,
@@ -325,9 +369,9 @@ export default async function HomePage() {
         const eCode = useHome ? enriched?.homeMemCode : useAway ? enriched?.awayMemCode : null;
         const resolvedCode = s.memCode ?? codeFor(s.name) ?? eCode ?? null;
         return {
-          name: s.name,
+          name: isTeam ? shortClubName(s.name) : fullNameFor(resolvedCode, s.name),
           memCode: resolvedCode,
-          nation: isTeam ? "KR" : nationFor(resolvedCode, s.name),
+          nation: isTeam ? "KOR" : nationFor(resolvedCode, s.name),
           photo: isTeam ? null : photoFor(resolvedCode, s.name),
           setsWon: m.fixtureScore ? m.fixtureScore[si] ?? s.setsWon : s.setsWon,
           points: s.points,
@@ -379,38 +423,51 @@ export default async function HomePage() {
     if (ribbonEvents.length >= 5) break;
   }
 
-  const pbaRankItems: HomeRankItem[] = pbaPointsRank.slice(0, 8).map((r) => ({
+  const pbaRankItems: HomeRankItem[] = pbaPointsRank.slice(0, 8).map((r, idx) => ({
     rank: r.Rank,
     code: r.MemCode,
-    name: cleanPlayerName(r.PlayerNameEN || r.PlayerNameKO),
-    nation: r.NationCode || null,
-    photo: r.ImgURL ? photoUrl(r.ImgURL, 128) : null,
+    name: formatPlayerName(r.PlayerNameEN || r.PlayerNameKO),
+    nation: normalizeNationCode(r.NationCode),
+    photo: r.ImgURL ? photoUrl(r.ImgURL, idx === 0 ? 320 : 128) : null,
     circuit: "PBA",
     value: grouped(r.RankingPoint),
   }));
-  const lpbaRankItems: HomeRankItem[] = lpbaPointsRank.slice(0, 8).map((r) => ({
+  const lpbaRankItems: HomeRankItem[] = lpbaPointsRank.slice(0, 8).map((r, idx) => ({
     rank: r.Rank,
     code: r.MemCode,
-    name: cleanPlayerName(r.PlayerNameEN || r.PlayerNameKO),
-    nation: r.NationCode || null,
-    photo: r.ImgURL ? photoUrl(r.ImgURL, 128) : null,
+    name: formatPlayerName(r.PlayerNameEN || r.PlayerNameKO),
+    nation: normalizeNationCode(r.NationCode),
+    photo: r.ImgURL ? photoUrl(r.ImgURL, idx === 0 ? 320 : 128) : null,
     circuit: "LPBA",
     value: grouped(r.RankingPoint),
   }));
-  const prizeRankItems: HomeRankItem[] = (prizeRank ?? []).slice(0, 8).map((r) => ({
+  const prizeRankItems: HomeRankItem[] = (prizeRank ?? []).slice(0, 8).map((r, idx) => ({
     rank: r.Rank,
     code: r.MemCode,
-    name: cleanPlayerName(r.PlayerNameEN || r.PlayerNameKO),
-    nation: r.NationCode || null,
-    photo: r.ImgURL ? photoUrl(r.ImgURL, 128) : null,
+    name: formatPlayerName(r.PlayerNameEN || r.PlayerNameKO),
+    nation: normalizeNationCode(r.NationCode),
+    photo: r.ImgURL ? photoUrl(r.ImgURL, idx === 0 ? 320 : 128) : null,
     circuit: "PBA",
     value: wonCompact(r.Prize),
   }));
 
   const nameIndex = getPlayerNameIndex();
   const resolveLeaderName = (row: RawTop5Row) => {
-    const raw = cleanPlayerName(row.MemNameEn || row.MemName);
-    return hasHangul(raw) ? resolveKoreanName(raw, nameIndex) : raw;
+    if (row.MemCode && fullNameByCode.has(row.MemCode)) {
+      return fullNameByCode.get(row.MemCode)!;
+    }
+    const koKey = cleanPlayerName(row.MemName);
+    if (koKey && nameIndex.has(koKey)) {
+      return formatPlayerName(nameIndex.get(koKey)!);
+    }
+    const en = cleanPlayerName(row.MemNameEn);
+    if (en && !/^[A-Z]{2,3}\s+/.test(en) && !hasHangul(en)) {
+      return formatPlayerName(en);
+    }
+    if (koKey && hasHangul(koKey)) {
+      return formatPlayerName(resolveKoreanName(koKey, nameIndex));
+    }
+    return formatPlayerName(en || koKey);
   };
   const leaderPicks = LEADER_CATEGORIES.filter((cat) =>
     ["에버리지", "하이런", "최다승", "공격성공률"].includes(cat.key),
@@ -468,38 +525,49 @@ export default async function HomePage() {
     return grouped(value);
   };
 
+  const leadStatPick = leaderPicks[0] ?? null;
+  const secondaryLeaderPicks = leaderPicks.slice(1);
+  const leadStatName = leadStatPick ? resolveLeaderName(leadStatPick.row) : "";
+  const leadStatParts = splitPlayerName(leadStatName);
+  const leadStatPhoto = leadStatPick
+    ? photoFor(leadStatPick.row.MemCode, leadStatName, 320)
+    : null;
+
   const leftRailSlot = (
     <>
-      <Card className="overflow-hidden" aria-label="Active tournaments and circuits">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <section aria-label="Active tournaments and circuits">
+        <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">Tournaments</h2>
-          <Link href="/tournaments" className="text-xs font-medium text-[var(--pba)] hover:underline">
+          <Link
+            href="/tournaments"
+            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
             All stops →
           </Link>
         </div>
 
         {ribbonEvents.length > 0 && (
-          <ul className="divide-y divide-border">
-            {ribbonEvents.map((ev) => (
+          <ul className="divide-y divide-border/80">
+            {ribbonEvents.slice(0, 4).map((ev) => (
               <li key={ev.id}>
                 <Link
                   href={`/schedule/${ev.id}`}
-                  className="group flex items-start gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50"
+                  className="group flex items-start gap-2.5 px-1 py-2.5 transition-colors hover:bg-accent/40"
                 >
                   <span
-                    className="mt-1.5 size-2 shrink-0 rounded-full"
+                    className="mt-1.5 size-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: leagueAccent(ev.league) }}
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
                     <div
-                      className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground group-hover:text-[var(--pba)]"
+                      className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground group-hover:underline"
                       title={ev.title}
                     >
                       {shortTourTitle(ev.title)}
                     </div>
                     <div className="mono mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <span className="font-semibold" style={{ color: leagueAccent(ev.league) }}>
+                      <span className="font-medium text-foreground/80">
                         {leagueShort(ev.league) || mapCircuit(ev.league)}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -512,65 +580,150 @@ export default async function HomePage() {
           </ul>
         )}
 
-        <div className="border-t border-border bg-secondary/40 p-2">
-          <ul className="space-y-0.5">
-            {[
-              { href: "/rankings?league=PBA1", label: "PBA Men's Tour", icon: Trophy },
-              { href: "/rankings?league=LPBA1", label: "LPBA Women's Tour", icon: Trophy },
-              { href: "/teams", label: "PBA Team League", icon: Users },
-              { href: "/records", label: "Season Stat Leaders", icon: BarChart3 },
-              { href: "/compare", label: "Head-to-Head Compare", icon: Scale },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="group flex items-center justify-between rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Icon className="size-3.5" />
-                      {item.label}
-                    </span>
-                    <ChevronRight className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-border pt-3">
+          {[
+            { href: "/rankings?league=PBA1", label: "PBA Tour", icon: Trophy },
+            { href: "/rankings?league=LPBA1", label: "LPBA Tour", icon: Trophy },
+            { href: "/teams", label: "Team League", icon: Users },
+            { href: "/compare", label: "Compare", icon: Scale },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <Icon className="size-3 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
         </div>
-      </Card>
+      </section>
 
-      <Card className="overflow-hidden" aria-label="Team League standings">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      {leadStatPick && (
+        <section aria-label="Season stat leaders" className="border-t border-border pt-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold tracking-tight text-foreground">Season Leaders</h2>
+            <Link
+              href="/records"
+              className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              All →
+            </Link>
+          </div>
+
+          {/* Studio Cutout Highest Average Spotlight Card */}
+          <Link
+            href={`/players/${encodeURIComponent(leadStatPick.row.MemCode)}`}
+            className="group relative mb-3 block overflow-hidden rounded-xl border border-zinc-300/80 bg-gradient-to-br from-[#f6f7f9] via-[#edf0f5] to-[#e2e6ee] px-3.5 py-3.5 text-zinc-950 shadow-sm transition-colors hover:border-zinc-400 dark:border-zinc-700/70 dark:from-[#e7eaef] dark:via-[#dfe3ea] dark:to-[#cfd6e2]"
+          >
+            <span
+              className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 via-amber-400/50 to-transparent"
+              aria-hidden="true"
+            />
+            {leadStatPhoto && (
+              <div className="pointer-events-none absolute right-0 bottom-0 z-10 h-[126px] w-[108px] overflow-hidden">
+                <SafeImage
+                  src={leadStatPhoto}
+                  alt={leadStatName}
+                  loading="eager"
+                  className="h-full w-full origin-bottom scale-[1.08] object-cover object-top mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.12]"
+                  fallback={null}
+                />
+              </div>
+            )}
+
+            <div className="relative z-20 flex min-h-[104px] max-w-[64%] flex-col justify-between">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700">
+                  {LEADER_LABELS[leadStatPick.category.key] ?? leadStatPick.category.label}
+                </div>
+                <div className="mono mt-1 text-[34px] font-bold leading-none tracking-[-0.03em] text-zinc-950">
+                  {formatLeaderValue(Number(leadStatPick.row.Value), leadStatPick.category.unit)}
+                </div>
+              </div>
+
+              <div className="mt-3 min-w-0">
+                {leadStatParts.given && (
+                  <span className="block truncate text-[11px] font-medium text-zinc-600">
+                    {leadStatParts.given}
+                  </span>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate text-[16px] font-extrabold uppercase tracking-[0.01em] text-zinc-950 group-hover:text-zinc-700">
+                    {leadStatParts.surname}
+                  </span>
+                  <i className={flagClass(leadStatPick.row.NationCode)} aria-hidden="true" />
+                </div>
+              </div>
+            </div>
+          </Link>
+
+          <ul className="divide-y divide-border/80">
+            {secondaryLeaderPicks.map(({ category, row }) => (
+              <li
+                key={category.key}
+                className="flex items-center justify-between gap-2 px-1 py-2 transition-colors hover:bg-accent/40"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] text-muted-foreground">
+                    {LEADER_LABELS[category.key] ?? category.label}
+                  </div>
+                  <Link
+                    href={`/players/${encodeURIComponent(row.MemCode)}`}
+                    className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-foreground hover:underline"
+                  >
+                    <i className={flagClass(row.NationCode)} aria-hidden="true" />
+                    <span className="truncate">{resolveLeaderName(row)}</span>
+                  </Link>
+                </div>
+                <span className="mono shrink-0 text-sm font-semibold text-foreground">
+                  {formatLeaderValue(Number(row.Value), category.unit)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-label="Team League standings" className="border-t border-border pt-4">
+        <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
             {teamSeason ? `Team League · R${liveRound?.라운드 ?? ""}` : "Team League"}
           </h2>
-          <Link href="/teams" className="text-xs font-medium text-[var(--pba)] hover:underline">
+          <Link
+            href="/teams"
+            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
             Table →
           </Link>
         </div>
 
         {standings.length > 0 ? (
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-border/80">
             {standings.slice(0, 6).map((team, idx) => {
               const logo = clubLogoFor(team.code, team.name);
               const badge = clubBadge(team.name, idx);
+              const clubLabel = shortClubName(team.shortName || team.name);
               return (
                 <li
                   key={team.code}
-                  className="grid grid-cols-[18px_minmax(0,1fr)_38px_28px] items-center gap-2 px-3.5 py-2 transition-colors hover:bg-accent/50"
+                  className="grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 px-1 py-2 transition-colors hover:bg-accent/40"
                 >
                   <span
-                    className={`mono text-center text-[11px] font-semibold ${
-                      team.rank <= 3 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
+                    className={`mono text-center text-[11px] ${
+                      team.rank <= 3
+                        ? "font-semibold text-foreground"
+                        : "font-medium text-muted-foreground"
                     }`}
                   >
                     {team.rank}
                   </span>
                   <Link
                     href={`/teams/${encodeURIComponent(team.code)}`}
-                    className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground hover:text-[var(--pba)]"
+                    className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground hover:underline"
                   >
                     {logo ? (
                       <SafeImage
@@ -589,7 +742,7 @@ export default async function HomePage() {
                       </span>
                     )}
                     <span className="truncate" title={team.name}>
-                      {shortClubName(team.shortName || team.name)}
+                      {clubLabel}
                     </span>
                   </Link>
                   <span className="mono text-right text-[11px] text-muted-foreground">
@@ -603,44 +756,9 @@ export default async function HomePage() {
             })}
           </ul>
         ) : (
-          <p className="px-4 py-5 text-xs text-muted-foreground">Standings unavailable.</p>
+          <p className="py-4 text-xs text-muted-foreground">Standings unavailable.</p>
         )}
-      </Card>
-
-      {leaderPicks.length > 0 && (
-        <Card className="overflow-hidden" aria-label="Season stat leaders">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">Season Leaders</h2>
-            <Link href="/records" className="text-xs font-medium text-[var(--pba)] hover:underline">
-              All →
-            </Link>
-          </div>
-          <ul className="divide-y divide-border">
-            {leaderPicks.map(({ category, row }) => (
-              <li
-                key={category.key}
-                className="flex items-center justify-between gap-2 px-4 py-2.5 transition-colors hover:bg-accent/50"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] text-muted-foreground">
-                    {LEADER_LABELS[category.key] ?? category.label}
-                  </div>
-                  <Link
-                    href={`/players/${encodeURIComponent(row.MemCode)}`}
-                    className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-foreground hover:text-[var(--pba)]"
-                  >
-                    <i className={flagClass(row.NationCode)} aria-hidden="true" />
-                    <span className="truncate">{resolveLeaderName(row)}</span>
-                  </Link>
-                </div>
-                <span className="mono shrink-0 text-sm font-semibold text-foreground">
-                  {formatLeaderValue(Number(row.Value), category.unit)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      </section>
     </>
   );
 
@@ -660,17 +778,20 @@ export default async function HomePage() {
     <>
       <HomeRankingsCard pba={pbaRankItems} lpba={lpbaRankItems} prize={prizeRankItems} />
 
-      <Card className="overflow-hidden" aria-label="PBA Newsroom">
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <section aria-label="PBA Newsroom" className="border-t border-border pt-4">
+        <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">Latest News</h2>
-          <Link href="/news" className="text-xs font-medium text-[var(--pba)] hover:underline">
+          <Link
+            href="/news"
+            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
             All news →
           </Link>
         </div>
 
         {railLeadArticle && (
-          <Link href={`/news/${railLeadArticle.seq}`} className="group block border-b border-border">
-            <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950">
+          <Link href={`/news/${railLeadArticle.seq}`} className="group block pb-3.5">
+            <div className="aspect-[16/10] w-full overflow-hidden rounded-lg bg-zinc-950">
               {railLeadPhoto ? (
                 <SafeImage
                   src={railLeadPhoto}
@@ -688,28 +809,28 @@ export default async function HomePage() {
                 </div>
               )}
             </div>
-            <div className="p-4">
-              <div className="text-[11px] font-medium text-[var(--pba)]">
+            <div className="pt-2.5">
+              <div className="mono text-[11px] text-muted-foreground">
                 {railLeadSplit?.kicker || "Featured"} · {fmtDate(railLeadArticle.date)}
               </div>
-              <h3 className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-foreground transition-colors group-hover:text-[var(--pba)]">
+              <h3 className="mt-1 line-clamp-3 text-[14.5px] font-semibold leading-snug text-foreground group-hover:underline">
                 {railLeadSplit?.headline ?? railLeadArticle.title}
               </h3>
             </div>
           </Link>
         )}
 
-        <div className="divide-y divide-border">
-          {railListArticles.slice(0, 4).map((art) => {
+        <div className="divide-y divide-border/80 border-t border-border/80">
+          {railListArticles.slice(0, 3).map((art) => {
             const thumb = art.image ? (eventArtUrl(art.image, 256) ?? art.image) : null;
             const split = splitNewsHeadline(art.title);
             return (
               <Link
                 key={art.seq}
                 href={`/news/${art.seq}`}
-                className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent/50"
+                className="group flex items-start gap-3 py-3 transition-colors hover:bg-accent/40"
               >
-                <div className="relative h-[52px] w-[76px] shrink-0 overflow-hidden rounded-md border border-border bg-zinc-950">
+                <div className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-md bg-zinc-950">
                   {thumb ? (
                     <SafeImage
                       src={thumb}
@@ -728,7 +849,7 @@ export default async function HomePage() {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="line-clamp-2 text-xs font-medium leading-snug text-foreground transition-colors group-hover:text-[var(--pba)]">
+                  <h3 className="line-clamp-3 text-[12.5px] font-medium leading-snug text-foreground group-hover:underline">
                     {split.headline}
                   </h3>
                   <p className="mono mt-1 text-[11px] text-muted-foreground">
@@ -739,7 +860,7 @@ export default async function HomePage() {
             );
           })}
         </div>
-      </Card>
+      </section>
     </>
   );
 
