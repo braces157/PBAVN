@@ -355,6 +355,89 @@ export function cleanPlayerName(value: string | null | undefined): string {
     .trim();
 }
 
+const SURNAME_PARTICLES = new Set(["de", "del", "della", "da", "di", "van", "von", "la", "le", "el", "al"]);
+
+function titleCaseToken(token: string): string {
+  return token
+    .split("-")
+    .map((seg) => (seg ? seg[0].toUpperCase() + seg.slice(1).toLowerCase() : seg))
+    .join("-");
+}
+
+/**
+ * Format a player's display name under one consistent rule: Western `Given Surname`
+ * in clean Title Case (`Keon-Hwi CHO` -> `Keon-Hwi Cho`, `Quoc-nguyen NGUYEN` ->
+ * `Quoc-Nguyen Nguyen`, `Frederic CAUDRON` -> `Frederic Caudron`). Leading 2-3
+ * letter abbreviated initials (`SM Son`) are preserved when no full name exists.
+ */
+export function formatPlayerName(value: string | null | undefined): string {
+  const cleaned = cleanPlayerName(value);
+  if (!cleaned || hasHangul(cleaned)) return cleaned;
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) {
+    return /^[A-ZÀ-Ý-]{3,}$/.test(parts[0]) ? titleCaseToken(parts[0]) : parts[0];
+  }
+  const allCapsWhole = parts.every((p) => /^[A-ZÀ-Ý'-]{2,}$/.test(p));
+  return parts
+    .map((part, idx) => {
+      if (idx === 0 && !allCapsWhole && /^[A-Z]{2,3}$/.test(part)) {
+        return part;
+      }
+      if (/^[A-ZÀ-Ý'-]{2,}$/.test(part)) {
+        if (idx > 0 && idx < parts.length - 1 && SURNAME_PARTICLES.has(part.toLowerCase())) {
+          return part.toLowerCase();
+        }
+        return titleCaseToken(part);
+      }
+      return part;
+    })
+    .join(" ");
+}
+
+/**
+ * Split a canonical `Given Surname` name into `{ given, surname }` for hero
+ * broadcast typography and compact table tabs, keeping multi-word surname
+ * particles (`de Bruijn`) together.
+ */
+export function splitPlayerName(value: string | null | undefined): { given: string; surname: string } {
+  const formatted = formatPlayerName(value);
+  const parts = formatted.split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return { given: "", surname: formatted || "Player" };
+  if (parts.length >= 3 && SURNAME_PARTICLES.has(parts[parts.length - 2].toLowerCase())) {
+    return {
+      given: parts.slice(0, -2).join(" "),
+      surname: parts.slice(-2).join(" "),
+    };
+  }
+  return {
+    given: parts.slice(0, -1).join(" "),
+    surname: parts[parts.length - 1],
+  };
+}
+
+/** Expand cryptic upstream round codes (`Q`, `PQ`, `PPQ`, `R32`) into clear English labels. */
+export function formatRoundLabel(round: string | null | undefined): string {
+  const s = (round ?? "").trim();
+  if (!s) return "Tour";
+  if (/^PPQ$/i.test(s)) return "Pre-Qualifying";
+  if (/^PQ$/i.test(s)) return "Prelim Qualifying";
+  if (/^Q$/i.test(s)) return "Qualifying";
+  const qNum = /^Q(\d+)$/i.exec(s);
+  if (qNum) return `Qualifying ${qNum[1]}`;
+  if (/^QF$/i.test(s)) return "Quarter-final";
+  if (/^SF$/i.test(s)) return "Semi-final";
+  const rNum = /^R(\d+)$/i.exec(s);
+  if (rNum) return `Round of ${rNum[1]}`;
+  return s;
+}
+
+/** True when a round is a preliminary/qualifying wave rather than the main draw. */
+export function isQualifyingRound(round: string | null | undefined): boolean {
+  const s = (round ?? "").trim();
+  return /^(?:P?PQ|Q\d*|Pre-?Qualifying|Prelim Qualifying|Qualifying(?:\s*\d+)?)$/i.test(s);
+}
+
 const INITIALS_RR = [
   "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h",
 ];
