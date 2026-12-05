@@ -70,6 +70,13 @@ export const metadata: Metadata = {
   title: { absolute: "PBA Hub — Matches, Live Arena & Standings" },
   description:
     "Live 3-cushion carom scores, PBA and LPBA tournament schedules, match cards, prize rankings and Team League standings.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "PBA Hub — Matches, Live Arena & Standings",
+    description:
+      "Live 3-cushion carom scores, PBA and LPBA tournament schedules, match cards, prize rankings and Team League standings.",
+    type: "website",
+  },
 };
 
 function shortDayLabel(iso: string | null | undefined): string {
@@ -647,8 +654,8 @@ export default async function HomePage() {
 
         <div className="mt-3 grid grid-cols-2 gap-1.5 border-t border-border pt-3">
           {[
-            { href: "/rankings?league=PBA1", label: "PBA Tour", icon: Trophy },
-            { href: "/rankings?league=LPBA1", label: "LPBA Tour", icon: Trophy },
+            { href: "/tournaments?league=PBA1", label: "PBA Tour", icon: Trophy },
+            { href: "/tournaments?league=LPBA1", label: "LPBA Tour", icon: Trophy },
             { href: "/teams", label: "Team League", icon: Users },
             { href: "/compare", label: "Compare", icon: Scale },
           ].map((item) => {
@@ -691,7 +698,7 @@ export default async function HomePage() {
       <section aria-label="Team League standings" className="border-t border-border pt-4">
         <div className="mb-2.5 flex items-center justify-between">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
-            {teamSeason ? `Team League · R${liveRound?.라운드 ?? ""}` : "Team League"}
+            {teamSeason && liveRound?.라운드 ? `Team League · R${liveRound.라운드}` : "Team League"}
           </h2>
           <Link
             href="/teams"
@@ -708,7 +715,14 @@ export default async function HomePage() {
         </div>
 
         {standings.length > 0 ? (
-          <ul className="divide-y divide-border/80">
+          <>
+            <div className="mb-1 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 px-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-center">#</span>
+              <span>Club</span>
+              <span className="text-right">W-L</span>
+              <span className="text-right">Pts</span>
+            </div>
+            <ul className="divide-y divide-border/80">
             {standings.slice(0, 6).map((team, idx) => {
               const logo = clubLogoFor(team.code, team.name);
               const badge = clubBadge(team.name, idx);
@@ -760,7 +774,8 @@ export default async function HomePage() {
                 </li>
               );
             })}
-          </ul>
+            </ul>
+          </>
         ) : (
           <p className="py-4 text-xs text-muted-foreground">Standings unavailable.</p>
         )}
@@ -768,17 +783,24 @@ export default async function HomePage() {
     </>
   );
 
-  // When in standby (no live tables), the center hero already displays leadArticle —
-  // promote the next article into the right-rail News card so the same photo isn't shown twice.
+  // When in standby (no live tables), the center hero carousel cycles through `heroArticles` —
+  // deduplicate all hero stories from the right-rail Latest News card whenever enough articles exist.
+  const heroSeqs = new Set(heroArticles.map((a) => a.seq));
+  const nonHeroArticles = articles.filter((a) => !heroSeqs.has(a.seq));
+  const standbyPool =
+    nonHeroArticles.length >= 4
+      ? nonHeroArticles
+      : [...nonHeroArticles, ...remainingArticles.filter((a) => !nonHeroArticles.some((n) => n.seq === a.seq))];
   const railLeadArticle =
-    initialLive.length === 0 && remainingArticles.length > 0 ? remainingArticles[0] : leadArticle;
+    initialLive.length === 0 && standbyPool.length > 0 ? standbyPool[0] : leadArticle;
   const railLeadPhoto = railLeadArticle?.image
     ? (eventArtUrl(railLeadArticle.image, 768) ?? railLeadArticle.image)
     : null;
   const railLeadSplit = railLeadArticle ? splitNewsHeadline(railLeadArticle.title) : null;
-  const railListArticles = railLeadArticle
-    ? articles.filter((a) => a.seq !== railLeadArticle.seq && (initialLive.length > 0 || a.seq !== leadArticle?.seq))
-    : remainingArticles;
+  const railListArticles =
+    initialLive.length === 0
+      ? standbyPool.filter((a) => a.seq !== railLeadArticle?.seq)
+      : articles.filter((a) => a.seq !== railLeadArticle?.seq);
 
   const rightRailSlot = (
     <>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { Chip, KeyValue, SectionHeading, Stat } from "@/components/ui/primitives";
 
@@ -8,6 +8,14 @@ export const metadata: Metadata = {
   title: "About",
   description:
     "What PBA Hub is, which 3-cushion circuits it covers, and where every score and statistic comes from.",
+  alternates: { canonical: "/about" },
+  openGraph: {
+    title: "About PBA Hub — 3-Cushion Rules, Circuits & Data Sources",
+    description:
+      "What PBA Hub is, how PBA/LPBA/Team League 3-cushion scoring works, and where every score and statistic comes from.",
+    type: "website",
+    url: "/about",
+  },
 };
 
 const CIRCUITS = [
@@ -101,7 +109,7 @@ export default function AboutPage() {
 
           <div className="mt-4 grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 Core scoring
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">2-Point Bank Shots &amp; No Equalizer</h3>
@@ -127,7 +135,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 PBA Team League
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">7-Set Order &amp; 3–2–1 Points</h3>
@@ -139,7 +147,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
                 Season stakes
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">World Championship &amp; Q-School</h3>
@@ -151,7 +159,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 Special awards
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">Perfect Q &amp; Welcome Top Ranking</h3>
@@ -201,10 +209,14 @@ export default function AboutPage() {
               </p>
             </div>
 
-            <details className="overflow-hidden rounded-xl border border-border bg-card">
-              <summary className="flex cursor-pointer items-center justify-between border-b border-border bg-secondary/40 px-4 py-3 text-xs font-semibold text-foreground">
+            <details className="group overflow-hidden rounded-xl border border-border bg-card">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between bg-secondary/40 px-4 py-3 text-xs font-semibold text-foreground group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
                 <span>Upstream endpoints consumed ({ENDPOINTS.length})</span>
-                <span className="font-normal text-muted-foreground">Click to expand</span>
+                <span className="inline-flex items-center gap-1.5 font-normal text-muted-foreground">
+                  <span className="group-open:hidden">Expand</span>
+                  <span className="hidden group-open:inline">Collapse</span>
+                  <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </span>
               </summary>
               <div className="max-h-[400px] overflow-y-auto">
                 <table className="stat-table">
@@ -212,7 +224,10 @@ export default function AboutPage() {
                     {ENDPOINTS.map((endpoint) => (
                       <tr key={endpoint.path}>
                         <td className="!text-left">
-                          <code className="block max-w-[340px] truncate font-mono text-xs font-medium text-foreground">
+                          <code
+                            title={endpoint.path}
+                            className="block max-w-full truncate font-mono text-xs font-medium text-foreground sm:max-w-[460px]"
+                          >
                             {endpoint.path}
                           </code>
                           <span className="mt-0.5 block text-xs text-muted-foreground">{endpoint.what}</span>
@@ -254,14 +269,15 @@ export default function AboutPage() {
                 href="https://www.pbatour.org/en/index"
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline sm:min-h-9"
               >
                 pbatour.org
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="sr-only"> (opens in new tab)</span>
               </a>
               <Link
                 href="/schedule"
-                className="inline-flex h-9 items-center rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+                className="inline-flex min-h-10 items-center rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-9"
               >
                 Schedule
               </Link>

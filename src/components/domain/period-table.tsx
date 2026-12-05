@@ -2,6 +2,16 @@ import Link from "next/link";
 import { RankBadge } from "@/components/ui/primitives";
 import { formatPeriodValue, type PeriodCategory, type PeriodStat } from "@/lib/period";
 
+const RATE_CATEGORY_KEYS = new Set([
+  "average",
+  "longRunRate",
+  "bankShotRate",
+  "firstShotRate",
+  "attackRate",
+  "closingRate",
+  "expectedPoints",
+]);
+
 export function PeriodTable({
   rows,
   category,
@@ -17,6 +27,8 @@ export function PeriodTable({
     );
   }
 
+  const isWinsCategory = category.key === "wins";
+  const isRateCategory = RATE_CATEGORY_KEYS.has(category.key);
   const showAvg = category.key !== "average";
   const showOnePoints = category.key !== "onePoints";
   const showLongRun = category.key !== "longRunRate";
@@ -26,22 +38,27 @@ export function PeriodTable({
   const showHighRun = category.key !== "highRun";
 
   return (
-    <div className="overflow-x-auto">
-      <table className="stat-table w-full">
-        <caption className="sr-only">
-          Players ranked by {category.label}. {category.hint}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="!w-10 !text-left">
-              #
-            </th>
-            <th scope="col" className="!text-left">
-              Player
-            </th>
-            <th scope="col" className="bg-secondary/60 !text-foreground">
-              {category.column}
-            </th>
+    <div>
+      <div className="overflow-x-auto">
+        <table className="stat-table w-full">
+          <caption className="sr-only">
+            Players ranked by {category.label}. {category.hint}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className="!w-10 !text-left">
+                #
+              </th>
+              <th scope="col" className="!text-left">
+                Player
+              </th>
+              <th scope="col" className="bg-secondary/60 !text-foreground">
+                {isWinsCategory ? (
+                  <abbr title="Wins and losses" className="no-underline">W–L</abbr>
+                ) : (
+                  category.column
+                )}
+              </th>
             {showAvg && (
               <th scope="col" className="hidden sm:table-cell">
                 <abbr title="Points per inning" className="no-underline">Avg</abbr>
@@ -80,9 +97,11 @@ export function PeriodTable({
                 <abbr title="High run" className="no-underline">HR</abbr>
               </th>
             )}
-            <th scope="col">
-              <abbr title="Wins and losses" className="no-underline">W–L</abbr>
-            </th>
+            {!isWinsCategory && (
+              <th scope="col">
+                <abbr title="Wins and losses" className="no-underline">W–L</abbr>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -94,13 +113,15 @@ export function PeriodTable({
               <td className="!text-left">
                 <Link
                   href={`/players/${row.memCode}`}
-                  className="block max-w-[190px] truncate text-[13px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline"
+                  className="-my-2 inline-flex min-h-10 max-w-[130px] items-center text-[13px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0 sm:max-w-[190px]"
                 >
-                  {row.name}
+                  <span className="truncate">{row.name}</span>
                 </Link>
               </td>
-              <td className="tnum bg-secondary/25 font-bold text-foreground">
-                {formatPeriodValue(category.unit, category.value(row))}
+              <td className="tnum whitespace-nowrap bg-secondary/25 font-bold text-foreground">
+                {isWinsCategory
+                  ? `${row.wins}–${row.losses}`
+                  : formatPeriodValue(category.unit, category.value(row))}
               </td>
               {showAvg && (
                 <td className="tnum hidden text-muted-foreground sm:table-cell">
@@ -138,13 +159,19 @@ export function PeriodTable({
               {showHighRun && (
                 <td className="tnum hidden text-muted-foreground xl:table-cell">{row.highRun}</td>
               )}
-              <td className="tnum whitespace-nowrap text-foreground">
-                {row.wins}–{row.losses}
-              </td>
+              {!isWinsCategory && (
+                <td className="tnum whitespace-nowrap text-foreground">
+                  {row.wins}–{row.losses}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
+      <p className="border-t border-border bg-secondary/40 px-4 py-2 font-mono text-[11px] text-muted-foreground">
+        Top 25 · {isRateCategory ? "min. 3 matches" : "all qualified players"}
+      </p>
     </div>
   );
 }

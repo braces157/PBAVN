@@ -15,7 +15,7 @@
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted-bg: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #52525b;
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
   --destructive: #dc2626;
@@ -28,8 +28,8 @@
   --surface-2: var(--secondary);
   --hover: #f4f4f5;
   --ink: var(--foreground);
-  --ink-2: #52525b;
-  --ink-3: #71717a;
+  --ink-2: #3f3f46;
+  --ink-3: #52525b;
   --line: var(--border);
   --line-2: #d4d4d8;
 
@@ -39,11 +39,11 @@
   --arena-muted: #a1a1aa;
 
   --pba: #2563eb;
-  --lpba: #db2777;
+  --lpba: #be185d;
   --live: #dc2626;
   --gold: #b45309;
   --gold-bright: #f59e0b;
-  --win: #16a34a;
+  --win: #15803d;
   --loss: #dc2626;
   --cloth: #2563eb;
 
@@ -92,7 +92,7 @@
   --muted-foreground: #a1a1aa;
   --accent: #27272a;
   --accent-foreground: #fafafa;
-  --destructive: #ef4444;
+  --destructive: #dc2626;
   --border: #27272a;
   --input: #27272a;
   --ring: #d4d4d8;
@@ -102,8 +102,8 @@
   --surface-2: var(--secondary);
   --hover: #1f1f24;
   --ink: var(--foreground);
-  --ink-2: #a1a1aa;
-  --ink-3: #71717a;
+  --ink-2: #d4d4d8;
+  --ink-3: #a1a1aa;
   --line: var(--border);
   --line-2: #3f3f46;
 
@@ -162,7 +162,7 @@
     --muted-foreground: #a1a1aa;
     --accent: #27272a;
     --accent-foreground: #fafafa;
-    --destructive: #ef4444;
+    --destructive: #dc2626;
     --border: #27272a;
     --input: #27272a;
     --ring: #d4d4d8;
@@ -172,8 +172,8 @@
     --surface-2: var(--secondary);
     --hover: #1f1f24;
     --ink: var(--foreground);
-    --ink-2: #a1a1aa;
-    --ink-3: #71717a;
+    --ink-2: #d4d4d8;
+    --ink-3: #a1a1aa;
     --line: var(--border);
     --line-2: #3f3f46;
 
@@ -255,13 +255,13 @@
   --color-fog-550: var(--muted);
   --color-fog-600: var(--muted);
 
-  --color-carom-500: var(--link);
-  --color-carom-400: var(--win);
-  --color-carom-300: var(--link);
+  --color-carom-500: var(--pba);
+  --color-carom-400: var(--pba);
+  --color-carom-300: var(--pba);
 
-  --color-lime-500: var(--link);
-  --color-lime-400: var(--link);
-  --color-lime-300: var(--link);
+  --color-lime-500: var(--win);
+  --color-lime-400: var(--win);
+  --color-lime-300: var(--win);
 
   --color-gold-500: var(--gold);
   --color-gold-400: var(--gold);
@@ -275,18 +275,18 @@
   --color-amber-450: var(--gold);
   --color-violet-450: var(--lpba);
 
-  --font-display: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --font-sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --font-serif: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-card: 10px;
 }
 
 :root {
-  --sans: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --cond: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
-  --mono: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  --sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --cond: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
@@ -333,16 +333,16 @@
     width: 100%;
     border-collapse: collapse;
   }
-}
 
-::selection {
-  background: var(--pba);
-  color: #ffffff;
-}
+  ::selection {
+    background: #2563eb;
+    color: #ffffff;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--pba);
-  outline-offset: 2px;
+  :focus-visible {
+    outline: 2px solid var(--pba);
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
@@ -382,7 +382,7 @@
     height: 12px;
     flex: none;
     border-radius: 2px;
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
     vertical-align: -1px;
     background-size: cover;
     background-position: 50%;
@@ -660,17 +660,67 @@
   }
 
   .cms-body {
-    font: 14.5px/1.68 var(--sans);
+    font: 16px/1.75 var(--sans);
     color: var(--ink);
+    max-width: 68ch;
   }
   .cms-body p {
-    margin: 0 0 0.95em;
+    margin: 0 0 1.1em;
+  }
+  .cms-body ul,
+  .cms-body ol {
+    margin: 0 0 1.15em;
+    padding-left: 1.5rem;
+  }
+  .cms-body ul {
+    list-style: disc;
+  }
+  .cms-body ol {
+    list-style: decimal;
+  }
+  .cms-body li {
+    margin: 0.35em 0;
+  }
+  .cms-body li > ul,
+  .cms-body li > ol {
+    margin-top: 0.35em;
+    margin-bottom: 0.35em;
+  }
+  .cms-body blockquote {
+    margin: 1.35em 0;
+    padding: 0.75rem 1rem;
+    border-left: 3px solid var(--pba);
+    background: var(--surface-2);
+    border-radius: 0 var(--radius-ctrl) var(--radius-ctrl) 0;
+    color: var(--ink-2);
+    font-style: italic;
+  }
+  .cms-body blockquote p:last-child {
+    margin-bottom: 0;
+  }
+  .cms-body hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 1.75em 0;
+  }
+  .cms-body figure {
+    margin: 1.4em 0;
+  }
+  .cms-body figure img {
+    margin: 0 auto;
+  }
+  .cms-body figcaption {
+    margin-top: 0.55rem;
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-3);
   }
   .cms-body img {
     display: block;
     max-width: 100%;
     height: auto;
-    margin: 1.2em auto;
+    margin: 1.35em auto;
     border-radius: var(--radius-ctrl);
     border: 1px solid var(--line);
   }
@@ -690,19 +740,23 @@
     font-family: var(--cond);
     font-weight: 700;
     color: var(--ink);
-    margin: 1.3em 0 0.45em;
-    line-height: 1.2;
+    margin: 1.45em 0 0.5em;
+    line-height: 1.22;
   }
   .cms-body table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     width: 100%;
+    max-width: 100%;
     border-collapse: collapse;
-    margin: 1.1em 0;
-    font-size: 13px;
+    margin: 1.25em 0;
+    font-size: 13.5px;
   }
   .cms-body th,
   .cms-body td {
     border: 1px solid var(--line);
-    padding: 7px 9px;
+    padding: 7px 10px;
     text-align: left;
   }
   .cms-body th {
@@ -756,6 +810,60 @@
   }
 }
 
+@keyframes pba-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pba-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes pba-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pba-modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.985);
+  }
+}
+
+@keyframes pba-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pba-popover-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -3px, 0) scale(0.97);
+  }
+}
+
 /* Instant theme switch without white-on-white color transition lag */
 html[data-theme-switching],
 html[data-theme-switching] *,
@@ -772,6 +880,7 @@ html[data-theme-switching] *::after {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

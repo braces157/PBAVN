@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { average, percent } from "@/lib/format";
+import { average, clockLabel, percent, stampDay } from "@/lib/format";
 import { Chip, cn } from "@/components/ui/primitives";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import type { Bout, BoutInnings } from "@/lib/pba/team-matches-parse";
 
 export interface ResolvedBoutPlayer {
@@ -24,6 +25,8 @@ interface TeamBoutListProps {
   awayTeamName?: string;
   /** Keyed by `${sideIndex}:${shortName}` so home and away lookups never collide. */
   playerMap?: Record<string, ResolvedBoutPlayer>;
+  /** True once the parent fixture has concluded, so bouts lacking a `tgCode` don't misread as "In play". */
+  fixtureFinished?: boolean;
 }
 
 function boutDiscipline(setNo: number, isSingles: boolean): string {
@@ -57,6 +60,7 @@ export function TeamBoutList({
   homeTeamName,
   awayTeamName,
   playerMap = {},
+  fixtureFinished = false,
 }: TeamBoutListProps) {
   const initialBout = initialSet !== null ? bouts.find((b) => b.setNo === initialSet) : undefined;
   const [expandedSet, setExpandedSet] = useState<number | null>(initialSet);
@@ -170,9 +174,10 @@ export function TeamBoutList({
   const handleCardClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>, bout: Bout) => {
       if (!bout.tgCode) return;
-      // Don't hijack clicks on nested player or H2H links.
+      // Don't hijack clicks on nested player/H2H links or while selecting text to copy.
       const target = e.target as HTMLElement | null;
       if (target?.closest("a, button")) return;
+      if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
       void toggleBout(bout);
     },
     [toggleBout],
@@ -200,8 +205,15 @@ export function TeamBoutList({
             ? `/compare?a=${encodeURIComponent(homeSingle.code)}&b=${encodeURIComponent(awaySingle.code)}`
             : null;
 
-        const homeLabel = bout.sides[0]?.names.join(" / ") || homeTeamName || "Home";
-        const awayLabel = bout.sides[1]?.names.join(" / ") || awayTeamName || "Away";
+        const homeLabel =
+          bout.sides[0]?.names.map((rawName) => playerMap[`0:${rawName}`]?.name ?? rawName).join(" / ") ||
+          homeTeamName ||
+          "Home";
+        const awayLabel =
+          bout.sides[1]?.names.map((rawName) => playerMap[`1:${rawName}`]?.name ?? rawName).join(" / ") ||
+          awayTeamName ||
+          "Away";
+        const boutDecided = fixtureFinished || bout.sides.some((side) => side.won);
 
         const homeTwoPoints = innings
           ? innings.rows.reduce((sum, row) => sum + (row.sides[0]?.twoPoint ?? 0), 0)
@@ -214,22 +226,22 @@ export function TeamBoutList({
           <li key={bout.setNo} id={`set-${bout.setNo}`} className="scroll-mt-20">
             <div
               className={cn(
-                "surface overflow-hidden transition-colors",
-                tgCode && "hover:border-[var(--link)]/40",
+                "overflow-hidden rounded-xl border border-border bg-card transition-colors",
+                tgCode && "hover:border-[var(--pba)]/40",
               )}
               onMouseEnter={() => prefetch(tgCode)}
             >
               <div
                 onClick={(e) => handleCardClick(e, bout)}
                 className={cn(
-                  "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-850 px-4 py-2",
+                  "flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-secondary/50 px-4 py-2",
                   tgCode && "cursor-pointer",
                 )}
               >
-                <span className="font-display text-[12.5px] font-bold uppercase tracking-wide text-fog-100">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wide text-foreground">
                   Set {bout.setNo}
                 </span>
-                <span className="text-[11px] font-semibold text-fog-300">
+                <span className="text-xs font-medium text-muted-foreground">
                   {boutDiscipline(bout.setNo, isSingles)}
                 </span>
                 {bout.format && (
@@ -237,14 +249,29 @@ export function TeamBoutList({
                     {/^GP(\d+)$/i.test(bout.format) ? `Race to ${bout.format.slice(2)}` : bout.format}
                   </Chip>
                 )}
-                {bout.playedAt && (
-                  <span className="tnum text-[11px] text-fog-500">{bout.playedAt} KST</span>
-                )}
+                {bout.playedAt && (() => {
+                  const clock = clockLabel(bout.playedAt);
+                  const day = stampDay(bout.playedAt);
+                  if (clock) {
+                    return (
+                      <KickoffTime
+                        clock={day ? `${day} ${clock}` : clock}
+                        date={day}
+                        className="tnum font-mono text-[11px] text-muted-foreground"
+                      />
+                    );
+                  }
+                  return (
+                    <span className="tnum font-mono text-[11px] text-muted-foreground">
+                      {bout.playedAt}
+                    </span>
+                  );
+                })()}
                 <span className="flex-1" />
                 {h2hHref && (
                   <Link
                     href={h2hHref}
-                    className="text-[11px] font-semibold text-fog-400 underline-offset-2 transition-colors hover:text-carom-300 hover:underline"
+                    className="inline-flex min-h-[40px] items-center text-xs font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-[var(--pba)] hover:underline sm:min-h-0"
                   >
                     Compare H2H
                   </Link>
@@ -257,21 +284,20 @@ export function TeamBoutList({
                     onFocus={() => prefetch(tgCode)}
                     aria-expanded={expanded}
                     aria-controls={panelId}
-                    className={cn(
-                      "cursor-pointer text-[11.5px] font-semibold underline-offset-2 hover:underline",
-                      expanded ? "text-carom-300" : "text-carom-400",
-                    )}
+                    className="inline-flex min-h-[40px] cursor-pointer items-center text-xs font-semibold text-[var(--pba)] underline-offset-2 hover:underline sm:min-h-0"
                   >
                     {expanded ? "Hide innings ↑" : "Innings breakdown →"}
                   </button>
                 ) : (
-                  <span className="text-[11px] text-fog-550">In play</span>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {boutDecided ? "No inning sheet" : "In play"}
+                  </span>
                 )}
               </div>
 
               <div
                 onClick={(e) => handleCardClick(e, bout)}
-                className={cn("space-y-2 p-4", tgCode && "cursor-pointer")}
+                className={cn("min-h-[44px] space-y-2 p-4", tgCode && "cursor-pointer")}
               >
                 {bout.sides.map((side, index) => {
                   const clubLabel = index === 0 ? homeTeamName : awayTeamName;
@@ -282,8 +308,8 @@ export function TeamBoutList({
                     >
                       <span
                         className={cn(
-                          "w-5 shrink-0 text-center text-[11px] font-bold",
-                          side.won ? "text-carom-300" : "text-fog-600",
+                          "w-5 shrink-0 text-center font-mono text-[11px] font-bold",
+                          side.won ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground",
                         )}
                       >
                         {side.won ? "W" : ""}
@@ -291,7 +317,7 @@ export function TeamBoutList({
                       <span
                         className={cn(
                           "min-w-0 flex-1 text-[13px]",
-                          side.won ? "font-bold text-fog-100" : "text-fog-300",
+                          side.won ? "font-semibold text-foreground" : "text-muted-foreground",
                         )}
                       >
                         {side.names.map((rawName, nameIndex) => {
@@ -301,14 +327,14 @@ export function TeamBoutList({
                             : undefined;
                           return (
                             <span key={`${rawName}-${nameIndex}`}>
-                              {nameIndex > 0 && <span className="mx-1 text-fog-550">/</span>}
+                              {nameIndex > 0 && <span className="mx-1 text-muted-foreground">/</span>}
                               {resolved ? (
                                 <Link
                                   href={`/players/${encodeURIComponent(resolved.code)}`}
                                   title={tooltip}
-                                  className="underline-offset-2 transition-colors hover:text-carom-300 hover:underline"
+                                  className="underline-offset-2 transition-colors hover:text-[var(--pba)] hover:underline"
                                 >
-                                  {rawName}
+                                  {resolved.name}
                                 </Link>
                               ) : (
                                 rawName
@@ -317,18 +343,18 @@ export function TeamBoutList({
                           );
                         })}
                         {clubLabel && (
-                          <span className="ml-2 hidden text-[11px] font-normal text-fog-550 sm:inline">
+                          <span className="ml-2 hidden text-[11px] font-normal text-muted-foreground sm:inline">
                             {clubLabel}
                           </span>
                         )}
                       </span>
-                      <span className="tnum font-display text-[13.5px] font-bold text-fog-100">
+                      <span className="tnum font-mono text-[13.5px] font-semibold text-foreground">
                         {side.points ?? "—"}P / {side.innings ?? "—"}
                       </span>
-                      <span className="tnum w-14 text-right text-[12px] text-fog-400">
+                      <span className="tnum w-14 text-right font-mono text-xs text-muted-foreground">
                         {average(side.average)}
                       </span>
-                      <span className="tnum w-12 text-right text-[12px] text-fog-500">
+                      <span className="tnum w-12 text-right font-mono text-xs text-muted-foreground">
                         HR {side.highRun ?? "—"}
                       </span>
                     </div>
@@ -342,12 +368,12 @@ export function TeamBoutList({
                     <div
                       role="status"
                       aria-live="polite"
-                      className="border-t border-ink-800 px-4 py-3 text-[12px] text-fog-450"
+                      className="border-t border-border px-4 py-3 text-xs text-muted-foreground"
                     >
                       Loading innings…
                     </div>
                   ) : failed && !hasLoaded ? (
-                    <div className="flex items-center justify-between gap-3 border-t border-ink-800 px-4 py-3 text-[12px] text-fog-450">
+                    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
                       <span>Could not load per-inning detail.</span>
                       {tgCode && (
                         <button
@@ -363,22 +389,22 @@ export function TeamBoutList({
                               });
                             }
                           }}
-                          className="rounded border border-ink-700 bg-ink-850 px-2 py-0.5 text-[11px] font-semibold text-fog-200 hover:text-carom-300"
+                          className="inline-flex min-h-[40px] cursor-pointer items-center rounded-md border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground transition-colors hover:bg-accent sm:min-h-0"
                         >
                           Retry
                         </button>
                       )}
                     </div>
                   ) : innings && innings.rows.length > 0 ? (
-                    <div className="border-t border-ink-800">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-800 bg-ink-850/60 px-4 py-2 text-[11px] text-fog-450">
+                    <div className="border-t border-border">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2 text-xs text-muted-foreground">
                         <span className="tnum">
-                          <strong className="text-fog-200">{innings.rows.length}</strong> innings recorded
+                          <strong className="font-semibold text-foreground">{innings.rows.length}</strong> innings recorded
                         </span>
                         <span className="tnum">
                           Bank shots (2P):{" "}
-                          <strong className="text-carom-300">{homeTwoPoints}</strong> –{" "}
-                          <strong className="text-gold-300">{awayTwoPoints}</strong>
+                          <strong className="font-semibold text-[var(--pba)]">{homeTwoPoints}</strong> –{" "}
+                          <strong className="font-semibold text-amber-700 dark:text-amber-400">{awayTwoPoints}</strong>
                         </span>
                       </div>
                       <div className="overflow-x-auto">
@@ -399,19 +425,19 @@ export function TeamBoutList({
                               const [home, away] = row.sides;
                               return (
                                 <tr key={row.inning}>
-                                  <td className="tnum font-semibold text-fog-100">{row.inning}</td>
-                                  <td className="!text-left tnum text-fog-300">
+                                  <td className="tnum font-semibold text-foreground">{row.inning}</td>
+                                  <td className="!text-left tnum text-muted-foreground">
                                     {home ? `${home.onePoint}/${home.twoPoint}` : "—"}
                                   </td>
-                                  <td className="tnum text-fog-300">{home?.score ?? "—"}</td>
-                                  <td className="tnum font-bold text-carom-300">
+                                  <td className="tnum text-muted-foreground">{home?.score ?? "—"}</td>
+                                  <td className="tnum font-bold text-[var(--pba)]">
                                     {home?.total ?? "—"}
                                   </td>
-                                  <td className="!text-left tnum text-fog-300">
+                                  <td className="!text-left tnum text-muted-foreground">
                                     {away ? `${away.onePoint}/${away.twoPoint}` : "—"}
                                   </td>
-                                  <td className="tnum text-fog-300">{away?.score ?? "—"}</td>
-                                  <td className="tnum font-bold text-gold-300">
+                                  <td className="tnum text-muted-foreground">{away?.score ?? "—"}</td>
+                                  <td className="tnum font-bold text-amber-700 dark:text-amber-400">
                                     {away?.total ?? "—"}
                                   </td>
                                 </tr>
@@ -420,12 +446,12 @@ export function TeamBoutList({
                           </tbody>
                         </table>
                       </div>
-                      <p className="border-t border-ink-800 px-4 py-2 text-[11px] text-fog-550">
+                      <p className="border-t border-border bg-secondary/20 px-4 py-2 text-[11px] text-muted-foreground">
                         1P/2P = single-point / bank-shot conversions; Score = points in inning; Total = cumulative score.
                       </p>
                     </div>
                   ) : (
-                    <p className="border-t border-ink-800 px-4 py-3 text-[12px] text-fog-450">
+                    <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
                       Per-inning detail publishes once the bout completes.
                     </p>
                   )}

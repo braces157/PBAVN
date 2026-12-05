@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowDownUp, Clock, X } from "lucide-react";
 import { EmptyState, cn } from "@/components/ui/primitives";
@@ -18,6 +19,7 @@ export function FixtureBoard({
   today,
   initialClub = "",
   hideClubFilter = false,
+  clearClubHref,
   emptyTitle = "No fixtures match this filter",
   emptyDescription = "Try switching Matchday or clearing the club filter.",
 }: {
@@ -28,6 +30,7 @@ export function FixtureBoard({
   today?: string;
   initialClub?: string;
   hideClubFilter?: boolean;
+  clearClubHref?: string;
   emptyTitle?: string;
   emptyDescription?: string;
 }) {
@@ -136,7 +139,7 @@ export function FixtureBoard({
                 aria-selected={selectedDay === "all"}
                 onClick={() => setSelectedDay("all")}
                 className={cn(
-                  "shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                  "inline-flex min-h-[38px] shrink-0 items-center rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:h-7 sm:min-h-0 sm:py-1",
                   selectedDay === "all"
                     ? "bg-foreground text-background"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -156,7 +159,7 @@ export function FixtureBoard({
                     title={`Day ${g.dayNumber} · ${g.dateLabel} (${g.rows.length} matches)`}
                     onClick={() => setSelectedDay(g.key)}
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11.5px] font-medium tabular-nums transition-colors",
+                      "inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors sm:h-7 sm:min-h-0 sm:min-w-0 sm:px-2 sm:py-1 sm:text-[11.5px]",
                       isActive
                         ? "bg-foreground text-background"
                         : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -190,7 +193,7 @@ export function FixtureBoard({
                 <select
                   value={selectedClub}
                   onChange={(e) => setSelectedClub(e.target.value)}
-                  className="h-7 max-w-[185px] rounded-md border border-border bg-background px-2 pr-6 text-xs font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus:border-foreground/50"
+                  className="min-h-[38px] max-w-[185px] rounded-md border border-border bg-background px-2.5 pr-6 text-xs font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus:border-foreground/50 sm:h-7 sm:min-h-0 sm:px-2"
                 >
                   <option value="">All clubs ({clubOptions.length})</option>
                   {clubOptions.map(([code, label]) => (
@@ -207,7 +210,7 @@ export function FixtureBoard({
                 type="button"
                 onClick={() => setOrder(isChronoAsc ? "desc" : "asc")}
                 title={isChronoAsc ? "Switch to latest matchday first" : "Switch to Day 1 first"}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:min-h-0 sm:px-2 sm:text-[11.5px]"
               >
                 <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
                 <span>{isChronoAsc ? "Day 1 → " + datedDays.length : "Latest first"}</span>
@@ -218,7 +221,7 @@ export function FixtureBoard({
               type="button"
               onClick={toggleTimeMode}
               title="Toggle kickoff times between your local timezone and Korea Standard Time (KST)"
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 font-mono text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:min-h-0 sm:px-2 sm:text-[11px]"
             >
               <Clock className="h-3 w-3" aria-hidden="true" />
               <span>{hydrated && timeMode === "local" ? "Local" : "KST"}</span>
@@ -245,17 +248,29 @@ export function FixtureBoard({
                 {clubSummary.setsFor}–{clubSummary.setsAgainst} sets
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedClub("");
-                setSelectedDay("all");
-              }}
-              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-              Clear filter
-            </button>
+            {hideClubFilter && clearClubHref ? (
+              <Link
+                href={clearClubHref}
+                scroll={false}
+                onClick={() => setSelectedDay("all")}
+                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-0 sm:text-[11.5px]"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                Clear filter
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedClub("");
+                  setSelectedDay("all");
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:text-[11.5px]"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                Clear filter
+              </button>
+            )}
           </div>
         )}
       </div>

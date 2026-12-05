@@ -87,8 +87,8 @@ export function DateRail({
                             active
                               ? "bg-foreground font-semibold text-background"
                               : isToday
-                                ? "font-semibold text-rose-500 ring-1 ring-inset ring-rose-500/40"
-                                : "font-medium text-foreground/80",
+                                ? "font-semibold text-red-700 ring-1 ring-inset ring-red-500/40 dark:text-red-400"
+                                : "font-medium text-foreground",
                           )}
                         >
                           {Number(parts.day)}
@@ -108,7 +108,7 @@ export function DateRail({
                                 key={index2}
                                 className={cn(
                                   "h-1 w-1 rounded-full",
-                                  active ? "bg-foreground" : isToday ? "bg-rose-500" : "bg-muted-foreground/60",
+                                  active ? "bg-foreground" : isToday ? "bg-red-500" : "bg-muted-foreground",
                                 )}
                               />
                             ))}
@@ -161,26 +161,26 @@ export function DateStrip({
               id={`strip-day-${day}`}
               aria-current={active ? "date" : undefined}
               className={cn(
-                "relative flex h-[54px] w-[54px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border transition-colors hover:no-underline",
+                "relative flex h-[54px] w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border transition-colors hover:no-underline",
                 active
                   ? "border-foreground bg-foreground text-background"
                   : isToday
-                    ? "border-rose-500/50 bg-card text-foreground"
+                    ? "border-red-500/50 bg-card text-foreground"
                     : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground",
               )}
             >
               <span
                 className={cn(
                   "text-[9.5px] font-medium uppercase tracking-wider",
-                  active ? "text-background/75" : "text-muted-foreground",
+                  active ? "text-background" : "text-muted-foreground",
                 )}
               >
-                {parts.weekday.slice(0, 3)} {day.slice(5, 7)}
+                {parts.weekday.slice(0, 3)} {parts.month}
               </span>
               <span
                 className={cn(
                   "font-mono text-sm font-semibold leading-none tabular-nums",
-                  active ? "text-background" : isToday ? "text-rose-500" : "text-foreground",
+                  active ? "text-background" : isToday ? "text-red-700 dark:text-red-400" : "text-foreground",
                 )}
               >
                 {Number(parts.day)}
@@ -191,7 +191,7 @@ export function DateStrip({
                     aria-hidden="true"
                     className={cn(
                       "h-1 w-1 rounded-full",
-                      active ? "bg-background" : isToday ? "bg-rose-500" : "bg-muted-foreground",
+                      active ? "bg-background" : isToday ? "bg-red-500" : "bg-muted-foreground",
                     )}
                   />
                   <span className="sr-only">{`${count} event${count === 1 ? "" : "s"}`}</span>

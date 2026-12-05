@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface FilterChipItem {
@@ -9,6 +9,7 @@ export interface FilterChipItem {
   label: string;
   href: string;
   count?: number;
+  title?: string;
 }
 
 export function FilterChips({
@@ -30,9 +31,29 @@ export function FilterChips({
 }) {
   const [prefetched, setPrefetched] = useState<Record<string, true>>({});
   const [pendingValue, setPendingValue] = useState<string | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
 
   useEffect(() => {
     setPendingValue(null);
+  }, [active, items]);
+
+  useEffect(() => {
+    if (pendingValue === null) return;
+    const timer = setTimeout(() => setPendingValue(null), 4000);
+    return () => clearTimeout(timer);
+  }, [pendingValue]);
+
+  // Center the active chip horizontally inside overflow containers without scrolling the window vertically.
+  useEffect(() => {
+    const nav = navRef.current;
+    const el = activeRef.current;
+    if (!nav || !el || nav.scrollWidth <= nav.clientWidth) return;
+    const navRect = nav.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    if (navRect.width === 0 || elRect.width === 0) return;
+    const delta = elRect.left - navRect.left - (navRect.width - elRect.width) / 2;
+    nav.scrollLeft += delta;
   }, [active]);
 
   // After initial paint settles, prefetch All-Time and immediately adjacent seasons
@@ -71,6 +92,7 @@ export function FilterChips({
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       className={cn(
         "inline-flex w-full min-w-0 max-w-full items-center gap-0.5 rounded-lg bg-secondary p-1 sm:w-auto",
@@ -81,13 +103,17 @@ export function FilterChips({
       )}
     >
       {items.map((option) => {
+        const isCurrent = option.value === active;
         const isActive = option.value === displayedActive;
         const isPending = pendingValue === option.value && option.value !== active;
+        const tooltip = option.title ?? (option.label.length > 22 ? option.label : undefined);
         return (
           <Link
             key={option.value || "all"}
+            ref={isCurrent ? activeRef : undefined}
             href={option.href}
             scroll={false}
+            title={tooltip}
             prefetch={prefetched[option.href] ? true : undefined}
             onMouseEnter={() => warm(option.href)}
             onFocus={() => warm(option.href)}
@@ -95,9 +121,9 @@ export function FilterChips({
             onClick={() => {
               if (option.value !== active) setPendingValue(option.value);
             }}
-            aria-current={option.value === active ? "page" : undefined}
+            aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all hover:no-underline sm:min-h-0 sm:py-1",
+              "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all hover:no-underline sm:min-h-8 sm:py-1",
               mono && "font-mono tabular-nums",
               isActive
                 ? "bg-card text-foreground shadow-xs"
@@ -105,9 +131,9 @@ export function FilterChips({
               isPending && "opacity-75",
             )}
           >
-            <span>{option.label}</span>
+            <span className="max-w-[200px] truncate">{option.label}</span>
             {typeof option.count === "number" && (
-              <span className={cn("mono text-[11px]", isActive ? "text-muted-foreground" : "opacity-65")}>
+              <span className="mono text-[11px] text-muted-foreground">
                 {option.count}
               </span>
             )}

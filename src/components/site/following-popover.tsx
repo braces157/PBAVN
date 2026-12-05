@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellOff, Clock, Star, X } from "lucide-react";
 import type { LiveMatch } from "@/lib/pba/live";
 import type { UpcomingLite } from "@/app/api/upcoming/route";
@@ -87,24 +87,60 @@ function findUpcomingStatus(player: FollowedPlayer, upcoming: UpcomingLite[]) {
   return null;
 }
 
+const UPCOMING_TTL_MS = 120_000;
+
 export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) {
   const [open, setOpen] = useState(false);
   const [upcoming, setUpcoming] = useState<UpcomingLite[]>([]);
-  const { players, remove, clear } = useFollowing();
+  const [upcomingLoading, setUpcomingLoading] = useState(false);
+  const [upcomingError, setUpcomingError] = useState(false);
+  const [clearedBackup, setClearedBackup] = useState<FollowedPlayer[] | null>(null);
+  const [notifBlocked, setNotifBlocked] = useState(false);
+  const { players, toggle, remove, clear } = useFollowing();
   const { enabled: alertsOn, toggleAlerts } = useLiveAlerts();
   const { timeMode, hydrated: timeHydrated } = useTimeMode();
   const { t } = useLocale();
   const prevLiveCodesRef = useRef<Set<string> | null>(null);
+  const upcomingFetchedAtRef = useRef(0);
+  const upcomingInFlightRef = useRef(false);
+
+  const loadUpcoming = useCallback(async (force = false) => {
+    if (upcomingInFlightRef.current) return;
+    if (!force && Date.now() - upcomingFetchedAtRef.current < UPCOMING_TTL_MS) return;
+    upcomingInFlightRef.current = true;
+    setUpcomingLoading(true);
+    setUpcomingError(false);
+    try {
+      const res = await fetch("/api/upcoming");
+      if (!res.ok) {
+        setUpcomingError(true);
+        return;
+      }
+      const data = (await res.json()) as { matches?: UpcomingLite[] } | null;
+      if (data && Array.isArray(data.matches)) {
+        setUpcoming(data.matches);
+        upcomingFetchedAtRef.current = Date.now();
+      } else {
+        setUpcomingError(true);
+      }
+    } catch {
+      setUpcomingError(true);
+    } finally {
+      upcomingInFlightRef.current = false;
+      setUpcomingLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!open || players.length === 0 || upcoming.length > 0) return;
-    fetch("/api/upcoming")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { matches?: UpcomingLite[] } | null) => {
-        if (data && Array.isArray(data.matches)) setUpcoming(data.matches);
-      })
-      .catch(() => {});
-  }, [open, players.length, upcoming.length]);
+    if (!open || players.length === 0) return;
+    void loadUpcoming(false);
+  }, [open, players.length, loadUpcoming]);
+
+  useEffect(() => {
+    if (players.length > 0 && clearedBackup) {
+      setClearedBackup(null);
+    }
+  }, [players.length, clearedBackup]);
 
   useEffect(() => {
     if (!alertsOn || players.length === 0) {
@@ -136,58 +172,111 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
     prevLiveCodesRef.current = new Set(activeNow.keys());
   }, [alertsOn, liveMatches, players]);
 
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setClearedBackup(null);
+      setNotifBlocked(false);
+    }
+  };
+
+  const handleToggleAlerts = async () => {
+    if (!alertsOn && typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "denied") {
+        setNotifBlocked(true);
+        return;
+      }
+    }
+    setNotifBlocked(false);
+    const wasOff = !alertsOn;
+    await toggleAlerts();
+    if (
+      wasOff &&
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "denied"
+    ) {
+      await toggleAlerts();
+      setNotifBlocked(true);
+    }
+  };
+
+  const handleClearAll = () => {
+    setClearedBackup([...players]);
+    clear();
+  };
+
+  const handleUndoClear = () => {
+    if (!clearedBackup) return;
+    for (const player of [...clearedBackup].reverse()) {
+      toggle(player);
+    }
+    setClearedBackup(null);
+  };
+
   const liveFollowedCount = players.reduce(
     (acc, p) => acc + (findLiveStatus(p, liveMatches) ? 1 : 0),
     0,
   );
+  const triggerAriaLabel =
+    players.length > 0
+      ? `Followed players watchlist (${players.length}${liveFollowedCount > 0 ? `, ${liveFollowedCount} live` : ""})`
+      : "Followed players watchlist";
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"
           variant="outline"
-          className="h-9 gap-1.5 px-2.5 text-xs font-medium sm:px-3"
-          aria-label="Followed players watchlist"
+          className="h-10 min-w-10 gap-1.5 px-2.5 text-xs font-medium sm:h-9 sm:min-w-9 sm:px-3"
+          aria-label={triggerAriaLabel}
         >
-          <Star className={`size-3.5 ${players.length > 0 ? "fill-amber-500 text-amber-500" : "text-muted-foreground"}`} />
-          <span className="hidden md:inline">{t("Following")}</span>
+          <Star
+            className={`size-3.5 ${
+              players.length > 0
+                ? "fill-amber-600 text-amber-600 dark:fill-amber-400 dark:text-amber-400"
+                : "text-muted-foreground"
+            }`}
+            aria-hidden="true"
+          />
+          <span className="hidden 2xl:inline">{t("Following")}</span>
           {players.length > 0 && (
             <span className="mono rounded bg-secondary px-1.5 py-0.5 text-[10.5px] font-semibold text-foreground">
               {players.length}
             </span>
           )}
           {liveFollowedCount > 0 && (
-            <span className="size-1.5 rounded-full bg-red-500" aria-label={`${liveFollowedCount} live`} />
+            <span className="size-1.5 rounded-full bg-red-600 dark:bg-red-500" aria-hidden="true" />
           )}
         </Button>
       </PopoverTrigger>
 
       <PopoverContent className="p-0" align="end">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2">
           <span className="text-xs font-semibold text-foreground">{t("Following")}</span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {players.length > 0 && (
               <button
                 type="button"
-                onClick={() => void toggleAlerts()}
+                onClick={() => void handleToggleAlerts()}
                 title={t("Live alerts")}
                 aria-pressed={alertsOn}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-7 ${
                   alertsOn
-                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {alertsOn ? <Bell className="size-3" /> : <BellOff className="size-3" />}
+                {alertsOn ? <Bell className="size-3" aria-hidden="true" /> : <BellOff className="size-3" aria-hidden="true" />}
                 <span>{alertsOn ? "Alerts on" : "Alerts"}</span>
               </button>
             )}
             {players.length > 0 && (
               <button
                 type="button"
-                onClick={clear}
-                className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground"
+                onClick={handleClearAll}
+                className="inline-flex min-h-9 cursor-pointer items-center rounded px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-7"
               >
                 Clear all
               </button>
@@ -195,85 +284,142 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
           </div>
         </div>
 
+        {notifBlocked && (
+          <div
+            role="status"
+            className="border-b border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-300"
+          >
+            Browser notifications are blocked for this site. Enable notifications in browser site settings to receive live match alerts.
+          </div>
+        )}
+
         {players.length === 0 ? (
           <div className="px-4 py-6 text-center">
+            {clearedBackup && clearedBackup.length > 0 && (
+              <div
+                role="status"
+                className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-3 py-2 text-left text-xs text-foreground"
+              >
+                <span>
+                  Cleared {clearedBackup.length} {clearedBackup.length === 1 ? "player" : "players"}.
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleUndoClear}
+                  className="min-h-8 shrink-0 px-2.5"
+                >
+                  Undo
+                </Button>
+              </div>
+            )}
             <p className="text-xs leading-relaxed text-muted-foreground">
               Star any player in World Rankings or search to track their live &amp; upcoming matches here.
             </p>
-            <Button variant="outline" size="sm" asChild className="mt-3">
+            <Button variant="outline" size="sm" asChild className="mt-3 min-h-9 sm:min-h-8">
               <Link href="/rankings" onClick={() => setOpen(false)}>
                 Browse Rankings
               </Link>
             </Button>
           </div>
         ) : (
-          <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
-            {players.map((player) => {
-              const live = findLiveStatus(player, liveMatches);
-              const nextMatch = !live ? findUpcomingStatus(player, upcoming) : null;
-              const nextTime = nextMatch
-                ? formatKickoffDisplay(nextMatch.clock, {
-                    isoDay: nextMatch.iso,
-                    mode: timeMode,
-                    hydrated: timeHydrated,
-                  })
-                : null;
-              return (
-                <li key={player.code} className="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-accent/50">
-                  <Link
-                    href={nextMatch?.href ?? `/players/${encodeURIComponent(player.code)}`}
-                    onClick={() => setOpen(false)}
-                    className="flex min-w-0 flex-1 items-center gap-2"
-                  >
-                    <i className={flagClass(player.nation)} aria-hidden="true" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-foreground">{player.name}</span>
+          <>
+            <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
+              {players.map((player) => {
+                const live = findLiveStatus(player, liveMatches);
+                const nextMatch = !live ? findUpcomingStatus(player, upcoming) : null;
+                const nextTime = nextMatch
+                  ? formatKickoffDisplay(nextMatch.clock, {
+                      isoDay: nextMatch.iso,
+                      mode: timeMode,
+                      hydrated: timeHydrated,
+                    })
+                  : null;
+                return (
+                  <li key={player.code} className="flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-accent/50">
+                    <Link
+                      href={`/players/${encodeURIComponent(player.code)}`}
+                      onClick={() => setOpen(false)}
+                      className="flex min-w-0 flex-1 items-center gap-2 py-0.5"
+                    >
+                      <i className={flagClass(player.nation)} aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{player.name}</span>
+                        {live ? (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            vs {live.opponent} · Sets {live.sets}
+                          </span>
+                        ) : nextMatch ? (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            vs {nextMatch.opponent}
+                          </span>
+                        ) : (
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {player.circuit || "PBA Tour"}
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-1">
                       {live ? (
-                        <span className="block truncate text-[11px] text-muted-foreground">
-                          vs {live.opponent} · Sets {live.sets}
-                        </span>
+                        <Link
+                          href={live.pstCode ? `/matches/${live.pstCode}?live=1` : "/live"}
+                          onClick={() => setOpen(false)}
+                          aria-label={`Open live match for ${player.name}: ${live.score}`}
+                        >
+                          <Badge variant="live" className="mono">
+                            {live.score}
+                          </Badge>
+                        </Link>
                       ) : nextMatch ? (
-                        <span
-                          className="flex items-center gap-1 truncate text-[11px] text-muted-foreground"
+                        <Link
+                          href={nextMatch.href}
+                          onClick={() => setOpen(false)}
                           title={nextTime?.title}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent sm:min-h-7"
                         >
                           <Clock className="size-3 shrink-0 text-[var(--pba)]" aria-hidden="true" />
-                          <span className="mono font-medium text-foreground/85" suppressHydrationWarning>
+                          <span className="mono whitespace-nowrap" suppressHydrationWarning>
                             {nextMatch.day === "tomorrow" ? "Tmrw" : "Today"} {nextTime?.primary}
                           </span>
-                          <span className="truncate">vs {nextMatch.opponent}</span>
-                        </span>
-                      ) : (
-                        <span className="block truncate text-[11px] text-muted-foreground">
-                          {player.circuit || "PBA Tour"}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {live && (
-                      <Link href={live.pstCode ? `/matches/${live.pstCode}?live=1` : "/live"} onClick={() => setOpen(false)}>
-                        <Badge variant="live" className="mono">
-                          {live.score}
-                        </Badge>
-                      </Link>
-                    )}
-                    <Button
+                        </Link>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground hover:text-foreground sm:h-7 sm:w-7"
+                        onClick={() => remove(player.code)}
+                        aria-label={`Unfollow ${player.name}`}
+                        title={`Unfollow ${player.name}`}
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            {(upcomingLoading && upcoming.length === 0) || upcomingError ? (
+              <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/30 px-3.5 py-2 text-[11px] text-muted-foreground">
+                {upcomingError ? (
+                  <>
+                    <span>Could not refresh upcoming matches.</span>
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-muted-foreground hover:text-foreground"
-                      onClick={() => remove(player.code)}
-                      aria-label={`Unfollow ${player.name}`}
-                      title={`Unfollow ${player.name}`}
+                      onClick={() => void loadUpcoming(true)}
+                      className="cursor-pointer font-semibold text-foreground underline-offset-2 hover:underline"
                     >
-                      <X className="size-3.5" />
-                    </Button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                      Retry
+                    </button>
+                  </>
+                ) : (
+                  <span>Checking upcoming matches…</span>
+                )}
+              </div>
+            ) : null}
+          </>
         )}
       </PopoverContent>
     </Popover>

@@ -13,11 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
  * - the user prefers reduced motion
  * - the browser tab is hidden
  * - the pointer hovers or focus enters a card
- * - the user manually selected a tab/story (30s cooldown on that card)
+ * - the user manually selected a tab/story (locks that card for the session)
  */
 
 const BEAT_MS = 6_500;
-const MANUAL_COOLDOWN_MS = 30_000;
 
 interface CycleEntry {
   slot: number;
@@ -101,7 +100,7 @@ export function useHomeCycle({
 }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const cooldownUntilRef = useRef(0);
+  const manualLockedRef = useRef(false);
   const advanceRef = useRef(onAdvance);
   const enabledRef = useRef(enabled);
   const hoveredRef = useRef(hovered);
@@ -120,7 +119,7 @@ export function useHomeCycle({
         enabledRef.current &&
         !hoveredRef.current &&
         !focusedRef.current &&
-        Date.now() >= cooldownUntilRef.current,
+        !manualLockedRef.current,
       advance: () => advanceRef.current(),
     };
     entries.set(id, entry);
@@ -136,7 +135,7 @@ export function useHomeCycle({
   }, [id, slot]);
 
   const notifyManual = useCallback(() => {
-    cooldownUntilRef.current = Date.now() + MANUAL_COOLDOWN_MS;
+    manualLockedRef.current = true;
   }, []);
 
   const handlers = useMemo(

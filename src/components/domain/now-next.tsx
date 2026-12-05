@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Trophy } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { SafeImage } from "@/components/ui/safe-image";
-import { fmtRange } from "@/lib/format";
+import { KickoffTime } from "@/components/site/kickoff-time";
+import { clockLabel, fmtRange, stampDay } from "@/lib/format";
 import type { CalendarEvent } from "@/lib/pba/calendar";
 
 export interface NextFixture {
@@ -13,6 +14,14 @@ export interface NextFixture {
   at: string | null;
   label: string;
   href: string | null;
+}
+
+export interface CompletedChampion {
+  name: string;
+  href: string | null;
+  meta?: string | null;
+  logo?: string | null;
+  eyebrow?: string;
 }
 
 export function NowNextStrip({
@@ -44,14 +53,40 @@ export function NowNextStrip({
               <SideLogo logo={next.awayLogo} name={next.away} />
               <span className="min-w-0 truncate">{next.away}</span>
             </p>
-            <p className="mt-1.5 font-mono text-xs leading-snug tabular-nums">
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{next.label}</span>
-              {next.at ? <span className="text-muted-foreground"> · {next.at}</span> : null}
+            <p className="mt-1.5 flex flex-wrap items-baseline gap-1.5 font-mono text-xs leading-snug tabular-nums">
+              {(() => {
+                const clock =
+                  clockLabel(next.at) ?? (/\b(\d{1,2}:\d{2})\b/.exec(next.label)?.[1] ?? null);
+                const isoDay = stampDay(next.at);
+                const dayPrefix = clock
+                  ? next.label.replace(/\s*\b\d{1,2}:\d{2}\b/, "").trim()
+                  : next.label;
+                return (
+                  <>
+                    {dayPrefix ? (
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {dayPrefix}
+                      </span>
+                    ) : null}
+                    {clock ? (
+                      <KickoffTime
+                        clock={clock}
+                        date={isoDay}
+                        className={
+                          dayPrefix
+                            ? "text-muted-foreground"
+                            : "font-semibold text-emerald-700 dark:text-emerald-400"
+                        }
+                      />
+                    ) : null}
+                  </>
+                );
+              })()}
             </p>
             {next.href ? (
               <Link
                 href={next.href}
-                className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline"
+                className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
               >
                 Open fixture
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -87,6 +122,115 @@ export function NowNextStrip({
   );
 }
 
+export function CompletedEventSummary({
+  event,
+  champion,
+  matchCount,
+  drawLabel,
+  standingsHref,
+}: {
+  event: CalendarEvent;
+  champion: CompletedChampion | null;
+  matchCount: number;
+  drawLabel: string;
+  standingsHref?: string | null;
+}) {
+  const isTeam = event.league === "TLG";
+  const countText =
+    matchCount > 0
+      ? `${matchCount.toLocaleString("en-US")} ${isTeam ? (matchCount === 1 ? "fixture" : "fixtures") : matchCount === 1 ? "match" : "matches"}`
+      : "Finalized stop";
+  const hasPrize = Boolean(event.prizePool && event.prizePool !== "—");
+
+  return (
+    <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-[1.15fr_1fr_0.95fr]">
+      <div className="bg-card px-4 py-3.5">
+        <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+          {champion?.eyebrow ?? (champion ? "Champion" : "Tournament status")}
+        </p>
+        {champion ? (
+          <>
+            <p className="mt-2 flex min-w-0 items-center gap-2 text-sm font-semibold leading-tight text-foreground">
+              {champion.logo ? <SideLogo logo={champion.logo} name={champion.name} /> : null}
+              {champion.href ? (
+                <Link href={champion.href} className="min-w-0 truncate hover:underline">
+                  {champion.name}
+                </Link>
+              ) : (
+                <span className="min-w-0 truncate">{champion.name}</span>
+              )}
+            </p>
+            {champion.meta ? (
+              <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
+                {champion.meta}
+              </p>
+            ) : null}
+            {standingsHref ? (
+              <Link
+                href={standingsHref}
+                className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
+              >
+                {isTeam ? "Round standings" : "Full results"}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="mt-2 text-sm font-medium leading-snug text-foreground">
+              Tournament concluded
+            </p>
+            <p className="mt-1 text-xs leading-snug text-muted-foreground">
+              All published rounds and scorecards for this event are final.
+            </p>
+            {standingsHref ? (
+              <Link
+                href={standingsHref}
+                className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
+              >
+                {isTeam ? "Round standings" : "View results"}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            ) : null}
+          </>
+        )}
+      </div>
+
+      <div className="bg-card px-4 py-3.5">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          {isTeam ? "Round summary" : "Completed draw"}
+        </p>
+        <p className="mt-2 font-mono text-sm font-semibold leading-tight tabular-nums text-foreground">
+          {countText}
+        </p>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">{drawLabel}</p>
+        {event.venue && event.venue !== "—" ? (
+          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{event.venue}</p>
+        ) : null}
+      </div>
+
+      <div className="bg-card px-4 py-3.5">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          {hasPrize ? "Dates & purse" : "Event window"}
+        </p>
+        <p className="mt-2 font-mono text-sm font-semibold leading-tight tabular-nums text-foreground">
+          {fmtRange(event.start, event.end)}
+        </p>
+        {hasPrize ? (
+          <p className="mt-1 line-clamp-2 text-xs font-medium leading-snug text-foreground/90">
+            {event.prizePool}
+          </p>
+        ) : event.sponsor !== "—" ? (
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground">
+            Presented by {event.sponsor}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function LiveIdle({
   href = "/live",
   unavailable = false,
@@ -111,7 +255,7 @@ export function LiveIdle({
         </p>
         <Link
           href={href}
-          className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline"
+          className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
         >
           Live match centre
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -124,7 +268,7 @@ export function LiveIdle({
     <div className="bg-card px-4 py-3.5">
       <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         <span
-          className={cn("inline-block h-1.5 w-1.5 rounded-full", unavailable ? "bg-rose-500" : "bg-muted-foreground/60")}
+          className={cn("inline-block h-1.5 w-1.5 rounded-full", unavailable ? "bg-red-500" : "bg-muted-foreground")}
           aria-hidden="true"
         />
         {unavailable ? "Feed unreachable" : status === "upcoming" ? "Upcoming event" : "On table"}
@@ -145,7 +289,7 @@ export function LiveIdle({
       </p>
       <Link
         href={href}
-        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline"
+        className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
       >
         Match centre
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

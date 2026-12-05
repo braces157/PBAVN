@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { normalizeNationCode } from "@/lib/flag";
 import { splitPlayerName } from "@/lib/format";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -35,7 +35,7 @@ function formatCountdown(clock: string): string | null {
   if (nowMin === null) return null;
   const diff = Number(match[1]) * 60 + Number(match[2]) - nowMin;
   if (diff <= 0 && diff > -15) return "Starting now";
-  if (diff <= 0) return `${clock} KST`;
+  if (diff <= 0) return "Delayed";
   if (diff < 60) return `Starts in ${diff}m`;
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
@@ -121,18 +121,24 @@ export function HomeFeaturedLive({
   const nationA = normalizeNationCode(fA?.nation);
   const nationB = normalizeNationCode(fB?.nation);
   const matchHref = featured.pstCode ? `/matches/${featured.pstCode}?live=1` : "/live";
-  const circuitDot =
-    featured.circuit === "LPBA"
-      ? "bg-pink-400"
-      : featured.circuit === "TEAM"
-        ? "bg-zinc-300"
-        : "bg-blue-400";
   const circuitGlow =
     featured.circuit === "LPBA"
       ? "rgba(219, 39, 119, 0.2)"
       : featured.circuit === "TEAM"
         ? "rgba(161, 161, 170, 0.14)"
         : "rgba(37, 99, 235, 0.18)";
+  const circuitText =
+    featured.circuit === "LPBA"
+      ? "text-pink-400"
+      : featured.circuit === "TEAM"
+        ? "text-zinc-200"
+        : "text-sky-400";
+  // Race meter: how close the leading player is to the race target (individual matches only).
+  const raceLead = Math.max(fA?.points ?? 0, fB?.points ?? 0);
+  const raceProgress =
+    featured.raceTarget && !featured.isTeam && (fA?.points != null || fB?.points != null)
+      ? Math.min(100, Math.max(4, (raceLead / featured.raceTarget) * 100))
+      : null;
   const hasMultipleTables = liveCards.length > 1;
 
   return (
@@ -157,6 +163,16 @@ export function HomeFeaturedLive({
         aria-hidden="true"
       />
 
+      {/* Stronger mobile scrim so stacked player stats stay crisply legible over the cloth & cue ball */}
+      <div
+        className="pointer-events-none absolute inset-0 sm:hidden"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(7, 8, 11, 0.45) 0%, rgba(7, 8, 11, 0.64) 48%, rgba(7, 8, 11, 0.8) 78%, rgba(9, 9, 11, 0.96) 100%)",
+        }}
+        aria-hidden="true"
+      />
+
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-28 transition-opacity duration-300"
         style={{
@@ -166,25 +182,53 @@ export function HomeFeaturedLive({
       />
 
       <div className="relative z-10 flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2 text-xs">
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-red-600/20 px-1.5 py-0.5 font-semibold tracking-wide text-red-400 ring-1 ring-red-500/35">
-              <span className="size-1.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" />
-              LIVE
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-zinc-100">
-              <span className={`size-1.5 rounded-full ${circuitDot}`} aria-hidden="true" />
-              {featured.circuit === "LPBA"
-                ? "LPBA"
-                : featured.circuit === "TEAM"
-                  ? "Team League"
-                  : "PBA"}
-            </span>
-            <span className="shrink-0 text-zinc-600">·</span>
-            <span className="truncate text-zinc-300">
-              {featured.roundLabel} · {featured.tableLabel}
-              {featured.raceTarget ? ` · Race ${featured.raceTarget}` : ""}
-            </span>
+        <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-1.5 sm:px-5">
+          <div className="flex min-w-0 items-stretch gap-2 sm:gap-2.5">
+            {/* On-air bar: the only live signal, no chips */}
+            <span
+              className="w-[3px] shrink-0 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)] motion-safe:animate-[pulse_2.4s_ease-in-out_infinite]"
+              aria-hidden="true"
+            />
+
+            <div className="min-w-0 leading-tight">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className={`shrink-0 text-sm font-black tracking-[-0.01em] ${circuitText}`}>
+                  {featured.circuit === "LPBA"
+                    ? "LPBA"
+                    : featured.circuit === "TEAM"
+                      ? "Team League"
+                      : "PBA"}
+                </span>
+                <span className="truncate text-sm font-semibold text-white">{featured.roundLabel}</span>
+              </div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-300 sm:flex-nowrap sm:text-zinc-400">
+                <span className="shrink-0 font-semibold text-red-400">Live</span>
+                <span className="text-zinc-400" aria-hidden="true">·</span>
+                <span className="shrink-0 whitespace-nowrap">{featured.tableLabel}</span>
+                {featured.raceTarget ? (
+                  <>
+                    <span className="text-zinc-400" aria-hidden="true">·</span>
+                    <span className="shrink-0 sm:hidden">Race {featured.raceTarget}</span>
+                    <span className="hidden shrink-0 sm:inline">Race to {featured.raceTarget}</span>
+                    {raceProgress !== null && (
+                      <span
+                        className="ml-1 hidden h-[3px] w-14 shrink-0 overflow-hidden rounded-full bg-white/10 sm:block"
+                        role="meter"
+                        aria-label={`Leader at ${raceLead} of ${featured.raceTarget}`}
+                        aria-valuemin={0}
+                        aria-valuemax={featured.raceTarget}
+                        aria-valuenow={raceLead}
+                      >
+                        <span
+                          className="block h-full rounded-full bg-white/70 transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                          style={{ width: `${raceProgress}%` }}
+                        />
+                      </span>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -197,9 +241,9 @@ export function HomeFeaturedLive({
                 disabled={refreshing}
                 title={refreshing ? "Syncing live scores…" : "Refresh live scores"}
                 aria-label="Refresh live scores"
-                className="size-7 border border-white/15 bg-black/25 p-0 text-zinc-300 backdrop-blur-xs hover:bg-white/10 hover:text-white"
+                className="min-h-10 min-w-10 border border-white/15 bg-black/25 p-0 text-zinc-200 backdrop-blur-xs hover:bg-white/10 hover:text-white sm:size-8 sm:min-h-0 sm:min-w-0"
               >
-                <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
+                <RefreshCw className={`size-3.5 sm:size-3 ${refreshing ? "animate-spin" : ""}`} />
               </Button>
             )}
             {featured.watchUrl && (
@@ -207,7 +251,7 @@ export function HomeFeaturedLive({
                 variant="ghost"
                 size="sm"
                 asChild
-                className="hidden h-7 border border-white/15 bg-black/25 px-2 text-xs text-zinc-200 backdrop-blur-xs hover:bg-white/10 hover:text-white sm:inline-flex"
+                className="hidden h-8 border border-white/15 bg-black/25 px-2.5 text-xs text-zinc-200 backdrop-blur-xs hover:bg-white/10 hover:text-white sm:inline-flex"
               >
                 <a href={featured.watchUrl} target="_blank" rel="noreferrer noopener">
                   Stream <ExternalLink className="size-3" />
@@ -217,7 +261,7 @@ export function HomeFeaturedLive({
             <Button
               size="sm"
               asChild
-              className="h-7 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 hover:text-zinc-950"
+              className="h-auto min-h-10 bg-zinc-50 px-2.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 hover:text-zinc-950 sm:h-8 sm:min-h-0"
             >
               <Link href={matchHref}>
                 Match Centre <ArrowRight className="size-3" />
@@ -225,6 +269,16 @@ export function HomeFeaturedLive({
             </Button>
           </div>
         </div>
+
+        {!feedReachable && (
+          <div
+            role="status"
+            className="mx-3.5 mt-1.5 flex items-center gap-1.5 rounded-md border border-amber-400/30 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 backdrop-blur-md sm:mx-5"
+          >
+            <AlertTriangle className="size-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+            <span>Connection interrupted · Retrying</span>
+          </div>
+        )}
 
         <h1 className="sr-only">
           Live: {fA?.name ?? "Player 1"} vs {fB?.name ?? "Player 2"}
@@ -270,13 +324,13 @@ export function HomeFeaturedLive({
                 <div className="mono mt-1 flex items-center justify-center gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
                   {fAvgA && (
                     <span>
-                      <span className="font-normal text-zinc-400">AVG</span>{" "}
+                      <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
                       <span className="font-medium text-zinc-100">{fAvgA}</span>
                     </span>
                   )}
                   {fA?.highRun != null && (
                     <span>
-                      <span className="font-normal text-zinc-400">HR</span>{" "}
+                      <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
                       <span className="font-medium text-zinc-100">{fA.highRun}</span>
                     </span>
                   )}
@@ -296,7 +350,7 @@ export function HomeFeaturedLive({
                 >
                   <RollingNumber value={fScoreA} />
                 </span>
-                <span className="text-2xl font-light text-zinc-500 sm:text-3xl">–</span>
+                <span className="text-2xl font-light text-zinc-400 sm:text-3xl" aria-hidden="true">–</span>
                 <span
                   className={`text-5xl font-bold leading-none tracking-[-0.04em] sm:text-[62px] ${
                     fScoreB > fScoreA ? "text-[#e53935]" : "text-white"
@@ -310,15 +364,15 @@ export function HomeFeaturedLive({
                 <span className="font-medium tracking-[0.14em] text-zinc-100">
                   SETS {fSetsA} – {fSetsB}
                 </span>
-                <span className="text-zinc-500">·</span>
-                <span className="font-normal text-zinc-300">
+                <span className="text-zinc-400" aria-hidden="true">·</span>
+                <span className="font-normal text-zinc-200">
                   {featured.latestSetNo > 0 ? `Set ${featured.latestSetNo}` : "In Play"}
                   {(fA?.innings ?? fB?.innings) != null && ` · ${fA?.innings ?? fB?.innings} inn`}
                 </span>
               </div>
 
               {featured.completedSets.length > 0 && (
-                <div className="mono mt-1 hidden text-xs font-normal text-zinc-400 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:block">
+                <div className="mono mt-1 hidden text-xs font-normal text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:block">
                   {featured.completedSets.map((p, i) => `S${i + 1} ${p[0]}–${p[1]}`).join(" · ")}
                 </div>
               )}
@@ -358,13 +412,13 @@ export function HomeFeaturedLive({
                 <div className="mono mt-1 flex items-center justify-center gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-start">
                   {fAvgB && (
                     <span>
-                      <span className="font-normal text-zinc-400">AVG</span>{" "}
+                      <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
                       <span className="font-medium text-zinc-100">{fAvgB}</span>
                     </span>
                   )}
                   {fB?.highRun != null && (
                     <span>
-                      <span className="font-normal text-zinc-400">HR</span>{" "}
+                      <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
                       <span className="font-medium text-zinc-100">{fB.highRun}</span>
                     </span>
                   )}
@@ -381,7 +435,7 @@ export function HomeFeaturedLive({
                 type="button"
                 onClick={() => scrollTables(-1)}
                 aria-label="Scroll live tables left"
-                className="mr-1.5 hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-black/35 text-zinc-300 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white sm:inline-flex"
+                className="mr-1.5 hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-black/45 text-zinc-200 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white sm:inline-flex"
               >
                 <ChevronLeft className="size-4" />
               </button>
@@ -405,17 +459,17 @@ export function HomeFeaturedLive({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onSelectKey(m.key)}
-                    className={`mono inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium backdrop-blur-md transition-colors ${
+                    className={`mono inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1 ${
                       active
                         ? "bg-white/15 text-white ring-1 ring-white/25"
-                        : "bg-black/35 text-zinc-300 ring-1 ring-white/10 hover:bg-white/10 hover:text-white"
+                        : "bg-black/45 text-zinc-200 ring-1 ring-white/15 hover:bg-white/10 hover:text-white"
                     }`}
                   >
-                    <span className="text-zinc-400">T{idx + 1}</span>
+                    <span className="text-zinc-300">T{idx + 1}</span>
                     <span className="font-sans">{splitPlayerName(sA?.name ?? "P1").surname}</span>
                     <span
-                      className={`rounded bg-black/55 px-1.5 py-0.5 font-semibold ${
-                        active ? "text-red-400" : "text-zinc-300"
+                      className={`rounded bg-black/60 px-1.5 py-0.5 font-semibold ${
+                        active ? "text-red-400" : "text-zinc-200"
                       }`}
                     >
                       {pA}–{pB}
@@ -430,7 +484,7 @@ export function HomeFeaturedLive({
                 type="button"
                 onClick={() => scrollTables(1)}
                 aria-label="Scroll live tables right"
-                className="ml-1.5 hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-md bg-black/35 text-zinc-300 ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white sm:inline-flex"
+                className="ml-1.5 hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-black/45 text-zinc-200 ring-1 ring-white/15 backdrop-blur-md transition-colors hover:bg-white/10 hover:text-white sm:inline-flex"
               >
                 <ChevronRight className="size-4" />
               </button>

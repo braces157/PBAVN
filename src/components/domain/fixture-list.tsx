@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { TeamLogo } from "@/components/ui/media";
 import { EmptyState, cn } from "@/components/ui/primitives";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import {
   compareFixturesChrono,
   fixtureLeaguePoints,
@@ -91,12 +92,6 @@ export function FixtureList({
         ? `Match #${fixture.gameNo}`
         : "Scheduled";
 
-    const headerRight = stamp
-      ? `${stamp.clock} KST${stamp.afterMidnight ? " (+1d)" : ""}`
-      : fixture.played
-        ? "Final"
-        : "Scheduled";
-
     const body = (
       <>
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
@@ -115,8 +110,17 @@ export function FixtureList({
             )}
             <span className="truncate">{headerLeft}</span>
           </span>
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-            {headerRight}
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+            {stamp ? (
+              <>
+                <KickoffTime clock={stamp.clock} date={stamp.isoDay} />
+                {stamp.afterMidnight ? <span>(+1d)</span> : null}
+              </>
+            ) : fixture.played ? (
+              "Final"
+            ) : (
+              "Scheduled"
+            )}
           </span>
         </div>
 
@@ -135,7 +139,7 @@ export function FixtureList({
                       ? "font-semibold text-foreground"
                       : fixture.played
                         ? "text-muted-foreground"
-                        : "font-medium text-foreground/90",
+                        : "font-medium text-foreground",
                     isFocused && "underline decoration-border underline-offset-2",
                   )}
                 >
@@ -146,7 +150,7 @@ export function FixtureList({
                     <span
                       className={cn(
                         "text-base font-semibold",
-                        competitor.won ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+                        competitor.won ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground",
                       )}
                     >
                       {competitor.sets ?? "–"}
@@ -169,7 +173,7 @@ export function FixtureList({
               className={cn(
                 "font-mono text-[11px] tabular-nums",
                 pts?.isFullDistance
-                  ? "font-medium text-amber-600 dark:text-amber-400"
+                  ? "font-medium text-amber-700 dark:text-amber-400"
                   : "text-muted-foreground",
               )}
             >
@@ -203,7 +207,7 @@ export function FixtureList({
             {body}
           </Link>
         ) : (
-          <div className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-card p-4 opacity-90">
+          <div className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-card p-4">
             {body}
           </div>
         )}

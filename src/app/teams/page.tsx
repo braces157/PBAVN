@@ -15,8 +15,9 @@ import { warmInBackground } from "@/lib/pba/http";
 import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
 import { selectPreviewMatchdays } from "@/lib/team-fixtures";
 import { normalizeTeam, normalizeTeamPlayer, normalizeTeamProfile } from "@/lib/normalize";
-import { grouped, hasHangul, percent, wonCompact } from "@/lib/format";
+import { fmtRange, grouped, hasHangul, percent, wonCompact } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { TeamLeagueNav } from "@/components/domain/team-league-nav";
 import { StandingsTable } from "@/components/domain/standings-table";
 import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/media";
@@ -28,6 +29,13 @@ export const metadata: Metadata = {
   title: "Teams",
   description:
     "PBA Team League club standings, rosters and 3-cushion player statistics, round by round.",
+  alternates: { canonical: "/teams" },
+  openGraph: {
+    title: "PBA Team League — PBA Hub",
+    description:
+      "PBA Team League club standings, rosters and 3-cushion player statistics, round by round.",
+    type: "website",
+  },
 };
 
 interface PageProps {
@@ -174,7 +182,19 @@ export default async function TeamsPage({ searchParams }: PageProps) {
 
   const playersByAverage = [...players].sort((a, b) => b.average - a.average);
   const topScorers = playersByAverage.slice(0, 6);
+  const playersBySetWins = [...players].sort(
+    (a, b) => b.setWins - a.setWins || b.winRate - a.winRate || b.average - a.average,
+  );
   const teamPlayersHref = `/teams/players?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`;
+  const teamMatchesHref =
+    selectedRound
+      ? `/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`
+      : `/teams/matches?season=${encodeURIComponent(season.시즌코드)}`;
+  const standingsMode = isOverall
+    ? "overall"
+    : selectedRound?.포스트여부 === "Y"
+      ? "postseason"
+      : "round";
 
   return (
     <>
@@ -184,33 +204,36 @@ export default async function TeamsPage({ searchParams }: PageProps) {
         title={teamLeagueTitle(season.시즌명)}
         description={`${englishSponsor(season.스폰서)} · ${wonCompact(season.상금)} prize purse`}
       >
-        <div className="flex flex-col gap-2">
-          <FilterRow
-            label="Season"
-            basePath="/teams"
-            paramKey="season"
-            active={season.시즌코드}
-            params={{}}
-            options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
-          />
-          {rounds.length > 0 && (
+        <div className="flex flex-col gap-3">
+          <TeamLeagueNav active="standings" season={season.시즌코드} round={roundCode} />
+          <div className="flex flex-col gap-2">
             <FilterRow
-              label="Round"
+              label="Season"
               basePath="/teams"
-              paramKey="round"
-              active={isOverall ? "0" : selectedRound ? String(selectedRound.라운드코드) : "0"}
-              params={{ season: season.시즌코드 }}
-              options={[
-                { value: "0", label: "Overall" },
-                ...[...rounds]
-                  .sort((a, b) => a.라운드 - b.라운드)
-                  .map((r) => ({
-                    value: String(r.라운드코드),
-                    label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                  })),
-              ]}
+              paramKey="season"
+              active={season.시즌코드}
+              params={{}}
+              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
             />
-          )}
+            {rounds.length > 0 && (
+              <FilterRow
+                label="Round"
+                basePath="/teams"
+                paramKey="round"
+                active={isOverall ? "0" : selectedRound ? String(selectedRound.라운드코드) : "0"}
+                params={{ season: season.시즌코드 }}
+                options={[
+                  { value: "0", label: "Overall" },
+                  ...[...rounds]
+                    .sort((a, b) => a.라운드 - b.라운드)
+                    .map((r) => ({
+                      value: String(r.라운드코드),
+                      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
+                    })),
+                ]}
+              />
+            )}
+          </div>
         </div>
       </PageHeader>
 
@@ -228,7 +251,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                 )}
                 <span className="text-border">·</span>
                 <span className="font-mono tabular-nums text-muted-foreground">
-                  {selectedRound.시작일자} → {selectedRound.종료일자}
+                  {fmtRange(selectedRound.시작일자, selectedRound.종료일자)}
                 </span>
               </div>
               <p className="mt-1 text-base font-semibold text-foreground">
@@ -278,9 +301,9 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                 <Link
                   key={rw.roundCode}
                   href={`/teams/${encodeURIComponent(rw.winner.code)}?season=${season.시즌코드}&round=${rw.roundCode}`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:bg-accent/50 hover:no-underline"
+                  className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
                 >
-                  <span className="font-mono text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="font-mono text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
                     R{rw.roundNo} ✓
                   </span>
                   <TeamLogo src={rw.winner.logo} name={rw.winner.name} size="xs" />
@@ -296,11 +319,16 @@ export default async function TeamsPage({ searchParams }: PageProps) {
             <SectionHeading
               eyebrow="Standings"
               title={isOverall ? "Overall Season Standings" : `Round ${selectedRound?.라운드 ?? ""} Standings`}
-              action={<TextLink href={teamPlayersHref}>Player statistics</TextLink>}
+              action={<TextLink href={teamMatchesHref}>Round fixtures</TextLink>}
             />
             <div className="mt-3 overflow-hidden rounded-xl border border-border bg-card">
               {standings.length > 0 ? (
-                <StandingsTable rows={standings} season={season.시즌코드} round={roundCode} />
+                <StandingsTable
+                  rows={standings}
+                  season={season.시즌코드}
+                  round={roundCode}
+                  mode={standingsMode}
+                />
               ) : (
                 <EmptyState className="border-0" title="No standings for this round" />
               )}
@@ -308,7 +336,11 @@ export default async function TeamsPage({ searchParams }: PageProps) {
           </section>
 
           <section className="min-w-0">
-            <SectionHeading eyebrow="Leaders" title="Best Averages" />
+            <SectionHeading
+              eyebrow="Leaders"
+              title="Best Averages"
+              action={<TextLink href={teamPlayersHref}>All players</TextLink>}
+            />
             <div className="mt-3 overflow-hidden rounded-xl border border-border bg-card">
               {topScorers.length > 0 ? (
                 <ul className="divide-y divide-border/60">
@@ -416,12 +448,13 @@ export default async function TeamsPage({ searchParams }: PageProps) {
 
         <section className="mt-10">
           <SectionHeading
-            eyebrow="Player stats"
-            title="Player Leaders"
-            action={<TextLink href={teamPlayersHref}>Full table</TextLink>}
+            eyebrow="Top performers"
+            title="Most Set Wins"
+            description="Ranked by total sets won across singles, doubles, and mixed-doubles bouts."
+            action={<TextLink href={teamPlayersHref}>Full player table</TextLink>}
           />
           <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
-            {playersByAverage.length === 0 ? (
+            {playersBySetWins.length === 0 ? (
               <EmptyState className="border-0" title="No player stats published" />
             ) : (
               <table className="stat-table">
@@ -430,16 +463,16 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                     <th scope="col" className="!w-10">#</th>
                     <th scope="col" className="!text-left">Player</th>
                     <th scope="col" className="!text-left hidden sm:table-cell">Team</th>
-                    <th scope="col">Avg</th>
+                    <th scope="col">Sets</th>
                     <th scope="col">Win%</th>
+                    <th scope="col">Avg</th>
                     <th scope="col" className="hidden sm:table-cell">HR</th>
-                    <th scope="col" className="hidden md:table-cell">Sets</th>
                     <th scope="col" className="hidden md:table-cell">Singles</th>
                     <th scope="col" className="hidden lg:table-cell">Doubles</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {playersByAverage.slice(0, 12).map((player, index) => (
+                  {playersBySetWins.slice(0, 12).map((player, index) => (
                     <tr key={player.code}>
                       <td>
                         <RankBadge rank={index + 1} size="sm" />
@@ -451,12 +484,12 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                         </Link>
                       </td>
                       <td className="!text-left hidden text-muted-foreground sm:table-cell">{player.team}</td>
-                      <td className="font-mono font-semibold tabular-nums text-foreground">{player.average.toFixed(3)}</td>
-                      <td className="font-mono tabular-nums text-muted-foreground">{percent(player.winRate)}</td>
-                      <td className="hidden font-mono tabular-nums text-muted-foreground sm:table-cell">{player.highRun}</td>
-                      <td className="hidden font-mono tabular-nums text-muted-foreground md:table-cell">
+                      <td className="font-mono font-semibold tabular-nums text-foreground">
                         {player.setWins}–{player.setLosses}
                       </td>
+                      <td className="font-mono tabular-nums text-muted-foreground">{percent(player.winRate)}</td>
+                      <td className="font-mono tabular-nums text-muted-foreground">{player.average.toFixed(3)}</td>
+                      <td className="hidden font-mono tabular-nums text-muted-foreground sm:table-cell">{player.highRun}</td>
                       <td className="hidden font-mono tabular-nums text-muted-foreground md:table-cell">
                         {player.singlesWins}–{player.singlesLosses}
                       </td>

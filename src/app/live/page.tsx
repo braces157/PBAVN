@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { BookOpen, ExternalLink } from "lucide-react";
 import { getTeamStandings, getTourHistory } from "@/lib/pba/api";
 import {
   englishVenue,
@@ -16,6 +16,7 @@ import { normalizeTeam, leagueByCode, leagueShort } from "@/lib/normalize";
 import { fmtRange, formatPlayerName, formatRoundLabel, kstDay, shiftIsoDay, wonCompact } from "@/lib/format";
 import { LiveArena, type LiveArenaUpcomingItem } from "@/components/domain/live-arena";
 import { StandingsTable } from "@/components/domain/standings-table";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -25,6 +26,13 @@ export const metadata: Metadata = {
   title: "Live match centre",
   description:
     "Live 3-cushion scoreboard, current tournament, Team League standings and recent finals from the PBA and LPBA tours.",
+  alternates: { canonical: "/live" },
+  openGraph: {
+    title: "Live Match Centre · PBA Hub",
+    description:
+      "Live 3-cushion scoreboard, current tournament, Team League standings and recent finals from the PBA and LPBA tours.",
+    type: "website",
+  },
 };
 
 const BROADCASTERS = [
@@ -98,6 +106,8 @@ export default async function LivePage() {
   const currentEvent =
     (liveCircuit ? snapshot.live.find((e) => e.league === liveCircuit) : null) ??
     snapshot.current;
+  const showSidebarCurrentEvent =
+    Boolean(currentEvent) && !snapshot.live.some((e) => e.id === currentEvent?.id);
   const tomorrow = shiftIsoDay(today, 1);
 
   return (
@@ -111,7 +121,7 @@ export default async function LivePage() {
       />
 
       <div className="wrap py-6 pb-12">
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_328px]">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_328px]">
           <div className="min-w-0 space-y-5">
             {todayBoard.matches.length > 0 && (
               <Card className="overflow-hidden" aria-label="Today's matches">
@@ -145,15 +155,23 @@ export default async function LivePage() {
                     const awayLabel = formatPlayerName(match.away);
                     const rowInner = (
                       <>
-                        <div className="flex w-[76px] shrink-0 flex-col">
+                        <div className="flex w-[86px] shrink-0 flex-col">
                           <span
                             className={`mono text-xs font-medium ${
-                              isLive ? "font-semibold text-red-500" : "text-muted-foreground"
+                              isLive ? "font-semibold text-red-700 dark:text-red-400" : "text-muted-foreground"
                             }`}
                           >
-                            {isLive ? "Live" : match.clock ?? (isFinal ? "FT" : "TBA")}
+                            {isLive ? (
+                              "Live"
+                            ) : isFinal ? (
+                              "FT"
+                            ) : match.clock ? (
+                              <KickoffTime clock={match.clock} date={today} />
+                            ) : (
+                              "TBA"
+                            )}
                           </span>
-                          <span className="truncate text-[11px] text-muted-foreground/80">
+                          <span className="truncate text-[11px] text-muted-foreground">
                             {formatRoundLabel(match.round)}
                           </span>
                         </div>
@@ -174,7 +192,7 @@ export default async function LivePage() {
 
                           <div className="mono flex flex-col items-center justify-center">
                             {isNext ? (
-                              <span className="text-xs text-muted-foreground/80">vs</span>
+                              <span className="text-xs text-muted-foreground">vs</span>
                             ) : (
                               <>
                                 <span
@@ -185,15 +203,27 @@ export default async function LivePage() {
                                   }
                                   className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13px] font-semibold ${
                                     isLive
-                                      ? "bg-red-600/15 text-red-600 dark:bg-red-500/20 dark:text-red-400"
+                                      ? "bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
                                       : "bg-secondary/80 text-foreground"
                                   }`}
                                 >
-                                  <span className={isFinal && !match.homeWon && match.awayWon ? "opacity-45" : ""}>
+                                  <span
+                                    className={
+                                      isFinal && !match.homeWon && match.awayWon
+                                        ? "font-normal text-muted-foreground"
+                                        : ""
+                                    }
+                                  >
                                     {match.homeSets ?? 0}
                                   </span>
-                                  <span className="opacity-40">–</span>
-                                  <span className={isFinal && !match.awayWon && match.homeWon ? "opacity-45" : ""}>
+                                  <span className="text-muted-foreground" aria-hidden="true">–</span>
+                                  <span
+                                    className={
+                                      isFinal && !match.awayWon && match.homeWon
+                                        ? "font-normal text-muted-foreground"
+                                        : ""
+                                    }
+                                  >
                                     {match.awaySets ?? 0}
                                   </span>
                                 </span>
@@ -339,12 +369,12 @@ export default async function LivePage() {
                         {tour.championCode ? (
                           <Link
                             href={`/players/${encodeURIComponent(tour.championCode)}`}
-                            className="font-medium text-amber-600 hover:underline dark:text-amber-400"
+                            className="font-medium text-amber-700 hover:underline dark:text-amber-400"
                           >
                             {tour.champion}
                           </Link>
                         ) : (
-                          <span className="font-medium text-amber-600 dark:text-amber-400">{tour.champion}</span>
+                          <span className="font-medium text-amber-700 dark:text-amber-400">{tour.champion}</span>
                         )}{" "}
                         won · {leagueShort(tour.circuit)}
                       </span>
@@ -355,8 +385,8 @@ export default async function LivePage() {
             </Card>
           </div>
 
-          <aside className="space-y-5">
-            {currentEvent && (
+          <aside className="min-w-0 space-y-5">
+            {showSidebarCurrentEvent && currentEvent && (
               <Card className="overflow-hidden" aria-label="Current event">
                 <div className="flex items-center justify-between border-b border-border px-4 py-3">
                   <h2 className="text-sm font-semibold text-foreground">Current Event</h2>
@@ -394,7 +424,10 @@ export default async function LivePage() {
                       value: `${teamSeason.liveRound.라운드}${teamSeason.liveRound.포스트여부 === "Y" ? " · Postseason" : ""}`,
                     },
                     { label: "Venue", value: englishVenue(teamSeason.liveRound.경기장소) },
-                    { label: "Window", value: `${teamSeason.liveRound.시작일자} → ${teamSeason.liveRound.종료일자}` },
+                    {
+                      label: "Window",
+                      value: fmtRange(teamSeason.liveRound.시작일자, teamSeason.liveRound.종료일자),
+                    },
                     {
                       label: "Status",
                       value:
@@ -436,6 +469,15 @@ export default async function LivePage() {
                   </li>
                 ))}
               </ul>
+              <div className="border-t border-border bg-secondary/35 px-4 py-2.5">
+                <Link
+                  href="/about#rules"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-[var(--pba)]"
+                >
+                  <BookOpen className="size-3.5" aria-hidden="true" />
+                  3-Cushion Rules &amp; Glossary →
+                </Link>
+              </div>
             </Card>
 
             <Card className="overflow-hidden" aria-label="Upcoming events">

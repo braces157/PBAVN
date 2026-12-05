@@ -6,6 +6,12 @@ export const alt = "PBA Hub — Player Profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/** Satori bundles a Latin-only fallback font; keep OG labels strictly Latin so no tofu boxes appear. */
+function latinOnly(value: string | null | undefined, fallback: string): string {
+  const cleaned = (value ?? "").replace(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/g, "").replace(/\s+/g, " ").trim();
+  return cleaned || fallback;
+}
+
 export default async function PlayerOpenGraphImage({
   params,
 }: {
@@ -14,7 +20,9 @@ export default async function PlayerOpenGraphImage({
   const { memCode } = await params;
   const raw = await getPlayerCached(memCode).catch(() => null);
   const player = raw ? normalizePlayer(raw) : null;
-  const league = player ? leagueByCode(player.league).name : "PBA Tour";
+  const displayName = latinOnly(player?.name, "PBA Player Profile");
+  const league = latinOnly(player ? leagueByCode(player.league).name : "PBA Tour", "PBA Tour");
+  const division = player?.gender === "F" ? "Women's 3-Cushion" : "Men's 3-Cushion";
   const rate = player ? winRate(player) : 0;
 
   return new ImageResponse(
@@ -42,32 +50,53 @@ export default async function PlayerOpenGraphImage({
               · {league}
             </span>
           </div>
-          {player?.nation && (
-            <span
-              style={{
-                fontSize: "20px",
-                fontWeight: 700,
-                padding: "6px 16px",
-                borderRadius: "8px",
-                backgroundColor: "#18181b",
-                border: "1px solid #27272a",
-                color: "#e4e4e7",
-              }}
-            >
-              {player.nation}
-            </span>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            {player && player.prizeRank > 0 && (
+              <span
+                style={{
+                  fontSize: "20px",
+                  fontWeight: 700,
+                  padding: "6px 16px",
+                  borderRadius: "8px",
+                  backgroundColor: "#27272a",
+                  border: "1px solid #3f3f46",
+                  color: "#fbbf24",
+                }}
+              >
+                Rank #{player.prizeRank}
+              </span>
+            )}
+            {player?.nation && player.nation !== "—" && (
+              <span
+                style={{
+                  fontSize: "20px",
+                  fontWeight: 700,
+                  padding: "6px 16px",
+                  borderRadius: "8px",
+                  backgroundColor: "#18181b",
+                  border: "1px solid #27272a",
+                  color: "#e4e4e7",
+                }}
+              >
+                {latinOnly(player.nation, "")}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
           <div style={{ fontSize: "68px", fontWeight: 800, lineHeight: 1.05, letterSpacing: "-0.025em" }}>
-            {player?.name ?? "PBA Player Profile"}
+            {displayName}
           </div>
-          {player?.nameKo && (
-            <div style={{ fontSize: "28px", color: "#a1a1aa", fontWeight: 600 }}>
-              {player.nameKo}
-            </div>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", fontSize: "24px", color: "#a1a1aa", fontWeight: 600 }}>
+            <span>{division}</span>
+            {player?.code && (
+              <>
+                <span style={{ color: "#52525b" }}>·</span>
+                <span>ID {latinOnly(player.code, memCode)}</span>
+              </>
+            )}
+          </div>
         </div>
 
         <div

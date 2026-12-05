@@ -371,7 +371,7 @@ export function buildBracketTree(
       shortLabel: shortRoundLabel(size, round),
       formatLabel: roundFormatHint(league, size),
       totalSlots: nodes.length,
-      playedCount: nodes.filter((n) => n.match !== null).length,
+      playedCount: nodes.filter((n) => n.decided).length,
     };
   });
 
@@ -385,7 +385,7 @@ export function buildBracketTree(
         const factor = 2 ** idx;
         const start = startSlot / factor;
         const count = 16 / factor;
-        return acc + (byRound[sz] ?? []).slice(start, start + count).filter((n) => n.match !== null).length;
+        return acc + (byRound[sz] ?? []).slice(start, start + count).filter((n) => n.decided).length;
       }, 0);
       sections.push({
         id: `q${q + 1}`,
@@ -401,7 +401,7 @@ export function buildBracketTree(
     }
     const finalsRounds = [16, 8, 4, 2];
     const finalsPlayed = finalsRounds.reduce(
-      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.match !== null).length,
+      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.decided).length,
       0,
     );
     sections.push({
@@ -422,7 +422,7 @@ export function buildBracketTree(
         const factor = 2 ** idx;
         const start = startSlot / factor;
         const count = 16 / factor;
-        return acc + (byRound[sz] ?? []).slice(start, start + count).filter((n) => n.match !== null).length;
+        return acc + (byRound[sz] ?? []).slice(start, start + count).filter((n) => n.decided).length;
       }, 0);
       sections.push({
         id: h === 0 ? "top" : "bottom",
@@ -437,7 +437,7 @@ export function buildBracketTree(
     }
     const finalsRounds = [16, 8, 4, 2];
     const finalsPlayed = finalsRounds.reduce(
-      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.match !== null).length,
+      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.decided).length,
       0,
     );
     sections.push({
@@ -453,7 +453,7 @@ export function buildBracketTree(
   } else {
     const total = mainRounds.reduce((acc, sz) => acc + sz / 2, 0);
     const played = mainRounds.reduce(
-      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.match !== null).length,
+      (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.decided).length,
       0,
     );
     sections.push({
@@ -468,12 +468,22 @@ export function buildBracketTree(
     });
   }
 
-  // Smart default: if R16+ has matches, show Finals; else show first section with played matches.
+  // Smart default: if R16+ has decided or published matches, show Finals; else first active section.
+  const hasPublishedInSection = (s: BracketSection) =>
+    s.rounds.some((sz, idx) => {
+      const factor = 2 ** idx;
+      const start = Math.floor(s.startSlot / factor);
+      const count = Math.max(1, Math.floor(s.slotCount / factor));
+      return (byRound[sz] ?? []).slice(start, start + count).some((n) => n.match !== null);
+    });
   const finalsSection = sections.find((s) => s.id === "finals");
   const defaultSectionId =
-    finalsSection && finalsSection.playedCount > 0
+    finalsSection && (finalsSection.playedCount > 0 || hasPublishedInSection(finalsSection))
       ? "finals"
-      : sections.find((s) => s.playedCount > 0)?.id ?? sections[0]?.id ?? "full";
+      : sections.find((s) => s.playedCount > 0)?.id ??
+        sections.find((s) => hasPublishedInSection(s))?.id ??
+        sections[0]?.id ??
+        "full";
 
   return {
     drawSize,

@@ -10,9 +10,10 @@ import { getRequestFailures } from "@/lib/pba/failures";
 import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
 import { normalizeTeam } from "@/lib/normalize";
 import { englishRoundStatus, teamLeagueTitle } from "@/lib/pba/service";
-import { kstDay } from "@/lib/format";
+import { fmtRange, kstDay } from "@/lib/format";
 import { FixtureBoard, type FixtureClub } from "@/components/domain/fixture-board";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { TeamLeagueNav } from "@/components/domain/team-league-nav";
 import { EmptyState, Panel } from "@/components/ui/primitives";
 
 export const revalidate = 900;
@@ -21,6 +22,13 @@ export const metadata: Metadata = {
   title: "Team league fixtures",
   description:
     "Every fixture of the current PBA Team League round, organized by matchday with played results, league points, and scheduled kickoffs.",
+  alternates: { canonical: "/teams/matches" },
+  openGraph: {
+    title: "Team League Fixtures — PBA Hub",
+    description:
+      "Every fixture of the current PBA Team League round, organized by matchday with played results, league points, and scheduled kickoffs.",
+    type: "website",
+  },
 };
 
 interface PageProps {
@@ -112,6 +120,10 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
   ];
   const playedCount = fixtures.filter((f) => f.played).length;
   const today = kstDay();
+  const clearClubHref =
+    season && selectedRound
+      ? `/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(String(selectedRound.라운드코드))}`
+      : "/teams/matches";
 
   return (
     <>
@@ -126,43 +138,50 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
         }
       >
         {season && (
-          <div className="flex flex-col gap-2">
-            <FilterRow
-              label="Season"
-              basePath="/teams/matches"
-              paramKey="season"
-              active={season.시즌코드}
-              params={{}}
-              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+          <div className="flex flex-col gap-3">
+            <TeamLeagueNav
+              active="fixtures"
+              season={season.시즌코드}
+              round={selectedRound ? String(selectedRound.라운드코드) : undefined}
             />
-            {rounds.length > 0 && (
+            <div className="flex flex-col gap-2">
               <FilterRow
-                label="Round"
+                label="Season"
                 basePath="/teams/matches"
-                paramKey="round"
-                active={selectedRound ? String(selectedRound.라운드코드) : ""}
-                params={{ season: season.시즌코드, club: selectedClub || undefined }}
-                options={[...rounds]
-                  .sort((a, b) => a.라운드 - b.라운드)
-                  .map((r) => ({
-                    value: String(r.라운드코드),
-                    label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                  }))}
+                paramKey="season"
+                active={season.시즌코드}
+                params={{}}
+                options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
               />
-            )}
-            {clubs.size > 1 && (
-              <FilterRow
-                label="Club"
-                basePath="/teams/matches"
-                paramKey="club"
-                active={selectedClub}
-                params={{
-                  season: season.시즌코드,
-                  round: selectedRound ? String(selectedRound.라운드코드) : undefined,
-                }}
-                options={clubOptions}
-              />
-            )}
+              {rounds.length > 0 && (
+                <FilterRow
+                  label="Round"
+                  basePath="/teams/matches"
+                  paramKey="round"
+                  active={selectedRound ? String(selectedRound.라운드코드) : ""}
+                  params={{ season: season.시즌코드, club: selectedClub || undefined }}
+                  options={[...rounds]
+                    .sort((a, b) => a.라운드 - b.라운드)
+                    .map((r) => ({
+                      value: String(r.라운드코드),
+                      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
+                    }))}
+                />
+              )}
+              {clubs.size > 1 && (
+                <FilterRow
+                  label="Club"
+                  basePath="/teams/matches"
+                  paramKey="club"
+                  active={selectedClub}
+                  params={{
+                    season: season.시즌코드,
+                    round: selectedRound ? String(selectedRound.라운드코드) : undefined,
+                  }}
+                  options={clubOptions}
+                />
+              )}
+            </div>
           </div>
         )}
       </PageHeader>
@@ -175,12 +194,13 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
           />
         ) : (
           <Panel
+            className="overflow-clip"
             title={`Round ${selectedRound.라운드}${selectedRound.포스트여부 === "Y" ? " · Postseason" : ""} Matchdays`}
-            meta={`${englishRoundStatus(selectedRound.진행상황)} · ${selectedRound.시작일자} → ${selectedRound.종료일자} · ${playedCount}/${fixtures.length} final`}
+            meta={`${englishRoundStatus(selectedRound.진행상황)} · ${fmtRange(selectedRound.시작일자, selectedRound.종료일자)} · ${playedCount}/${fixtures.length} final`}
             action={
               <Link
                 href={`/teams?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(String(selectedRound.라운드코드))}`}
-                className="text-xs font-medium text-[var(--pba)] hover:underline"
+                className="inline-flex min-h-[38px] items-center text-xs font-medium text-[var(--pba)] hover:underline sm:min-h-[32px]"
               >
                 Round standings →
               </Link>
@@ -195,6 +215,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
               today={today}
               initialClub={selectedClub}
               hideClubFilter
+              clearClubHref={clearClubHref}
               emptyTitle="No fixtures published for this filter"
               emptyDescription="Try another club or round above."
             />

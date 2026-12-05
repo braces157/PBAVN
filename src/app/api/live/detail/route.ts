@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { IN_PLAY, getScorecard, getSetInnings } from "@/lib/pba/scoreboard";
-import { analyseSet } from "@/lib/match";
+import { analyseSet, compareTotals } from "@/lib/match";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     {
       pstCode,
       sets,
-      totals: scorecard.totals,
+      totals: compareTotals(scorecard.totals),
       latestSetNo: latestSet?.setNo ?? 0,
       displaySetNo: chosenSet?.setNo ?? 0,
       latestTarget: analysed?.target ?? null,

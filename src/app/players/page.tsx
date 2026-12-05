@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { getPlayers } from "@/lib/pba/api";
 import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import type { RawPlayer } from "@/lib/pba/types";
@@ -9,7 +10,7 @@ import { average, grouped, wonCompact, percent } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { NationPlate, PlayerAvatar } from "@/components/ui/media";
 import { FollowButton } from "@/components/ui/follow-button";
-import { Chip, EmptyState, Pagination, RankBadge, cn } from "@/components/ui/primitives";
+import { Chip, EmptyState, Pagination, cn } from "@/components/ui/primitives";
 
 export const revalidate = 1800;
 
@@ -17,6 +18,20 @@ export const metadata: Metadata = {
   title: "Players",
   description:
     "Search every registered PBA and LPBA 3-cushion professional — averages, high runs, win rates, and prize money.",
+  alternates: { canonical: "/players" },
+  openGraph: {
+    title: "Players — PBA Hub",
+    description:
+      "Search every registered PBA and LPBA 3-cushion professional — averages, high runs, win rates, and prize money.",
+    url: "/players",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Players — PBA Hub",
+    description:
+      "Search every registered PBA and LPBA 3-cushion professional — averages, high runs, win rates, and prize money.",
+  },
 };
 
 const INITIALS = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
@@ -125,9 +140,13 @@ export default async function PlayersPage({ searchParams }: PageProps) {
       if (!code) continue;
       nationCounts.set(code, (nationCounts.get(code) ?? 0) + 1);
     }
-    const nations = [...nationCounts.entries()]
+    const topNations = [...nationCounts.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, 8);
+    const nations =
+      nation && !topNations.some(([code]) => code === nation)
+        ? [...topNations, [nation, nationCounts.get(nation) ?? 0] as [string, number]]
+        : topNations;
 
     const matched = query
       ? searchDirectoryList(leagueFiltered, query)
@@ -164,6 +183,96 @@ export default async function PlayersPage({ searchParams }: PageProps) {
     sort: sort !== "rank" ? sort : undefined,
   };
 
+  const buildPlayersHref = (overrides: Partial<typeof baseParams>) => {
+    const merged = { ...baseParams, ...overrides };
+    const search = new URLSearchParams();
+    if (merged.league) search.set("league", merged.league);
+    if (merged.q) search.set("q", merged.q);
+    if (merged.initial) search.set("initial", merged.initial);
+    if (merged.nation) search.set("nation", merged.nation);
+    if (merged.sort) search.set("sort", merged.sort);
+    const qs = search.toString();
+    return qs ? `/players?${qs}` : "/players";
+  };
+
+  const hasActiveFilters = Boolean(
+    query || nation || initial || sort !== "rank" || (explicitLeague && explicitLeague !== "PBA1"),
+  );
+
+  const activeFilterChips = [
+    nation ? nation : null,
+    sort !== "rank" ? SORT_LABELS[sort] : null,
+    initial ? `${initial}…` : null,
+  ].filter((item): item is string => Boolean(item));
+
+  const secondaryFilters = (
+    <div className="flex flex-col gap-2.5">
+      {(nations.length > 1 || Boolean(nation)) && (
+        <FilterRow
+          label="Nation"
+          basePath="/players"
+          paramKey="nation"
+          active={nation}
+          params={{ league, q: query || undefined, initial: initial || undefined, sort: baseParams.sort }}
+          options={[
+            { value: "", label: "All nations" },
+            ...nations.map(([code, count]) => ({ value: code, label: `${code} (${count})` })),
+          ]}
+        />
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <FilterRow
+          label="Sort"
+          basePath="/players"
+          paramKey="sort"
+          active={sort}
+          params={{ league, q: query || undefined, initial: initial || undefined, nation: nation || undefined }}
+          options={(Object.keys(SORT_LABELS) as SortOption[]).map((key) => ({
+            value: key,
+            label: SORT_LABELS[key],
+          }))}
+        />
+
+        {!query && (
+          <div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto py-0.5">
+            <span className="mr-1.5 shrink-0 text-xs font-medium text-muted-foreground">Index</span>
+            <Link
+              href={buildPlayersHref({ league, initial: undefined, q: undefined })}
+              className={cn(
+                "grid h-10 min-w-10 shrink-0 place-items-center rounded-md px-2.5 text-xs font-medium transition-colors hover:no-underline sm:h-7 sm:min-w-7 sm:px-2 sm:text-[11px]",
+                !initial
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+              )}
+            >
+              All
+            </Link>
+            {INITIALS.map((letter) => (
+              <Link
+                key={letter}
+                href={buildPlayersHref({
+                  league,
+                  initial: letter,
+                  q: undefined,
+                  sort: requestedSort ? baseParams.sort : "name",
+                })}
+                className={cn(
+                  "grid h-10 w-10 shrink-0 place-items-center rounded-md font-mono text-xs font-medium transition-colors hover:no-underline sm:h-7 sm:w-7 sm:text-[11px]",
+                  initial === letter
+                    ? "bg-foreground text-background"
+                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                )}
+              >
+                {letter}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <>
       <PageHeader
@@ -193,27 +302,29 @@ export default async function PlayersPage({ searchParams }: PageProps) {
               ]}
             />
 
-            <form action="/players" className="flex items-center gap-1.5">
+            <form action="/players" className="flex w-full items-center gap-1.5 sm:w-auto">
               {explicitLeague && <input type="hidden" name="league" value={explicitLeague} />}
               {nation && <input type="hidden" name="nation" value={nation} />}
+              {baseParams.sort && <input type="hidden" name="sort" value={baseParams.sort} />}
               <input
+                key={query}
                 type="search"
                 name="q"
                 defaultValue={query}
                 placeholder="Search name (EN / KO)…"
-                className="h-8 w-52 rounded-md border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring sm:w-64"
+                className="h-10 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring sm:h-8 sm:w-64 sm:flex-none"
                 aria-label="Search players"
               />
               <button
                 type="submit"
-                className="inline-flex h-8 items-center rounded-md bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                className="inline-flex h-10 shrink-0 cursor-pointer items-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 sm:h-8 sm:px-3.5"
               >
                 Search
               </button>
               {query && (
                 <Link
-                  href={explicitLeague ? `/players?league=${explicitLeague}` : "/players"}
-                  className="px-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  href={buildPlayersHref({ league: explicitLeague, q: undefined })}
+                  className="inline-flex h-10 shrink-0 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground sm:h-8 sm:px-1.5"
                 >
                   Clear
                 </Link>
@@ -221,64 +332,31 @@ export default async function PlayersPage({ searchParams }: PageProps) {
             </form>
           </div>
 
-          {nations.length > 1 && (
-            <FilterRow
-              label="Nation"
-              basePath="/players"
-              paramKey="nation"
-              active={nation}
-              params={{ league, q: query || undefined, initial: initial || undefined, sort: baseParams.sort }}
-              options={[
-                { value: "", label: "All nations" },
-                ...nations.map(([code, count]) => ({ value: code, label: `${code} (${count})` })),
-              ]}
-            />
-          )}
+          <details className="group rounded-lg border border-border bg-secondary/40 sm:hidden">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-foreground [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>Filters &amp; Sort</span>
+                {activeFilterChips.length > 0 && (
+                  <span className="inline-flex items-center rounded-md bg-foreground px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-background">
+                    {activeFilterChips.length}
+                  </span>
+                )}
+              </span>
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                {activeFilterChips.length > 0 && (
+                  <span className="truncate">{activeFilterChips.join(" · ")}</span>
+                )}
+                <ChevronDown
+                  className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </summary>
+            <div className="border-t border-border px-3 py-2.5">{secondaryFilters}</div>
+          </details>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <FilterRow
-              label="Sort"
-              basePath="/players"
-              paramKey="sort"
-              active={sort}
-              params={{ league, q: query || undefined, initial: initial || undefined, nation: nation || undefined }}
-              options={(Object.keys(SORT_LABELS) as SortOption[]).map((key) => ({
-                value: key,
-                label: SORT_LABELS[key],
-              }))}
-            />
-
-            {!query && (
-              <div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto py-0.5">
-                <span className="mr-1.5 shrink-0 text-xs font-medium text-muted-foreground">Index</span>
-                <Link
-                  href={`/players?league=${league}${nation ? `&nation=${nation}` : ""}`}
-                  className={cn(
-                    "grid h-7 min-w-7 shrink-0 place-items-center rounded-md px-2 text-[11px] font-medium transition-colors hover:no-underline",
-                    !initial
-                      ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                  )}
-                >
-                  All
-                </Link>
-                {INITIALS.map((letter) => (
-                  <Link
-                    key={letter}
-                    href={`/players?league=${league}${nation ? `&nation=${nation}` : ""}&initial=${letter}&sort=name`}
-                    className={cn(
-                      "grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-[11px] font-medium transition-colors hover:no-underline",
-                      initial === letter
-                        ? "bg-foreground text-background"
-                        : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                    )}
-                  >
-                    {letter}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+          <div className="hidden sm:block">{secondaryFilters}</div>
         </div>
       </PageHeader>
 
@@ -290,7 +368,7 @@ export default async function PlayersPage({ searchParams }: PageProps) {
             action={
               <Link
                 href="/players"
-                className="mt-1 inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+                className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
               >
                 Reset
               </Link>
@@ -298,14 +376,24 @@ export default async function PlayersPage({ searchParams }: PageProps) {
           />
         ) : (
           <>
-            <div className="mb-4 flex items-baseline justify-between">
-              <p className="text-xs text-muted-foreground">
-                Showing{" "}
-                <span className="font-mono font-semibold tabular-nums text-foreground">
-                  {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
-                </span>{" "}
-                of <span className="font-mono font-semibold tabular-nums text-foreground">{grouped(total)}</span>
-              </p>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <p className="text-xs text-muted-foreground">
+                  Showing{" "}
+                  <span className="font-mono font-semibold tabular-nums text-foreground">
+                    {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
+                  </span>{" "}
+                  of <span className="font-mono font-semibold tabular-nums text-foreground">{grouped(total)}</span>
+                </p>
+                {hasActiveFilters && (
+                  <Link
+                    href="/players"
+                    className="inline-flex h-10 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-7 sm:text-[11px]"
+                  >
+                    Reset all
+                  </Link>
+                )}
+              </div>
               <p className="hidden text-xs text-muted-foreground sm:block">
                 Career stats shown on cards · Sorted by {SORT_LABELS[sort]}
               </p>
@@ -364,7 +452,21 @@ function PlayerCard({ player }: { player: Player }) {
           </div>
         </Link>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
-          {player.prizeRank > 0 && <RankBadge rank={player.prizeRank} size="sm" />}
+          {player.prizeRank > 0 && (
+            <span
+              title="Career prize rank"
+              className={cn(
+                "mono inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums",
+                player.prizeRank === 1
+                  ? "bg-amber-500 text-zinc-950"
+                  : player.prizeRank <= 3
+                    ? "border border-amber-500/30 bg-amber-500/12 text-amber-800 dark:text-amber-400"
+                    : "bg-secondary text-muted-foreground",
+              )}
+            >
+              #{player.prizeRank}
+            </span>
+          )}
           <FollowButton
             player={{
               code: player.code,
@@ -383,7 +485,7 @@ function PlayerCard({ player }: { player: Player }) {
         className="grid grid-cols-4 divide-x divide-border/60 border-t border-border/60 bg-secondary/40 text-center transition-colors hover:bg-secondary/70 hover:no-underline"
       >
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Career AVG</p>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">AVG</p>
           <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
             {average(player.average)}
           </p>
@@ -395,7 +497,7 @@ function PlayerCard({ player }: { player: Player }) {
           </p>
         </div>
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Career W–L</p>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">W–L</p>
           <p
             title={player.wins || player.losses ? `${percent(rate, 0)} career win rate` : undefined}
             className="mt-0.5 whitespace-nowrap font-mono text-xs font-medium tabular-nums text-foreground"
@@ -404,7 +506,7 @@ function PlayerCard({ player }: { player: Player }) {
           </p>
         </div>
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Career Prize</p>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Prize</p>
           <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
             {wonCompact(player.prize)}
           </p>

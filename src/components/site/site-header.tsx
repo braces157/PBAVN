@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CommandSearch } from "@/components/ui/command-search";
 import type { LiveMatch } from "@/lib/pba/live";
 import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib/live-client";
-import { useLocale } from "@/lib/prefs";
 import { LogoLink } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { FollowingPopover } from "./following-popover";
@@ -42,9 +41,9 @@ function isActive(pathname: string, href: string): boolean {
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { locale, toggleLocale, t } = useLocale();
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const [prefetched, setPrefetched] = useState<Record<string, true>>({});
+  const activeMobileLinkRef = useRef<HTMLAnchorElement | null>(null);
   const warmRoute = (href: string) =>
     setPrefetched((prev) => (prev[href] ? prev : { ...prev, [href]: true }));
 
@@ -62,15 +61,21 @@ export function SiteHeader() {
     return unsubscribe;
   }, []);
 
+  useEffect(() => {
+    const el = activeMobileLinkRef.current;
+    if (!el || el.offsetParent === null) return;
+    el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
+  }, [pathname]);
+
   const liveCount = liveMatches.length;
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur-md">
-      <div className="wrap flex h-16 items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-6">
+      <div className="wrap flex h-16 items-center justify-between gap-3">
+        <div className="-my-1 -ml-1 flex min-w-0 items-center gap-4 overflow-hidden py-1 pl-1">
           <LogoLink />
 
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Primary navigation">
+          <nav className="hidden min-w-0 items-center gap-0.5 xl:flex" aria-label="Primary navigation">
             {NAV.map((item) => {
               const active = isActive(pathname, item.href);
               return (
@@ -81,21 +86,15 @@ export function SiteHeader() {
                   onMouseEnter={() => warmRoute(item.href)}
                   onFocus={() => warmRoute(item.href)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13.5px] font-medium transition-colors ${
+                  className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-colors 2xl:px-2.5 ${
                     active
-                      ? "text-foreground"
+                      ? "bg-secondary text-foreground"
                       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                   }`}
                 >
-                  {active && (
-                    <span
-                      className="absolute inset-0 -z-10 rounded-lg bg-secondary transition-colors"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>{t(item.label)}</span>
+                  <span>{item.label}</span>
                   {item.live && liveCount > 0 && (
-                    <span className="mono text-xs font-semibold text-red-600 dark:text-red-400">
+                    <span className="mono text-xs font-semibold text-red-700 dark:text-red-400">
                       {liveCount}
                       <span className="sr-only"> live matches</span>
                     </span>
@@ -109,20 +108,11 @@ export function SiteHeader() {
         <div className="flex shrink-0 items-center gap-2">
           <CommandSearch />
           <FollowingPopover liveMatches={liveMatches} />
-          <button
-            type="button"
-            onClick={toggleLocale}
-            title={locale === "vi" ? "Switch to English" : "Chuyển sang Tiếng Việt"}
-            aria-label={locale === "vi" ? "Switch language to English" : "Switch language to Vietnamese"}
-            className="mono inline-flex h-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-card px-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            {locale.toUpperCase()}
-          </button>
           <ThemeToggle />
         </div>
       </div>
 
-      <div className="relative border-t border-border bg-card lg:hidden">
+      <div className="relative border-t border-border bg-card xl:hidden">
         <nav
           className="no-scrollbar mask-fade-r flex items-center gap-1 overflow-x-auto px-3 py-1.5 pr-10"
           aria-label="Mobile navigation"
@@ -132,6 +122,7 @@ export function SiteHeader() {
             return (
               <Link
                 key={item.href}
+                ref={active ? activeMobileLinkRef : undefined}
                 href={item.href}
                 prefetch={prefetched[item.href] ? true : undefined}
                 onTouchStart={() => warmRoute(item.href)}
@@ -143,10 +134,11 @@ export function SiteHeader() {
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                <span>{t(item.label)}</span>
+                <span>{item.label}</span>
                 {item.live && liveCount > 0 && (
-                  <span className="mono text-[11px] font-semibold text-red-600 dark:text-red-400">
+                  <span className="mono text-[11px] font-semibold text-red-700 dark:text-red-400">
                     {liveCount}
+                    <span className="sr-only"> live matches</span>
                   </span>
                 )}
               </Link>

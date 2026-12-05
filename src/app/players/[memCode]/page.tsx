@@ -37,7 +37,7 @@ import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, KeyValue, Panel, TextLink, cn } from "@/components/ui/primitives";
 import { FilterRow } from "@/components/domain/filter-bar";
 import { ProfileMatchHistory, ProfileMatchHistorySkeleton } from "@/components/domain/player-match-history";
-import { TourTrendChart } from "@/components/domain/tour-trend-chart";
+import { TourTrendChart, type TourTrendPoint } from "@/components/domain/tour-trend-chart";
 import { DataStatus } from "@/components/site/data-status";
 
 export const revalidate = 900;
@@ -208,7 +208,27 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   })();
 
   const seasonTitle = seasons.find((s) => s.SeasonCode === seasonCode)?.SeasonTitle ?? seasonCode;
+  const currentSeasonTitle = currentSeason.SeasonTitle || currentSeason.SeasonCode;
+  const autoFallbackFrom =
+    !requestedSeason && seasonCode !== currentSeason.SeasonCode ? currentSeasonTitle : null;
   const lastName = player.name.trim().split(/\s+/).slice(-1)[0] ?? player.name;
+  const matchesHref = `/players/${encodeURIComponent(player.code)}/matches?season=${encodeURIComponent(seasonCode)}`;
+
+  const trendPoints: TourTrendPoint[] = [...tourStats]
+    .reverse()
+    .map((tour, idx) => {
+      const stat = normalizePlayerStat(tour);
+      const title = translateKoreanTourTitle(tour.TourTitleEn || tour.TourTitle) || `Tour ${idx + 1}`;
+      return {
+        id: `${tour.TourCode ?? idx}-${idx}`,
+        title,
+        shortLabel: shortTourLabel(title, idx + 1),
+        avg: stat.average,
+        hr: stat.highRun,
+        matches: stat.matches,
+        prize: wonCompact(tour.상금),
+      };
+    });
 
   return (
     <>
@@ -232,20 +252,21 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
 
             <div className="flex flex-wrap items-center gap-2">
               <FollowButton
+                dark
                 player={{
                   code: player.code,
                   name: player.name,
                   circuit: league.name,
                   nation: player.nation,
                 }}
-                className="h-8 w-8 border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
+                className="h-10 w-10 rounded-lg sm:h-8 sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs sm:font-medium sm:after:content-['Follow'] sm:aria-pressed:after:content-['Following']"
               />
               <ShareButton
                 dark
                 title={`${player.name} — PBA Hub`}
                 text={`${player.name} · Career AVG ${average(player.average)}, HR ${grouped(player.highRun)}`}
               />
-              <HeroButton href={`/players/${player.code}/matches`}>Match history</HeroButton>
+              <HeroButton href={matchesHref}>Match history</HeroButton>
               <HeroButton href={`/compare?a=${player.code}`} primary>
                 Compare H2H
               </HeroButton>
@@ -256,7 +277,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
             <div className="relative w-fit">
               <div className="relative aspect-[4/5] w-[128px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 sm:w-[152px]">
                 <div className="absolute inset-0">
-                  <InitialsPlate name={player.name} />
+                  <InitialsPlate name={player.name} dark />
                 </div>
                 <SafeImage
                   path={player.photoPath}
@@ -299,7 +320,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                       className="inline-flex items-center gap-1 font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                     >
                       <span>{teamClub.teamName}</span>
-                      <span aria-hidden="true" className="text-[10px] text-zinc-500">↗</span>
+                      <span aria-hidden="true" className="text-[10px] text-zinc-400">↗</span>
                     </Link>
                   </>
                 )}
@@ -322,9 +343,9 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               </h1>
               <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-400">
                 {player.nameKo && <span className="font-medium text-zinc-200">{player.nameKo}</span>}
-                <NationPlate code={player.nation} />
+                <NationPlate code={player.nation} dark />
                 {age !== null && <span className="font-mono text-xs tabular-nums">{age} yrs</span>}
-                <span className="font-mono text-xs tabular-nums text-zinc-500">ID {player.code}</span>
+                <span className="font-mono text-xs tabular-nums text-zinc-400">ID {player.code}</span>
               </p>
 
               <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 lg:grid-cols-5">
@@ -364,12 +385,18 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                   paramKey="season"
                   active={seasonCode}
                   params={{}}
-                  options={seasons.slice(0, 5).map((s) => ({
+                  options={seasons.map((s) => ({
                     value: s.SeasonCode,
                     label: s.SeasonTitle || s.SeasonCode,
                   }))}
                 />
               </div>
+
+              {autoFallbackFrom && (
+                <p className="rounded-lg border border-border bg-secondary/50 px-3.5 py-2 text-xs text-muted-foreground">
+                  No <span className="font-medium text-foreground">{autoFallbackFrom}</span> matches logged yet — showing most recent active season (<span className="font-medium text-foreground">{seasonTitle}</span>).
+                </p>
+              )}
 
               {hasData ? (
                 <>
@@ -378,7 +405,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                       <HeadlineStat label="Average" value={average(line.average)} rank={line.ranks.average} field={fieldSize} accent />
                       <HeadlineStat label="High run" value={grouped(line.highRun)} rank={line.ranks.highRun} field={fieldSize} />
                       <HeadlineStat label="Win rate" value={percent(line.winRate)} rank={line.ranks.winRate} field={fieldSize} />
-                      <HeadlineStat label="Points" value={grouped(line.points)} rank={line.ranks.points} field={fieldSize} />
+                      <HeadlineStat label="Caroms scored" value={grouped(line.points)} rank={line.ranks.points} field={fieldSize} />
                     </div>
                     <div className="grid gap-x-8 gap-y-4 border-t border-border bg-secondary/40 px-4 py-4 md:grid-cols-2">
                       <RecordBar label="Match record" wins={line.wins} losses={line.losses} />
@@ -391,6 +418,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                       <ul className="divide-y divide-border/60">
                         <RateRow
                           label="Bank shot"
+                          shortHint="2-pt bank share"
                           hint="Share of total points scored via 2-point bank shots."
                           value={line.bankShotRate}
                           rank={line.ranks.bankShotRate}
@@ -398,6 +426,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                         />
                         <RateRow
                           label="First shot"
+                          shortHint="Opening break"
                           hint="Success rate on the opening break/first shot of an inning."
                           value={line.firstShotRate}
                           rank={line.ranks.firstShotRate}
@@ -405,6 +434,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                         />
                         <RateRow
                           label="Attack success"
+                          shortHint="Shots scored"
                           hint="Percentage of all shot attempts scored."
                           value={line.attackRate}
                           rank={line.ranks.attackRate}
@@ -412,6 +442,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                         />
                         <RateRow
                           label="Long run"
+                          shortHint="5+ pt streaks"
                           hint="Frequency of high-scoring 5+ point runs."
                           value={line.longRunRate}
                           rank={line.ranks.longRunRate}
@@ -419,6 +450,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                         />
                         <RateRow
                           label="Shootout"
+                          shortHint="2–2 sudden death"
                           hint="Win rate in sudden-death 2–2 shootouts (R128/R64)."
                           value={line.shootoutRate}
                           rank={line.ranks.shootoutRate}
@@ -434,7 +466,11 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                           <span aria-hidden="true" className="h-1.5 w-3 rounded-full bg-emerald-500" />
                           Top 25%
                         </span>
-                        <span className="ml-auto hidden sm:inline">Hover a row for its definition</span>
+                        <span className="ml-auto">
+                          <Link href="/about#rules" className="font-medium text-[var(--pba)] hover:underline">
+                            Glossary →
+                          </Link>
+                        </span>
                       </p>
                     </Panel>
 
@@ -475,6 +511,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 seasonCode={seasonCode}
                 seasonTitle={seasonTitle}
                 pbaType={pbaType}
+                maxEvents={3}
               />
             </Suspense>
 
@@ -485,7 +522,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 title="Tour-by-tour results"
                 meta={`${tourStats.length} ${tourStats.length === 1 ? "event" : "events"} · ${seasonTitle}`}
               >
-                <TourTrendChart tours={tourStats} seasonAverage={line.average} />
+                <TourTrendChart points={trendPoints} seasonAverage={line.average} />
                 <div className="overflow-x-auto">
                   <table className="stat-table">
                     <thead>
@@ -506,22 +543,22 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                         return (
                           <tr key={`${tour.TourCode}-${tour.TourTitleEn}`}>
                             <td className="!text-left">
-                              <span className="block min-w-[180px] text-[12.5px] font-medium leading-snug text-[var(--text)]">
+                              <span className="block min-w-[180px] text-[12.5px] font-medium leading-snug text-foreground">
                                 {translateKoreanTourTitle(tour.TourTitleEn || tour.TourTitle)}
                               </span>
                             </td>
                             <td
                               className={cn(
                                 "font-bold",
-                                aboveSeason ? "text-[var(--win)]" : "text-[var(--text)]",
+                                aboveSeason ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                               )}
                             >
                               {average(stat.average)}
                             </td>
                             <td className="hidden sm:table-cell">{grouped(stat.highRun)}</td>
-                            <td className="hidden text-[var(--text-2)] sm:table-cell">{grouped(stat.matches)}</td>
-                            <td className="hidden text-[var(--text-2)] md:table-cell">{percent(stat.bankShotRate)}</td>
-                            <td className="hidden text-[var(--text-2)] md:table-cell">{percent(stat.attackRate)}</td>
+                            <td className="hidden text-muted-foreground sm:table-cell">{grouped(stat.matches)}</td>
+                            <td className="hidden text-muted-foreground md:table-cell">{percent(stat.bankShotRate)}</td>
+                            <td className="hidden text-muted-foreground md:table-cell">{percent(stat.attackRate)}</td>
                             <td className="font-semibold">{wonCompact(tour.상금)}</td>
                           </tr>
                         );
@@ -530,8 +567,8 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                   </table>
                 </div>
                 {hasData && (
-                  <p className="border-t border-[var(--line)] px-2.5 py-2 text-[11px] text-[var(--muted)]">
-                    <span className="font-semibold text-[var(--win)]">Green</span> averages beat the season average of{" "}
+                  <p className="border-t border-border px-2.5 py-2 text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">Green</span> averages beat the season average of{" "}
                     {average(line.average)}.
                   </p>
                 )}
@@ -569,7 +606,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               <dl className="px-4">
                 {careerRank && <KeyValue label="Events entered">{grouped(careerRank.참가횟수)}</KeyValue>}
                 <KeyValue label="Titles">
-                  <span className="font-semibold text-amber-500">{grouped(championships.length)}</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">{grouped(championships.length)}</span>
                 </KeyValue>
                 {careerEvents > 0 && championships.length > 0 && (
                   <KeyValue label="Title rate">
@@ -582,9 +619,9 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 {careerMatches > 0 && (
                   <KeyValue label="Match record">
                     <span className="font-mono tabular-nums">
-                      <span className="text-emerald-600 dark:text-emerald-400">{grouped(player.wins)}W</span>
+                      <span className="text-emerald-700 dark:text-emerald-400">{grouped(player.wins)}W</span>
                       <span className="mx-1 text-muted-foreground">–</span>
-                      <span className="text-rose-600 dark:text-rose-400">{grouped(player.losses)}L</span>
+                      <span className="text-rose-700 dark:text-rose-400">{grouped(player.losses)}L</span>
                     </span>
                   </KeyValue>
                 )}
@@ -609,7 +646,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                     >
                       <span
                         aria-hidden="true"
-                        className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-amber-500/15 text-amber-500"
+                        className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-400"
                       >
                         <Trophy className="h-3.5 w-3.5" />
                       </span>
@@ -647,7 +684,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 </KeyValue>
               </dl>
               <div className="flex flex-col gap-1.5 border-t border-border/60 bg-secondary/40 px-4 py-3">
-                <TextLink href={`/players/${player.code}/matches`}>All matches by {lastName}</TextLink>
+                <TextLink href={matchesHref}>All matches by {lastName}</TextLink>
                 <TextLink href={`/compare?a=${player.code}`}>Compare head-to-head</TextLink>
               </div>
             </Panel>
@@ -656,6 +693,53 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
       </div>
     </>
   );
+}
+
+function shortTourLabel(title: string, fallbackIndex: number): string {
+  const clean = cleanDisplayText(title);
+  if (!clean) return `T${fallbackIndex}`;
+  if (/world\s*championship/i.test(clean)) return "World";
+  const dreamMatch = /dream(?:\s+tour)?\s+(?:(\d+)(?:st|nd|rd|th)|(opening)|(final))/i.exec(clean);
+  if (dreamMatch) {
+    if (dreamMatch[2]) return "Dream 1";
+    if (dreamMatch[3]) return "Dream F";
+    if (dreamMatch[1]) return `Dream ${dreamMatch[1]}`;
+  }
+  const chalMatch = /challeng?e(?:\s+tour)?\s+(?:(\d+)(?:st|nd|rd|th)|(opening)|(final))/i.exec(clean);
+  if (chalMatch) {
+    if (chalMatch[2]) return "Chl 1";
+    if (chalMatch[3]) return "Chl F";
+    if (chalMatch[1]) return `Chl ${chalMatch[1]}`;
+  }
+  const stripped = clean
+    .replace(/Recreation area for Nationals\s*/i, "")
+    .replace(/Eco-Friendly Building Materials\s*/i, "")
+    .replace(/The Mishik Artisan Ramen\s*/i, "")
+    .replace(/\b(LPBA|PBA)\b/gi, "")
+    .replace(/\b(World\s+)?Championsh?i?p?s?\b/gi, "")
+    .replace(/\b(Charity|Opening|Tour|Hangawi|VÉRITÉ HOMME|Savings Bank|Financial Capital|Resort|rent-a-car)\b/gi, "")
+    .replace(/\b20\d{2}(-\d{2,4})?\b/g, "")
+    .replace(/\b\d{2}-\d{2}\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (/nh\s*nonghyup|nhcard/i.test(stripped)) return "NH Card";
+  if (/crown\s*haitai/i.test(stripped)) return "Crown";
+  if (/hana\s*card/i.test(stripped)) return "Hana";
+  if (/woori/i.test(stripped)) return "Woori";
+  if (/welcome/i.test(stripped)) return "Welcome";
+  if (/high1/i.test(stripped)) return "High1";
+  if (/huons/i.test(stripped)) return "Huons";
+  if (/harim/i.test(stripped)) return "Harim";
+  if (/blueone/i.test(stripped)) return "BlueOne";
+  if (/hanoi/i.test(stripped)) return "Hanoi";
+  if (/^sk\b/i.test(stripped)) return "SK";
+  if (/^sy\b/i.test(stripped)) return "SY";
+  if (/^ts\b/i.test(stripped)) return "TS";
+  const firstWord = stripped.split(/\s+/)[0] ?? "";
+  if (firstWord.length >= 2) {
+    return firstWord.length > 9 ? `${firstWord.slice(0, 8)}…` : firstWord;
+  }
+  return `T${fallbackIndex}`;
 }
 
 function rankTone(rank?: number, field?: number): "top" | "strong" | null {
@@ -670,7 +754,7 @@ function HeroButton({ href, children, primary = false }: { href: string; childre
     <Link
       href={href}
       className={cn(
-        "inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors hover:no-underline",
+        "inline-flex h-10 items-center rounded-lg px-3 text-xs font-medium transition-colors hover:no-underline sm:h-8",
         primary
           ? "bg-white text-zinc-950 hover:bg-zinc-200"
           : "border border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-zinc-500 hover:text-white",
@@ -693,7 +777,7 @@ function HeroStat({
   highlight?: boolean;
 }) {
   return (
-    <div className="border-b border-r border-zinc-800 px-4 py-3.5 even:border-r-0 last:col-span-2 last:border-b-0 lg:border-b-0 lg:even:border-r lg:last:col-span-1 lg:last:border-r-0">
+    <div className="border-b border-r border-zinc-800 px-4 py-3.5 even:border-r-0 last:col-span-2 last:border-b-0 last:border-r-0 lg:border-b-0 lg:even:border-r lg:last:col-span-1">
       <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">{label}</dt>
       <dd
         className={cn(
@@ -703,7 +787,7 @@ function HeroStat({
       >
         {value}
       </dd>
-      {hint && <dd className="mt-1 font-mono text-[11px] tabular-nums text-zinc-500">{hint}</dd>}
+      {hint && <dd className="mt-1 font-mono text-[11px] tabular-nums text-zinc-400">{hint}</dd>}
     </div>
   );
 }
@@ -746,7 +830,7 @@ function HeadlineStat({
       <p
         className={cn(
           "mt-1.5 font-mono text-2xl font-semibold leading-none tabular-nums sm:text-3xl",
-          accent ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+          accent ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
         )}
       >
         {value}
@@ -757,7 +841,7 @@ function HeadlineStat({
             <RankText rank={rank} />
             <span>{knownField ? `of ${grouped(knownField)}` : "on circuit"}</span>
             {topShare > 0 && topShare <= 25 && (
-              <span className="rounded bg-emerald-500/10 px-1 py-px font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="rounded bg-emerald-500/10 px-1 py-px font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
                 Top {topShare}%
               </span>
             )}
@@ -778,9 +862,9 @@ function RecordBar({ label, wins, losses }: { label: string; wins: number; losse
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
         <p className="font-mono text-xs font-semibold tabular-nums">
-          <span className="text-emerald-600 dark:text-emerald-400">{wins}W</span>
+          <span className="text-emerald-700 dark:text-emerald-400">{wins}W</span>
           <span className="mx-1 text-muted-foreground">–</span>
-          <span className="text-rose-600 dark:text-rose-400">{losses}L</span>
+          <span className="text-rose-700 dark:text-rose-400">{losses}L</span>
           <span className="ml-2 text-muted-foreground">{total ? `${share.toFixed(0)}%` : "—"}</span>
         </p>
       </div>
@@ -793,12 +877,14 @@ function RecordBar({ label, wins, losses }: { label: string; wins: number; losse
 
 function RateRow({
   label,
+  shortHint,
   hint,
   value,
   rank,
   field,
 }: {
   label: string;
+  shortHint?: string;
   hint?: string;
   value: number;
   rank?: number;
@@ -807,11 +893,24 @@ function RateRow({
   const width = Math.max(0, Math.min(100, value || 0));
   const tone = rankTone(rank, field);
   return (
-    <li
-      className="grid cursor-help grid-cols-[110px_minmax(0,1fr)_56px_44px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-secondary/40"
-      title={hint}
-    >
-      <span className="text-[13px] font-medium text-foreground">{label}</span>
+    <li className="grid grid-cols-[120px_minmax(0,1fr)_54px_42px] items-center gap-3 px-4 py-2.5 transition-colors hover:bg-secondary/40">
+      <div className="min-w-0">
+        {hint ? (
+          <abbr
+            title={hint}
+            className="block truncate text-[13px] font-medium text-foreground underline-offset-4 decoration-dotted hover:underline"
+          >
+            {label}
+          </abbr>
+        ) : (
+          <span className="block truncate text-[13px] font-medium text-foreground">{label}</span>
+        )}
+        {shortHint && (
+          <span className="block truncate text-[10.5px] leading-tight text-muted-foreground">
+            {shortHint}
+          </span>
+        )}
+      </div>
       <span className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
         <span
           className={cn(

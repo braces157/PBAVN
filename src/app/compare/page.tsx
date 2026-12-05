@@ -13,7 +13,7 @@ import {
   winRate,
   type Player,
 } from "@/lib/normalize";
-import { average, cleanPlayerName, grouped, percent, pick } from "@/lib/format";
+import { average, cleanPlayerName, grouped, percent, pick, shortName, wonCompact } from "@/lib/format";
 import { asset, isRealAsset, warmInBackground } from "@/lib/pba/http";
 import { PlayerAvatar, NationPlate } from "@/components/ui/media";
 import { Chip, EmptyState, SectionHeading, cn } from "@/components/ui/primitives";
@@ -29,6 +29,20 @@ export const metadata: Metadata = {
   title: "Head-to-head",
   description:
     "Compare any two PBA or LPBA 3-cushion professionals — career profile, season averages and direct head-to-head record.",
+  alternates: { canonical: "/compare" },
+  openGraph: {
+    title: "Head-to-head — PBA Hub",
+    description:
+      "Compare any two PBA or LPBA 3-cushion professionals — career profile, season averages and direct head-to-head record.",
+    url: "/compare",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Head-to-head — PBA Hub",
+    description:
+      "Compare any two PBA or LPBA 3-cushion professionals — career profile, season averages and direct head-to-head record.",
+  },
 };
 
 interface PageProps {
@@ -158,22 +172,24 @@ export default async function ComparePage({ searchParams }: PageProps) {
         : current.SeasonCode;
     const seasonParam = isAllSeasons ? "all" : seasonCode;
 
+    const isSamePlayer = Boolean(codeA && codeB && codeA === codeB);
+
     const [rawA, rawB] = await Promise.all([
       codeA ? getPlayerCached(codeA) : null,
-      codeB ? getPlayerCached(codeB) : null,
+      codeB && !isSamePlayer ? getPlayerCached(codeB) : null,
     ]);
 
     const playerA = rawA ? normalizePlayer(rawA) : null;
-    const playerB = rawB ? normalizePlayer(rawB) : null;
+    const playerB = isSamePlayer ? null : rawB ? normalizePlayer(rawB) : null;
 
     const pbaTypeA = statLeagueCode(playerA?.league ?? "PBA1");
     const pbaTypeB = statLeagueCode(playerB?.league ?? "PBA1");
     const sharedType = pbaTypeA === pbaTypeB ? pbaTypeA : null;
 
-    const [statA, statB, h2h, suggestions] = await Promise.all([
+    const [statA, statB, h2h, pbaSuggestions, lpbaSuggestions] = await Promise.all([
       codeA ? getPlayerSeasonStats({ memCode: codeA, seasonCode, pbaType: pbaTypeA }) : null,
-      codeB ? getPlayerSeasonStats({ memCode: codeB, seasonCode, pbaType: pbaTypeB }) : null,
-      codeA && codeB && sharedType
+      codeB && !isSamePlayer ? getPlayerSeasonStats({ memCode: codeB, seasonCode, pbaType: pbaTypeB }) : null,
+      codeA && codeB && !isSamePlayer && sharedType
         ? isAllSeasons
           ? Promise.all(
               seasons.map((s) =>
@@ -190,10 +206,32 @@ export default async function ComparePage({ searchParams }: PageProps) {
       !playerA && !playerB
         ? getRankingBoard({ kind: "prize", leagueCode: "PBA1", season: seasonCode }).then((r) => r.slice(0, 4))
         : Promise.resolve([]),
+      !playerA && !playerB
+        ? getRankingBoard({ kind: "prize", leagueCode: "LPBA1", season: seasonCode }).then((r) => r.slice(0, 4))
+        : Promise.resolve([]),
     ]);
 
+    const suggestions = [
+      ...(pbaSuggestions.length >= 2
+        ? [
+            { circuit: "PBA", label: "PBA #1 vs #2", a: pbaSuggestions[0], b: pbaSuggestions[1] },
+            ...(pbaSuggestions.length >= 4
+              ? [{ circuit: "PBA", label: "PBA #3 vs #4", a: pbaSuggestions[2], b: pbaSuggestions[3] }]
+              : []),
+          ]
+        : []),
+      ...(lpbaSuggestions.length >= 2
+        ? [
+            { circuit: "LPBA", label: "LPBA #1 vs #2", a: lpbaSuggestions[0], b: lpbaSuggestions[1] },
+            ...(lpbaSuggestions.length >= 4
+              ? [{ circuit: "LPBA", label: "LPBA #3 vs #4", a: lpbaSuggestions[2], b: lpbaSuggestions[3] }]
+              : []),
+          ]
+        : []),
+    ];
+
     // Silently warm All-Time H2H & recent seasons in RAM so switching Season/All-Time is instant.
-    if (codeA && codeB) {
+    if (codeA && codeB && !isSamePlayer) {
       const warmSeasons = seasons.filter((s) => s.SeasonCode !== seasonCode);
       warmInBackground(`compare:${codeA}:${codeB}:${sharedType ?? ""}`, () =>
         Promise.all([
@@ -220,6 +258,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
       seasonCode,
       seasonParam,
       isAllSeasons,
+      isSamePlayer,
       codeA,
       codeB,
       rawA,
@@ -239,6 +278,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
     seasonCode,
     seasonParam,
     isAllSeasons,
+    isSamePlayer,
     codeA,
     codeB,
     rawA,
@@ -264,6 +304,15 @@ export default async function ComparePage({ searchParams }: PageProps) {
   const h2hSetsPlayed =
     (Number(h2h?.player1_set_wins) || 0) + (Number(h2h?.player2_set_wins) || 0);
 
+  const [shortA, shortB] =
+    playerA && playerB
+      ? (() => {
+          const a = shortName(playerA.name);
+          const b = shortName(playerB.name);
+          return a.toLowerCase() !== b.toLowerCase() ? [a, b] : [playerA.name, playerB.name];
+        })()
+      : [playerA?.name ?? "—", playerB?.name ?? "—"];
+
   return (
     <>
       <PageHeader
@@ -275,7 +324,10 @@ export default async function ComparePage({ searchParams }: PageProps) {
         <div className="flex flex-col gap-2.5">
           <ComparePicker
             initialA={{ code: playerA?.code ?? "", label: playerA ? playerA.name : q1 }}
-            initialB={{ code: playerB?.code ?? "", label: playerB ? playerB.name : q2 }}
+            initialB={{
+              code: isSamePlayer ? "" : (playerB?.code ?? ""),
+              label: isSamePlayer ? "" : playerB ? playerB.name : q2,
+            }}
             seasonParam={params.season ? seasonParam : undefined}
           />
 
@@ -288,9 +340,9 @@ export default async function ComparePage({ searchParams }: PageProps) {
                 active={seasonParam}
                 params={{
                   a: playerA?.code ?? params.a,
-                  b: playerB?.code ?? params.b,
+                  b: isSamePlayer ? undefined : (playerB?.code ?? params.b),
                   q1: !playerA && q1 ? q1 : undefined,
-                  q2: !playerB && q2 ? q2 : undefined,
+                  q2: !isSamePlayer && !playerB && q2 ? q2 : undefined,
                 }}
                 options={[
                   { value: "all", label: "All-Time" },
@@ -321,28 +373,33 @@ export default async function ComparePage({ searchParams }: PageProps) {
               action={
                 <Link
                   href="/players"
-                  className="mt-1 inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+                  className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
                 >
                   Browse players
                 </Link>
               }
             />
-            {suggestions.length >= 2 && (
+            {suggestions.length > 0 && (
               <section className="mt-8">
                 <p className="mb-3 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Top Ranked Matchups
+                  Top Ranked Matchups · All-Time H2H
                 </p>
                 <div className="grid gap-3.5 sm:grid-cols-2">
-                  {[0, 2].map((start) => {
-                    const a = suggestions[start];
-                    const b = suggestions[start + 1];
-                    if (!a || !b) return null;
-                    return (
-                      <Link
-                        key={`${a.MemCode}-${b.MemCode}`}
-                        href={`/compare?a=${a.MemCode}&b=${b.MemCode}&season=${seasonCode}`}
-                        className="group grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40 hover:no-underline"
-                      >
+                  {suggestions.map(({ circuit, label, a, b }) => (
+                    <Link
+                      key={`${circuit}-${a.MemCode}-${b.MemCode}`}
+                      href={`/compare?a=${a.MemCode}&b=${b.MemCode}&season=all`}
+                      className="group flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40 hover:no-underline"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Chip tone={circuit === "LPBA" ? "rose" : "cloth"} className="!px-1.5 !py-0 !text-[10px]">
+                          {label}
+                        </Chip>
+                        <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
+                          All-Time →
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
                         <span className="flex min-w-0 items-center gap-2.5">
                           <PlayerAvatar
                             path={a.ImgURL}
@@ -350,7 +407,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             name={cleanPlayerName(pick(a.PlayerNameEN, a.PlayerNameKO))}
                             size="sm"
                           />
-                          <span className="truncate text-sm font-medium text-foreground">
+                          <span className="truncate text-sm font-medium text-foreground group-hover:underline">
                             {cleanPlayerName(pick(a.PlayerNameEN, a.PlayerNameKO))}
                           </span>
                         </span>
@@ -358,7 +415,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
                           vs
                         </span>
                         <span className="flex min-w-0 items-center justify-end gap-2.5">
-                          <span className="truncate text-right text-sm font-medium text-foreground">
+                          <span className="truncate text-right text-sm font-medium text-foreground group-hover:underline">
                             {cleanPlayerName(pick(b.PlayerNameEN, b.PlayerNameKO))}
                           </span>
                           <PlayerAvatar
@@ -368,13 +425,26 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             size="sm"
                           />
                         </span>
-                      </Link>
-                    );
-                  })}
+                      </div>
+                    </Link>
+                  ))}
                 </div>
               </section>
             )}
           </div>
+        ) : isSamePlayer && playerA ? (
+          <>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <CompareCard player={playerA} code={codeA} query={q1} label="Player one" tone="carom" />
+              <CompareCard player={null} code={null} label="Player two" tone="gold" />
+            </div>
+
+            <EmptyState
+              className="mt-8"
+              title="Select two different players"
+              description={`You selected ${playerA.name} for both sides. Pick a different second player above to compare head-to-head.`}
+            />
+          </>
         ) : (
           <>
             <div className="grid gap-3.5 sm:grid-cols-2">
@@ -391,51 +461,69 @@ export default async function ComparePage({ searchParams }: PageProps) {
                 />
 
                 <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card">
-                  <div className="grid grid-cols-3 items-center gap-2 border-b border-border bg-secondary/40 px-5 py-4">
-                    <div className="text-left">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {playerA.name.split(" ").slice(-1)[0]}
-                      </p>
-                      <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {h2hWinsA}
-                      </p>
+                  <div className="border-b border-border bg-secondary/40 px-5 py-4">
+                    <div className="grid grid-cols-3 items-center gap-2">
+                      <div className="text-left">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {shortA}
+                        </p>
+                        <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {h2hWinsA}
+                        </p>
+                      </div>
+                      <div className="text-center">
+                        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                          Matches won
+                        </p>
+                        <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
+                          {h2hMatchesPlayed} played{h2hSetsPlayed > 0 ? ` · ${h2hSetsPlayed} sets` : ""}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {shortB}
+                        </p>
+                        <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+                          {h2hWinsB}
+                        </p>
+                      </div>
                     </div>
-                    <div className="text-center">
-                      <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Matches won
-                      </p>
-                      <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                        {h2hMatchesPlayed} played{h2hSetsPlayed > 0 ? ` · ${h2hSetsPlayed} sets` : ""}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="truncate text-sm font-semibold text-foreground">
-                        {playerB.name.split(" ").slice(-1)[0]}
-                      </p>
-                      <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                        {h2hWinsB}
-                      </p>
-                    </div>
+                    {h2hWinsA + h2hWinsB > 0 && (
+                      <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                        {h2hWinsA > 0 && (
+                          <span
+                            className="bg-emerald-500"
+                            style={{ width: `${(h2hWinsA / (h2hWinsA + h2hWinsB)) * 100}%` }}
+                          />
+                        )}
+                        {h2hWinsB > 0 && (
+                          <span
+                            className="bg-amber-500"
+                            style={{ width: `${(h2hWinsB / (h2hWinsA + h2hWinsB)) * 100}%` }}
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <ul className="divide-y divide-border/60">
                     {(
                       [
-                        ["Average", h2h.player1_average, h2h.player2_average, "avg"],
-                        ["High run", h2h.player1_hr, h2h.player2_hr, "int"],
-                        ["Innings", h2h.player1_inn, h2h.player2_inn, "int"],
-                        ["Points", h2h.player1_total_score, h2h.player2_total_score, "int"],
-                        ["Closing rate", h2h.player1_closing_rate, h2h.player2_closing_rate, "pct"],
-                        ["Attack success", h2h.player1_success_rate, h2h.player2_success_rate, "pct"],
-                        ["1-pointers", h2h.player1_1point, h2h.player2_1point, "int"],
-                        ["2-pointers", h2h.player1_2point, h2h.player2_2point, "int"],
-                        ["2-point rate", h2h.player1_2point_rate, h2h.player2_2point_rate, "pct"],
-                        ["Long runs", h2h.player1_long_cnt, h2h.player2_long_cnt, "int"],
-                        ["Long run rate", h2h.player1_long_rate, h2h.player2_long_rate, "pct"],
-                        ["First shot", h2h.player1_first_shot_rate, h2h.player2_first_shot_rate, "pct"],
-                        ["Sets won", h2h.player1_set_wins, h2h.player2_set_wins, "int"],
-                      ] as [string, number, number, "avg" | "int" | "pct"][]
-                    ).map(([label, left, right, unit]) => {
+                        ["Average", h2h.player1_average, h2h.player2_average, "avg", false],
+                        ["High run", h2h.player1_hr, h2h.player2_hr, "int", false],
+                        ["Innings", h2h.player1_inn, h2h.player2_inn, "int", true],
+                        ["Points", h2h.player1_total_score, h2h.player2_total_score, "int", false],
+                        ["Closing rate", h2h.player1_closing_rate, h2h.player2_closing_rate, "pct", false],
+                        ["Attack success", h2h.player1_success_rate, h2h.player2_success_rate, "pct", false],
+                        ["1-pointers", h2h.player1_1point, h2h.player2_1point, "int", false],
+                        ["2-pointers", h2h.player1_2point, h2h.player2_2point, "int", false],
+                        ["2-point rate", h2h.player1_2point_rate, h2h.player2_2point_rate, "pct", false],
+                        ["Long runs", h2h.player1_long_cnt, h2h.player2_long_cnt, "int", false],
+                        ["Long run rate", h2h.player1_long_rate, h2h.player2_long_rate, "pct", false],
+                        ["First shot", h2h.player1_first_shot_rate, h2h.player2_first_shot_rate, "pct", false],
+                        ["Sets won", h2h.player1_set_wins, h2h.player2_set_wins, "int", false],
+                      ] as [string, number, number, "avg" | "int" | "pct", boolean][]
+                    ).map(([label, left, right, unit, isNeutral]) => {
                       const l = Number(left) || 0;
                       const r = Number(right) || 0;
                       const sum = l + r;
@@ -447,7 +535,11 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             <span
                               className={cn(
                                 "w-16 text-left font-mono text-xs font-semibold tabular-nums",
-                                l > r ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+                                !isNeutral && l > r
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : isNeutral
+                                    ? "text-foreground"
+                                    : "text-muted-foreground",
                               )}
                             >
                               {formatH2H(unit, left)}
@@ -458,17 +550,27 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             <span
                               className={cn(
                                 "w-16 text-right font-mono text-xs font-semibold tabular-nums",
-                                r > l ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                                !isNeutral && r > l
+                                  ? "text-amber-700 dark:text-amber-400"
+                                  : isNeutral
+                                    ? "text-foreground"
+                                    : "text-muted-foreground",
                               )}
                             >
                               {formatH2H(unit, right)}
                             </span>
                           </div>
-                          <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                          <div className="mt-2 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
                             {sum > 0 && (
                               <>
-                                <span className="bg-emerald-500" style={{ width: `${leftPct}%` }} />
-                                <span className="bg-amber-500" style={{ width: `${rightPct}%` }} />
+                                <span
+                                  className={isNeutral ? "bg-foreground/35" : "bg-emerald-500"}
+                                  style={{ width: `${leftPct}%` }}
+                                />
+                                <span
+                                  className={isNeutral ? "bg-foreground/20" : "bg-amber-500"}
+                                  style={{ width: `${rightPct}%` }}
+                                />
                               </>
                             )}
                           </div>
@@ -488,6 +590,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
                       codeB={codeB}
                       nameB={playerB.name}
                       pbaType={sharedType}
+                      expectedMatches={h2hMatchesPlayed}
                       seasonCodes={
                         isAllSeasons ? seasons.map((s) => s.SeasonCode) : [seasonCode]
                       }
@@ -503,53 +606,142 @@ export default async function ComparePage({ searchParams }: PageProps) {
                   title={sharedType ? "No recorded meetings" : "Different circuits"}
                   description={
                     sharedType
-                      ? `${playerA.name} and ${playerB.name} have not met in the ${seasonTitle} season.`
+                      ? isAllSeasons
+                        ? `${playerA.name} and ${playerB.name} have no recorded meetings across all recorded seasons.`
+                        : `${playerA.name} and ${playerB.name} have not met in the ${seasonTitle} season.`
                       : `${playerA.name} (${leagueByCode(playerA.league).name}) and ${playerB.name} (${leagueByCode(playerB.league).name}) compete on different tours, so direct head-to-head records do not apply.`
+                  }
+                  action={
+                    sharedType && !isAllSeasons ? (
+                      <Link
+                        href={`/compare?a=${encodeURIComponent(playerA.code)}&b=${encodeURIComponent(playerB.code)}&season=all`}
+                        className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
+                      >
+                        View All-Time H2H →
+                      </Link>
+                    ) : undefined
                   }
                 />
               )
             )}
 
-            {hasStatData(lineA) || hasStatData(lineB) ? (
+            {playerA && playerB && !sharedType && (
+              <p className="mt-6 rounded-xl border border-border bg-secondary/40 px-4 py-3 text-xs text-muted-foreground">
+                <strong className="font-semibold text-foreground">Cross-tour format note:</strong> PBA plays 15-pt sets; LPBA plays 11-pt sets in R32+ and 25-pt / 50-min preliminary games — compare averages and scoring volume accordingly.
+              </p>
+            )}
+
+            {isAllSeasons && playerA && playerB && (
               <section className="mt-8">
-                <SectionHeading eyebrow="Season Comparison" title={`Season Statistics · ${statsSeasonTitle}`} />
+                <SectionHeading
+                  eyebrow="All-Time Profile"
+                  title="Career Comparison"
+                  description="Career totals across registered tour appearances."
+                />
                 <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
                   <table className="stat-table">
                     <thead>
                       <tr>
                         <th scope="col" className="!text-left">Metric</th>
-                        <th scope="col" className="!text-emerald-600 dark:!text-emerald-400">{playerA?.shortName ?? "—"}</th>
-                        <th scope="col" className="!text-amber-600 dark:!text-amber-400">{playerB?.shortName ?? "—"}</th>
+                        <th scope="col" className="!text-emerald-700 dark:!text-emerald-400">{shortA}</th>
+                        <th scope="col" className="!text-amber-700 dark:!text-amber-400">{shortB}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {(
                         [
-                          ["Matches", lineA.matches, lineB.matches, "int", false],
-                          ["Wins", lineA.wins, lineB.wins, "int", false],
-                          ["Losses", lineA.losses, lineB.losses, "int", true],
-                          ["Average", lineA.average, lineB.average, "avg", false],
-                          ["High run", lineA.highRun, lineB.highRun, "int", false],
-                          ["Innings", lineA.innings, lineB.innings, "int", false],
-                          ["Points", lineA.points, lineB.points, "int", false],
-                          ["Bank shot", lineA.bankShotRate, lineB.bankShotRate, "pct", false],
-                          ["First shot", lineA.firstShotRate, lineB.firstShotRate, "pct", false],
-                          ["Attack success", lineA.attackRate, lineB.attackRate, "pct", false],
-                          ["Long run", lineA.longRunRate, lineB.longRunRate, "pct", false],
-                        ] as [string, number, number, "avg" | "int" | "pct", boolean][]
-                      ).map(([label, left, right, unit, lowerIsBetter]) => {
+                          ["Career average", playerA.average, playerB.average, "avg", "higher"],
+                          ["High run", playerA.highRun, playerB.highRun, "int", "higher"],
+                          ["Win rate", winRate(playerA), winRate(playerB), "pct", "higher"],
+                          ["Wins", playerA.wins, playerB.wins, "int", "higher"],
+                          ["Losses", playerA.losses, playerB.losses, "int", "lower"],
+                          [
+                            "Matches",
+                            playerA.wins + playerA.losses + playerA.draws,
+                            playerB.wins + playerB.losses + playerB.draws,
+                            "int",
+                            "neutral",
+                          ],
+                          ["Bank shot", playerA.bankShotRate, playerB.bankShotRate, "pct", "higher"],
+                          ["Career prize", playerA.prize, playerB.prize, "won", "higher"],
+                          ["Ranking points", playerA.points, playerB.points, "int", "higher"],
+                        ] as [string, number, number, "avg" | "int" | "pct" | "won", "higher" | "lower" | "neutral"][]
+                      ).map(([label, left, right, unit, mode]) => {
                         const l = Number(left) || 0;
                         const r = Number(right) || 0;
-                        const bothPlayed = hasStatData(lineA) && hasStatData(lineB);
-                        const leftWins = bothPlayed && (lowerIsBetter ? l < r : l > r);
-                        const rightWins = bothPlayed && (lowerIsBetter ? r < l : r > l);
+                        const leftWins = mode !== "neutral" && (mode === "lower" ? l < r : l > r);
+                        const rightWins = mode !== "neutral" && (mode === "lower" ? r < l : r > l);
                         return (
                           <tr key={label}>
                             <td className="!text-left text-muted-foreground">{label}</td>
                             <td
                               className={cn(
                                 "font-mono tabular-nums",
-                                leftWins ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                                leftWins ? "font-semibold text-emerald-700 dark:text-emerald-400" : "text-foreground",
+                              )}
+                            >
+                              {formatH2H(unit, left)}
+                            </td>
+                            <td
+                              className={cn(
+                                "font-mono tabular-nums",
+                                rightWins ? "font-semibold text-amber-700 dark:text-amber-400" : "text-foreground",
+                              )}
+                            >
+                              {formatH2H(unit, right)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {hasStatData(lineA) || hasStatData(lineB) ? (
+              <section className="mt-8">
+                <SectionHeading
+                  eyebrow={isAllSeasons ? "Current Season Snapshot" : "Season Comparison"}
+                  title={`Season Statistics · ${statsSeasonTitle}`}
+                />
+                <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
+                  <table className="stat-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="!text-left">Metric</th>
+                        <th scope="col" className="!text-emerald-700 dark:!text-emerald-400">{shortA}</th>
+                        <th scope="col" className="!text-amber-700 dark:!text-amber-400">{shortB}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(
+                        [
+                          ["Matches", lineA.matches, lineB.matches, "int", "neutral"],
+                          ["Wins", lineA.wins, lineB.wins, "int", "higher"],
+                          ["Losses", lineA.losses, lineB.losses, "int", "lower"],
+                          ["Average", lineA.average, lineB.average, "avg", "higher"],
+                          ["High run", lineA.highRun, lineB.highRun, "int", "higher"],
+                          ["Innings", lineA.innings, lineB.innings, "int", "neutral"],
+                          ["Caroms scored", lineA.points, lineB.points, "int", "higher"],
+                          ["Bank shot", lineA.bankShotRate, lineB.bankShotRate, "pct", "higher"],
+                          ["First shot", lineA.firstShotRate, lineB.firstShotRate, "pct", "higher"],
+                          ["Attack success", lineA.attackRate, lineB.attackRate, "pct", "higher"],
+                          ["Long run", lineA.longRunRate, lineB.longRunRate, "pct", "higher"],
+                        ] as [string, number, number, "avg" | "int" | "pct", "higher" | "lower" | "neutral"][]
+                      ).map(([label, left, right, unit, mode]) => {
+                        const l = Number(left) || 0;
+                        const r = Number(right) || 0;
+                        const bothPlayed = hasStatData(lineA) && hasStatData(lineB);
+                        const leftWins = bothPlayed && mode !== "neutral" && (mode === "lower" ? l < r : l > r);
+                        const rightWins = bothPlayed && mode !== "neutral" && (mode === "lower" ? r < l : r > l);
+                        return (
+                          <tr key={label}>
+                            <td className="!text-left text-muted-foreground">{label}</td>
+                            <td
+                              className={cn(
+                                "font-mono tabular-nums",
+                                leftWins ? "font-semibold text-emerald-700 dark:text-emerald-400" : "text-foreground",
                               )}
                             >
                               {hasStatData(lineA) ? formatH2H(unit, left) : "—"}
@@ -557,7 +749,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             <td
                               className={cn(
                                 "font-mono tabular-nums",
-                                rightWins ? "font-semibold text-amber-600 dark:text-amber-400" : "text-foreground",
+                                rightWins ? "font-semibold text-amber-700 dark:text-amber-400" : "text-foreground",
                               )}
                             >
                               {hasStatData(lineB) ? formatH2H(unit, right) : "—"}
@@ -577,12 +769,13 @@ export default async function ComparePage({ searchParams }: PageProps) {
   );
 }
 
-function formatH2H(unit: "avg" | "int" | "pct", value: number | null | undefined): string {
+function formatH2H(unit: "avg" | "int" | "pct" | "won", value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
   if (unit === "avg") return n.toFixed(3);
   if (unit === "pct") return `${n.toFixed(1)}%`;
+  if (unit === "won") return wonCompact(n);
   return grouped(n);
 }
 

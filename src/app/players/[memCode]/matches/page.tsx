@@ -17,7 +17,27 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ memCode: string }>;
-  searchParams: Promise<{ season?: string }>;
+  searchParams: Promise<{ season?: string; result?: string }>;
+}
+
+type ResultFilter = "all" | "win" | "loss" | "so";
+
+function parseResultFilter(raw: string | undefined): ResultFilter {
+  if (raw === "win" || raw === "loss" || raw === "so") return raw;
+  return "all";
+}
+
+function isShootoutMatch(match: TourMatch, memCode: string): boolean {
+  const own = match.sides.find((s) => s.memCode === memCode);
+  const opp = match.sides.find((s) => s.memCode !== memCode);
+  return (
+    own?.sets !== null &&
+    own?.sets !== undefined &&
+    opp?.sets !== null &&
+    opp?.sets !== undefined &&
+    own.sets === opp.sets &&
+    own.sets === 2
+  );
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -83,6 +103,7 @@ async function HistorySection({
   nameEnShort,
   seasonCode,
   pbaType,
+  resultFilter,
 }: {
   memCode: string;
   playerName: string;
@@ -90,6 +111,7 @@ async function HistorySection({
   nameEnShort: string | null | undefined;
   seasonCode: string;
   pbaType: string;
+  resultFilter: ResultFilter;
 }) {
   const { history, failures } = await trackFailures(async () => {
     const history = await getPlayerMatchHistory({
@@ -102,8 +124,19 @@ async function HistorySection({
     return { history, failures: getRequestFailures() };
   });
 
-  const matches = history.matches.filter((m) => m.sides.some((side) => side.memCode === memCode));
+  const allMatches = history.matches.filter((m) => m.sides.some((side) => side.memCode === memCode));
   const everyTourFailed = history.toursSearched > 0 && history.toursFailed === history.toursSearched;
+
+  const totalWins = allMatches.filter((m) => m.sides.find((s) => s.memCode === memCode)?.won).length;
+  const totalLosses = allMatches.length - totalWins;
+  const totalShootouts = allMatches.filter((m) => isShootoutMatch(m, memCode)).length;
+
+  const matches = allMatches.filter((m) => {
+    if (resultFilter === "win") return Boolean(m.sides.find((s) => s.memCode === memCode)?.won);
+    if (resultFilter === "loss") return !m.sides.find((s) => s.memCode === memCode)?.won;
+    if (resultFilter === "so") return isShootoutMatch(m, memCode);
+    return true;
+  });
 
   // Group chronologically (events arrive newest first from upstream).
   const groups: { code: string; title: string; startDate: string; matches: TourMatch[] }[] = [];
@@ -121,18 +154,17 @@ async function HistorySection({
     group.matches.push(match);
   }
 
-  const wins = matches.filter((m) => m.sides.find((s) => s.memCode === memCode)?.won).length;
-  const losses = matches.length - wins;
-  const winRate = matches.length > 0 ? (wins / matches.length) * 100 : 0;
-  const avgs = matches
+  const allGroupsCount = new Set(allMatches.map((m) => m.tourCode)).size;
+  const winRate = allMatches.length > 0 ? (totalWins / allMatches.length) * 100 : 0;
+  const avgs = allMatches
     .map((m) => m.sides.find((s) => s.memCode === memCode)?.average)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
   const meanAvg = avgs.length > 0 ? avgs.reduce((sum, v) => sum + v, 0) / avgs.length : null;
-  const bestHr = matches.reduce((best, m) => {
+  const bestHr = allMatches.reduce((best, m) => {
     const hr = m.sides.find((s) => s.memCode === memCode)?.highRun ?? 0;
     return hr > best ? hr : best;
   }, 0);
-  const recentForm = matches.slice(0, 5);
+  const recentForm = allMatches.slice(0, 5);
 
   return (
     <>
@@ -142,12 +174,12 @@ async function HistorySection({
           title="The scoring terminal did not answer"
           description="None of the season's tours could be searched. Please retry."
         />
-      ) : matches.length === 0 && failures.length > 0 ? (
+      ) : allMatches.length === 0 && failures.length > 0 ? (
         <EmptyState
           title="This season could not be read completely"
           description="The data service did not answer for every read, so an empty table here is not proof of zero matches."
         />
-      ) : matches.length === 0 ? (
+      ) : allMatches.length === 0 ? (
         <EmptyState
           title={
             history.searchTerm
@@ -165,14 +197,14 @@ async function HistorySection({
           {/* Season summary bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5 sm:px-5">
             <dl className="flex flex-wrap gap-x-7 gap-y-2">
-              <Stat label="Events" value={String(groups.length)} />
+              <Stat label="Events" value={String(allGroupsCount)} />
               <Stat
                 label="Record"
                 value={
                   <span>
-                    <span className="text-emerald-600 dark:text-emerald-400">{wins}W</span>
-                    <span className="mx-1 text-muted-foreground/60">–</span>
-                    <span className="text-muted-foreground">{losses}L</span>
+                    <span className="text-emerald-700 dark:text-emerald-400">{totalWins}W</span>
+                    <span className="mx-1 text-muted-foreground">–</span>
+                    <span className="text-rose-700 dark:text-rose-400">{totalLosses}L</span>
                   </span>
                 }
               />
@@ -190,17 +222,17 @@ async function HistorySection({
                     const own = m.sides.find((s) => s.memCode === memCode);
                     const opp = m.sides.find((s) => s.memCode !== memCode);
                     const won = Boolean(own?.won);
-                    const href = `/matches/${m.pstCode}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
+                    const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
                     return (
                       <Link
                         key={`form-${m.tourCode}-${m.pstCode}`}
                         href={href}
                         title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
                         className={cn(
-                          "mono inline-grid h-5 w-5 place-items-center rounded text-[10.5px] font-bold transition-opacity hover:no-underline hover:opacity-80",
+                          "mono inline-grid h-7 w-7 place-items-center rounded text-[10.5px] font-bold transition-opacity hover:no-underline hover:opacity-80 sm:h-5 sm:w-5",
                           won
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                            : "bg-secondary text-muted-foreground",
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
                         )}
                       >
                         {won ? "W" : "L"}
@@ -212,137 +244,182 @@ async function HistorySection({
             )}
           </div>
 
-          {/* Matches grouped by tournament */}
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="stat-table">
-              <thead>
-                <tr>
-                  <th scope="col" className="!text-left">Round</th>
-                  <th scope="col" className="!text-left">Opponent</th>
-                  <th scope="col" className="!text-center">Result</th>
-                  <th scope="col">Sets</th>
-                  <th scope="col">Avg</th>
-                  <th scope="col" className="hidden sm:table-cell">HR</th>
-                  <th scope="col" className="hidden md:table-cell">Date (KST)</th>
-                  <th scope="col" className="!w-9 !text-right">Card</th>
-                </tr>
-              </thead>
-              {groups.map((group) => {
-                const groupWins = group.matches.filter(
-                  (m) => m.sides.find((s) => s.memCode === memCode)?.won,
-                ).length;
-                const groupLosses = group.matches.length - groupWins;
-                const stage = furthestStageLabel(group.matches, memCode);
-                const tourDate = group.startDate ? fmtDate(group.startDate) : "";
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <FilterRow
+              label="Result"
+              basePath={`/players/${encodeURIComponent(memCode)}/matches`}
+              paramKey="result"
+              active={resultFilter}
+              params={{ season: seasonCode }}
+              options={[
+                { value: "all", label: "All", count: allMatches.length },
+                { value: "win", label: "Wins", count: totalWins },
+                { value: "loss", label: "Losses", count: totalLosses },
+                { value: "so", label: "Shootouts", count: totalShootouts },
+              ]}
+            />
+            {resultFilter !== "all" && (
+              <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                Showing {matches.length} of {allMatches.length} matches
+              </p>
+            )}
+          </div>
 
-                return (
-                  <tbody key={group.code}>
-                    <tr className="stat-group-row">
-                      <td colSpan={8}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="truncate text-[13px] font-semibold text-foreground">
-                              {group.title}
-                            </span>
-                            {tourDate && tourDate !== "—" && (
-                              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                                · {tourDate}
+          {matches.length === 0 ? (
+            <EmptyState
+              title="No matches match this filter"
+              description={`No ${resultFilter === "win" ? "wins" : resultFilter === "loss" ? "losses" : "shootout matches"} recorded for ${playerName} in this season.`}
+              action={
+                <Link
+                  href={`/players/${encodeURIComponent(memCode)}/matches?season=${encodeURIComponent(seasonCode)}`}
+                  className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
+                >
+                  Show all matches
+                </Link>
+              }
+            />
+          ) : (
+            /* Matches grouped by tournament */
+            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+              <table className="stat-table">
+                <thead>
+                  <tr>
+                    <th scope="col" className="!text-left">Round</th>
+                    <th scope="col" className="!text-left">Opponent</th>
+                    <th scope="col" className="!text-center">Result</th>
+                    <th scope="col">Sets</th>
+                    <th scope="col">Avg</th>
+                    <th scope="col" className="hidden sm:table-cell">HR</th>
+                    <th scope="col" className="hidden md:table-cell">Date (KST)</th>
+                    <th scope="col" className="!w-9 !text-right">Card</th>
+                  </tr>
+                </thead>
+                {groups.map((group) => {
+                  const groupWins = group.matches.filter(
+                    (m) => m.sides.find((s) => s.memCode === memCode)?.won,
+                  ).length;
+                  const groupLosses = group.matches.length - groupWins;
+                  const stage = furthestStageLabel(group.matches, memCode);
+                  const tourDate = group.startDate ? fmtDate(group.startDate) : "";
+
+                  return (
+                    <tbody key={group.code}>
+                      <tr className="stat-group-row">
+                        <td colSpan={8}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="truncate text-[13px] font-semibold text-foreground">
+                                {group.title}
                               </span>
-                            )}
+                              {tourDate && tourDate !== "—" && (
+                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                  · {tourDate}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums">
+                              {stage && (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 font-semibold",
+                                    stage.isChampion
+                                      ? "text-amber-700 dark:text-amber-400"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {stage.isChampion && <Trophy className="h-3 w-3" aria-hidden="true" />}
+                                  {stage.label}
+                                </span>
+                              )}
+                              <span className="text-border">·</span>
+                              <span className="font-semibold text-foreground">
+                                {groupWins}W–{groupLosses}L
+                              </span>
+                            </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums">
-                            {stage && (
+                        </td>
+                      </tr>
+                      {group.matches.map((match) => {
+                        const own = match.sides.find((side) => side.memCode === memCode);
+                        const opponent = match.sides.find((side) => side.memCode !== memCode);
+                        if (!own) return null;
+                        const href = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
+                        const isShootout = isShootoutMatch(match, memCode);
+
+                        return (
+                          <tr key={`${match.tourCode}-${match.pstCode}`} className="group">
+                            <td className="!text-left whitespace-nowrap text-xs font-medium text-muted-foreground">
+                              {match.round || "—"}
+                            </td>
+                            <td className="!text-left text-[13px] font-medium text-foreground">
+                              {opponent?.memCode ? (
+                                <Link
+                                  href={`/players/${encodeURIComponent(opponent.memCode)}`}
+                                  className="-my-2 inline-flex min-h-10 items-center hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
+                                >
+                                  {opponent.name}
+                                </Link>
+                              ) : (
+                                <span>{opponent?.name ?? "—"}</span>
+                              )}
+                            </td>
+                            <td className="!text-center">
                               <span
                                 className={cn(
-                                  "inline-flex items-center gap-1 font-semibold",
-                                  stage.isChampion
-                                    ? "text-amber-600 dark:text-amber-400"
-                                    : "text-muted-foreground",
+                                  "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
+                                  own.won
+                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
                                 )}
                               >
-                                {stage.isChampion && <Trophy className="h-3 w-3" aria-hidden="true" />}
-                                {stage.label}
+                                {own.won ? "W" : "L"}
                               </span>
-                            )}
-                            <span className="text-border">·</span>
-                            <span className="font-semibold text-foreground">
-                              {groupWins}W–{groupLosses}L
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                    {group.matches.map((match) => {
-                      const own = match.sides.find((side) => side.memCode === memCode);
-                      const opponent = match.sides.find((side) => side.memCode !== memCode);
-                      if (!own) return null;
-                      const href = `/matches/${match.pstCode}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
-                      const isShootout =
-                        own.sets !== null &&
-                        opponent?.sets !== null &&
-                        opponent?.sets !== undefined &&
-                        own.sets === opponent.sets &&
-                        own.sets === 2;
-
-                      return (
-                        <tr key={`${match.tourCode}-${match.pstCode}`} className="group">
-                          <td className="!text-left whitespace-nowrap text-xs font-medium text-muted-foreground">
-                            {match.round || "—"}
-                          </td>
-                          <td className="!text-left text-[13px] font-medium text-foreground">
-                            <Link href={href} className="hover:text-[var(--pba)] hover:underline">
-                              {opponent?.name ?? "—"}
-                            </Link>
-                          </td>
-                          <td className="!text-center">
-                            <span
-                              className={cn(
-                                "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
-                                own.won
-                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                                  : "bg-secondary text-muted-foreground",
-                              )}
-                            >
-                              {own.won ? "W" : "L"}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">
-                            {own.sets}–{opponent?.sets ?? "—"}
-                            {isShootout && (
-                              <span
-                                title="Decided by sudden-death shootout (2–2 tie)"
-                                className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase text-amber-700 dark:text-amber-300"
+                            </td>
+                            <td className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">
+                              <Link
+                                href={href}
+                                className="-my-2 inline-flex min-h-10 items-center text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
                               >
-                                SO
-                              </span>
-                            )}
-                          </td>
-                          <td className="font-mono tabular-nums text-muted-foreground">
-                            {average(own.average)}
-                          </td>
-                          <td className="hidden font-mono tabular-nums text-muted-foreground sm:table-cell">
-                            {own.highRun ?? "—"}
-                          </td>
-                          <td className="hidden whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground md:table-cell">
-                            {shortDateCell(match)}
-                          </td>
-                          <td className="!text-right">
-                            <Link
-                              href={href}
-                              aria-label={`${match.tourTitle}, ${match.round}: ${own.won ? "won" : "lost"} against ${opponent?.name ?? "unknown"}`}
-                              className="inline-flex items-center justify-end text-muted-foreground transition-colors hover:text-foreground"
-                            >
-                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Link>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                );
-              })}
-            </table>
-          </div>
+                                <span>
+                                  {own.sets ?? "—"}–{opponent?.sets ?? "—"}
+                                </span>
+                                {isShootout && (
+                                  <span
+                                    title="Decided by sudden-death shootout (2–2 tie)"
+                                    className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase text-amber-800 dark:text-amber-300"
+                                  >
+                                    SO
+                                  </span>
+                                )}
+                              </Link>
+                            </td>
+                            <td className="font-mono tabular-nums text-muted-foreground">
+                              {average(own.average)}
+                            </td>
+                            <td className="hidden font-mono tabular-nums text-muted-foreground sm:table-cell">
+                              {own.highRun ?? "—"}
+                            </td>
+                            <td className="hidden whitespace-nowrap font-mono text-xs tabular-nums text-muted-foreground md:table-cell">
+                              {shortDateCell(match)}
+                            </td>
+                            <td className="!text-right">
+                              <Link
+                                href={href}
+                                aria-label={`Open scorecard: ${match.tourTitle}, ${match.round} (${own.won ? "won" : "lost"} against ${opponent?.name ?? "unknown"})`}
+                                className="-my-2 inline-flex min-h-10 min-w-10 items-center justify-end text-muted-foreground transition-colors hover:text-foreground sm:my-0 sm:min-h-0 sm:min-w-0"
+                              >
+                                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  );
+                })}
+              </table>
+            </div>
+          )}
 
           {history.partial && (
             <p className="mt-3 text-xs text-muted-foreground">
@@ -357,7 +434,7 @@ async function HistorySection({
 
 export default async function PlayerMatchesPage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
-  const { season: seasonParam } = await searchParams;
+  const { season: seasonParam, result: resultParam } = await searchParams;
 
   const [raw, seasons, currentSeason] = await Promise.all([
     getPlayerCached(memCode),
@@ -371,6 +448,7 @@ export default async function PlayerMatchesPage({ params, searchParams }: PagePr
     seasonParam && seasons.some((s) => s.SeasonCode === seasonParam)
       ? seasonParam
       : currentSeason.SeasonCode;
+  const resultFilter = parseResultFilter(resultParam);
 
   return (
     <>
@@ -386,18 +464,18 @@ export default async function PlayerMatchesPage({ params, searchParams }: PagePr
         <div className="flex flex-wrap items-center justify-between gap-3">
           <FilterRow
             label="Season"
-            basePath={`/players/${memCode}/matches`}
+            basePath={`/players/${encodeURIComponent(memCode)}/matches`}
             paramKey="season"
             active={seasonCode}
-            params={{}}
-            options={seasons.slice(0, 5).map((s) => ({
+            params={{ result: resultFilter !== "all" ? resultFilter : undefined }}
+            options={seasons.map((s) => ({
               value: s.SeasonCode,
               label: s.SeasonTitle || s.SeasonCode,
             }))}
           />
           <Link
-            href={`/players/${memCode}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline"
+            href={`/players/${encodeURIComponent(memCode)}?season=${encodeURIComponent(seasonCode)}`}
+            className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to profile
@@ -406,7 +484,7 @@ export default async function PlayerMatchesPage({ params, searchParams }: PagePr
       </PageHeader>
 
       <div className="wrap py-5">
-        <Suspense key={`${memCode}-${seasonCode}`} fallback={<HistorySkeleton />}>
+        <Suspense key={`${memCode}-${seasonCode}-${resultFilter}`} fallback={<HistorySkeleton />}>
           <HistorySection
             memCode={memCode}
             playerName={player.name}
@@ -414,6 +492,7 @@ export default async function PlayerMatchesPage({ params, searchParams }: PagePr
             nameEnShort={raw.PlayerNameENShort}
             seasonCode={seasonCode}
             pbaType={statLeagueCode(player.league)}
+            resultFilter={resultFilter}
           />
         </Suspense>
       </div>

@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import { getRequestFailures } from "@/lib/pba/failures";
 import { cn } from "@/components/ui/primitives";
 
@@ -12,16 +13,16 @@ export function DataStatus({
     <div
       role="status"
       className={cn(
-        "mt-4 rounded-[6px] border border-gold-400/35 bg-gold-400/[0.08] px-3.5 py-2.5",
+        "mt-4 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5",
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-        <span className="inline-flex items-center gap-1.5 font-bold text-gold-300">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" aria-hidden="true" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
           Partial data
         </span>
-        <span className="text-fog-300">
+        <span className="text-muted-foreground">
           {failures.length === 1
             ? "One upstream feed did not respond, so part of this page may be missing."
             : `${failures.length} upstream feeds did not respond, so parts of this page may be missing.`}
@@ -30,9 +31,10 @@ export function DataStatus({
           href="https://www.pbatour.org/en/index"
           target="_blank"
           rel="noreferrer noopener"
-          className="font-semibold text-gold-300 underline-offset-2 hover:underline"
+          className="font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
         >
-          Check pbatour.org ↗
+          Check pbatour.org <span aria-hidden="true">↗</span>
+          <span className="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>

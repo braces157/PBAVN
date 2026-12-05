@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { MatchSet, MatchTotalRow, SetInnings } from "@/lib/pba/scoreboard-parse";
+import { AlertTriangle, RefreshCw } from "lucide-react";
+import type { MatchSet, SetInnings } from "@/lib/pba/scoreboard-parse";
+import { totalLabel, type ComparisonRow } from "@/lib/match";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ProgressionChart, type ProgressionSeries } from "./match/progression-chart";
 
 interface LiveDetailPayload {
   pstCode: string;
   sets: MatchSet[];
-  totals: MatchTotalRow[];
+  totals: ComparisonRow[];
   latestSetNo: number;
   displaySetNo?: number;
   latestTarget: number | null;
@@ -31,20 +35,28 @@ export function LiveArenaAnalytics({
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
   const [detail, setDetail] = useState<LiveDetailPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const lastFreshTickRef = useRef(freshTick);
 
+  // Immediately clear stale Table-1 data whenever the selected match switches.
   useEffect(() => {
+    setDetail(null);
     setSelectedSet(null);
+    setError(false);
   }, [pstCode]);
 
   useEffect(() => {
     if (!pstCode) {
       setDetail(null);
+      setError(false);
+      setLoading(false);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
-    const isFresh = freshTick !== lastFreshTickRef.current;
+    setError(false);
+    const isFresh = freshTick !== lastFreshTickRef.current || retryTick > 0;
     lastFreshTickRef.current = freshTick;
     const setQuery = selectedSet !== null ? `&set=${selectedSet}` : "";
     const freshQuery = isFresh ? "&fresh=1" : "";
@@ -52,34 +64,67 @@ export function LiveArenaAnalytics({
       cache: "no-store",
       signal: controller.signal,
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: LiveDetailPayload | null) => {
-        if (!controller.signal.aborted && data) setDetail(data);
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<LiveDetailPayload>;
       })
-      .catch(() => undefined)
+      .then((data) => {
+        if (!controller.signal.aborted && data) {
+          setDetail(data);
+          setError(false);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted && (err as Error)?.name !== "AbortError") {
+          setError(true);
+        }
+      })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
-  }, [pstCode, refreshKey, selectedSet, freshTick]);
+  }, [pstCode, refreshKey, selectedSet, freshTick, retryTick]);
 
-  const rows = detail?.innings?.rows ?? [];
-  const target = detail?.latestTarget ?? 15;
-  const p1 = detail?.innings?.players?.[0] || playerNames[0];
-  const p2 = detail?.innings?.players?.[1] || playerNames[1];
-  const shownSetNo = detail?.displaySetNo || detail?.latestSetNo || 0;
+  // Never render prior table's payload under a newly selected match even on the first frame.
+  const activeDetail = detail && detail.pstCode === pstCode ? detail : null;
+  const rows = activeDetail?.innings?.rows ?? [];
+  const target = activeDetail?.latestTarget ?? 15;
+  const p1 = activeDetail?.innings?.players?.[0] || playerNames[0];
+  const p2 = activeDetail?.innings?.players?.[1] || playerNames[1];
+  const shownSetNo = activeDetail?.displaySetNo || activeDetail?.latestSetNo || 0;
   const isPriorFallback =
     selectedSet === null &&
-    Boolean(detail?.latestSetNo && detail?.displaySetNo && detail.displaySetNo < detail.latestSetNo);
-  const setList = detail?.sets ?? [];
-  const totals = detail?.totals ?? [];
+    Boolean(
+      activeDetail?.latestSetNo &&
+        activeDetail?.displaySetNo &&
+        activeDetail.displaySetNo < activeDetail.latestSetNo,
+    );
+  const setList = activeDetail?.sets ?? [];
+  const totals = activeDetail?.totals ?? [];
+
+  const series: ProgressionSeries[] = [
+    {
+      name: p1,
+      tone: "text-zinc-900 dark:text-zinc-100",
+      values: rows.map((r) => r.sides[0]?.total ?? 0),
+      runs: rows.map((r) => (r.sides[0]?.onePoint ?? 0) + (r.sides[0]?.twoPoint ?? 0) * 2),
+      twoPoints: rows.map((r) => r.sides[0]?.twoPoint ?? 0),
+    },
+    {
+      name: p2,
+      tone: "text-red-700 dark:text-red-400",
+      values: rows.map((r) => r.sides[1]?.total ?? 0),
+      runs: rows.map((r) => (r.sides[1]?.onePoint ?? 0) + (r.sides[1]?.twoPoint ?? 0) * 2),
+      twoPoints: rows.map((r) => r.sides[1]?.twoPoint ?? 0),
+    },
+  ];
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-2.5">
         <Tabs value={tab} onValueChange={(v) => setTab(v as AnalyticsTab)}>
-          <TabsList>
+          <TabsList className="h-auto">
             <TabsTrigger value="race">Point Race</TabsTrigger>
             <TabsTrigger value="stats">H2H Stats</TabsTrigger>
             <TabsTrigger value="innings">Inning Log</TabsTrigger>
@@ -95,7 +140,7 @@ export function LiveArenaAnalytics({
                     key={s.setNo}
                     type="button"
                     onClick={() => setSelectedSet(s.setNo)}
-                    className={`mono cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                    className={`mono inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded px-2.5 py-1 text-xs font-medium transition-colors sm:min-h-[28px] sm:min-w-[28px] sm:px-2 sm:py-0.5 sm:text-[11px] ${
                       active
                         ? "bg-foreground text-background"
                         : "bg-background text-muted-foreground hover:text-foreground"
@@ -110,7 +155,7 @@ export function LiveArenaAnalytics({
           <span className="text-xs text-muted-foreground">
             {shownSetNo
               ? isPriorFallback
-                ? `Showing Set ${shownSetNo} (Set ${detail?.latestSetNo} inning sheet pending)`
+                ? `Showing Set ${shownSetNo} (Set ${activeDetail?.latestSetNo} inning sheet pending)`
                 : `Set ${shownSetNo} turn-by-turn`
               : "Live match telemetry"}
           </span>
@@ -118,49 +163,115 @@ export function LiveArenaAnalytics({
       </div>
 
       <div className="p-4">
+        {error && activeDetail && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+              Telemetry refresh failed — showing last loaded set.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRetryTick((n) => n + 1)}
+              className="h-auto min-h-[34px] px-2.5 text-xs sm:min-h-[28px]"
+            >
+              <RefreshCw className="size-3" />
+              Retry
+            </Button>
+          </div>
+        )}
+
         {!pstCode ? (
-          <p className="text-[12.5px] text-[var(--ink-3)]">
+          <p className="text-[12.5px] text-muted-foreground">
             Turn-by-turn charts are available for individual tour scorecards.
           </p>
-        ) : loading && !detail ? (
-          <div className="h-[168px] animate-pulse rounded-md bg-[var(--surface-2)]" aria-hidden="true" />
+        ) : loading && !activeDetail ? (
+          <div className="h-[188px] animate-pulse rounded-lg bg-secondary" aria-hidden="true" />
+        ) : error && !activeDetail ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 px-4 py-4 text-xs"
+          >
+            <div className="flex items-center gap-2 text-foreground">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <span>Could not load turn-by-turn telemetry for this table.</span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRetryTick((n) => n + 1)}
+              className="h-auto min-h-[38px] sm:min-h-[32px]"
+            >
+              <RefreshCw className="size-3.5" />
+              Retry
+            </Button>
+          </div>
         ) : rows.length === 0 && tab === "stats" && totals.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="stat-table">
               <thead>
                 <tr>
-                  <th className="!text-left">{p1}</th>
+                  <th className="!text-left text-zinc-900 dark:text-zinc-100">{p1}</th>
                   <th className="text-center">Match stat</th>
-                  <th className="text-right">{p2}</th>
+                  <th className="text-right text-red-700 dark:text-red-400">{p2}</th>
                 </tr>
               </thead>
               <tbody>
                 {totals.map((row) => (
                   <tr key={row.label}>
-                    <td className="mono !text-left font-medium text-foreground">{row.left}</td>
-                    <td className="text-center text-xs text-muted-foreground">{row.label}</td>
-                    <td className="mono text-right font-medium text-foreground">{row.right}</td>
+                    <td
+                      className={`mono !text-left ${
+                        row.better === "left"
+                          ? "font-semibold text-zinc-900 dark:text-zinc-100"
+                          : "font-medium text-muted-foreground"
+                      }`}
+                    >
+                      {row.left}
+                    </td>
+                    <td className="text-center text-xs text-muted-foreground">
+                      {totalLabel(row.label)}
+                    </td>
+                    <td
+                      className={`mono text-right ${
+                        row.better === "right"
+                          ? "font-semibold text-red-700 dark:text-red-400"
+                          : "font-medium text-muted-foreground"
+                      }`}
+                    >
+                      {row.right}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : rows.length === 0 ? (
-          <p className="text-[12.5px] text-[var(--ink-3)]">
+          <p className="text-[12.5px] text-muted-foreground">
             Live turn-by-turn inning data has not been published by the scoring terminal for this set yet.
           </p>
         ) : tab === "race" ? (
-          <PointRaceSvg rows={rows} p1={p1} p2={p2} target={target} />
+          <div className={loading ? "opacity-65 transition-opacity" : undefined}>
+            <ProgressionChart series={series} target={target} innings={rows.length} />
+          </div>
         ) : tab === "stats" ? (
-          <StatCompareBars rows={rows} />
+          <StatCompareBars rows={rows} p1={p1} p2={p2} />
         ) : (
           <div className="overflow-x-auto">
             <table className="stat-table">
               <thead>
                 <tr>
-                  <th>Inn</th>
-                  <th className="text-right">{p1}</th>
-                  <th className="text-right">{p2}</th>
+                  <th>
+                    <abbr title="Inning" className="cursor-help no-underline">
+                      Inn
+                    </abbr>
+                  </th>
+                  <th className="text-right text-zinc-900 dark:text-zinc-100">{p1}</th>
+                  <th className="text-right text-red-700 dark:text-red-400">{p2}</th>
                   <th className="text-left">Highlight</th>
                 </tr>
               </thead>
@@ -180,13 +291,13 @@ export function LiveArenaAnalytics({
                       <td className="num font-semibold">{row.inning}</td>
                       <td className="num text-right">
                         +{pts1}{" "}
-                        <span className="text-[var(--ink-3)]">({s1?.total ?? 0})</span>
+                        <span className="text-muted-foreground">({s1?.total ?? 0})</span>
                       </td>
                       <td className="num text-right">
                         +{pts2}{" "}
-                        <span className="text-[var(--ink-3)]">({s2?.total ?? 0})</span>
+                        <span className="text-muted-foreground">({s2?.total ?? 0})</span>
                       </td>
-                      <td className="text-left text-[var(--ink-2)]">
+                      <td className="text-left text-muted-foreground">
                         {notes.length > 0 ? notes.join(" · ") : "—"}
                       </td>
                     </tr>
@@ -201,109 +312,15 @@ export function LiveArenaAnalytics({
   );
 }
 
-function PointRaceSvg({
+function StatCompareBars({
   rows,
   p1,
   p2,
-  target,
 }: {
   rows: SetInnings["rows"];
   p1: string;
   p2: string;
-  target: number;
 }) {
-  const pts1 = [{ inn: 0, val: 0, bank: false, hr: false }];
-  const pts2 = [{ inn: 0, val: 0, bank: false, hr: false }];
-  for (const r of rows) {
-    const s1 = r.sides[0];
-    const s2 = r.sides[1];
-    const g1 = (s1?.onePoint ?? 0) + (s1?.twoPoint ?? 0) * 2;
-    const g2 = (s2?.onePoint ?? 0) + (s2?.twoPoint ?? 0) * 2;
-    pts1.push({ inn: r.inning, val: s1?.total ?? 0, bank: (s1?.twoPoint ?? 0) > 0, hr: g1 >= 5 });
-    pts2.push({ inn: r.inning, val: s2?.total ?? 0, bank: (s2?.twoPoint ?? 0) > 0, hr: g2 >= 5 });
-  }
-
-  const W = 620;
-  const H = 170;
-  const padL = 34;
-  const padR = 16;
-  const padT = 14;
-  const padB = 26;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const maxX = Math.max(rows.length, 5);
-  const maxY = Math.max(target, pts1.at(-1)?.val ?? 0, pts2.at(-1)?.val ?? 0, 1);
-  const xOf = (i: number) => padL + (i / maxX) * plotW;
-  const yOf = (v: number) => padT + plotH - (Math.min(v, maxY) / maxY) * plotH;
-
-  const path1 = pts1.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(p.inn).toFixed(1)},${yOf(p.val).toFixed(1)}`).join(" ");
-  const path2 = pts2.map((p, i) => `${i === 0 ? "M" : "L"}${xOf(p.inn).toFixed(1)},${yOf(p.val).toFixed(1)}`).join(" ");
-  const gridY = [0, Math.round(maxY / 3), Math.round((2 * maxY) / 3), maxY];
-
-  return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-        <div className="flex items-center gap-4">
-          <strong style={{ color: "var(--pba)" }}>
-            {p1} ({pts1.at(-1)?.val ?? 0})
-          </strong>
-          <strong className="text-[var(--ink)]">
-            {p2} ({pts2.at(-1)?.val ?? 0})
-          </strong>
-        </div>
-        <span className="text-[var(--ink-3)]">Gold = 2pt bank · Red = 5+ high run</span>
-      </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="block h-auto w-full"
-        role="img"
-        aria-label={`Point race chart: ${p1} ${pts1.at(-1)?.val ?? 0} vs ${p2} ${pts2.at(-1)?.val ?? 0}`}
-      >
-        {gridY.map((g) => (
-          <g key={g}>
-            <line
-              x1={padL}
-              y1={yOf(g)}
-              x2={W - padR}
-              y2={yOf(g)}
-              stroke="var(--line)"
-              strokeDasharray={g === maxY ? "4 3" : undefined}
-            />
-            <text x={padL - 8} y={yOf(g) + 3.5} textAnchor="end" fontSize="10" fill="var(--ink-3)">
-              {g}
-            </text>
-          </g>
-        ))}
-        <path d={path2} fill="none" stroke="var(--ink-2)" strokeWidth="2.3" />
-        <path d={path1} fill="none" stroke="var(--pba)" strokeWidth="2.7" />
-        {pts2.slice(1).map((p) => (
-          <circle
-            key={`2-${p.inn}`}
-            cx={xOf(p.inn)}
-            cy={yOf(p.val)}
-            r={p.hr ? 5 : p.bank ? 4.5 : 3}
-            fill={p.hr ? "var(--live)" : p.bank ? "var(--gold-bright)" : "var(--ink-2)"}
-            stroke="var(--surface)"
-            strokeWidth="1.5"
-          />
-        ))}
-        {pts1.slice(1).map((p) => (
-          <circle
-            key={`1-${p.inn}`}
-            cx={xOf(p.inn)}
-            cy={yOf(p.val)}
-            r={p.hr ? 5 : p.bank ? 4.5 : 3}
-            fill={p.hr ? "var(--live)" : p.bank ? "var(--gold-bright)" : "var(--pba)"}
-            stroke="var(--surface)"
-            strokeWidth="1.5"
-          />
-        ))}
-      </svg>
-    </div>
-  );
-}
-
-function StatCompareBars({ rows }: { rows: SetInnings["rows"] }) {
   const inn = Math.max(rows.length, 1);
   let p1Pts = 0;
   let p2Pts = 0;
@@ -343,21 +360,55 @@ function StatCompareBars({ rows }: { rows: SetInnings["rows"] }) {
 
   return (
     <div className="stat-compare-list">
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 text-xs font-semibold text-foreground">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+          <span
+            className="inline-block size-2.5 shrink-0 rounded-full border border-zinc-600/80 bg-white shadow-xs dark:border-white/40"
+            aria-hidden="true"
+          />
+          <span className="truncate">{p1}</span>
+        </span>
+        <span className="inline-flex min-w-0 items-center justify-end gap-1.5 text-right text-red-700 dark:text-red-400">
+          <span className="truncate">{p2}</span>
+          <span
+            className="inline-block size-2.5 shrink-0 rounded-full bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500"
+            aria-hidden="true"
+          />
+        </span>
+      </div>
       {metrics.map((m) => {
         const total = Math.max(m.v1 + m.v2, 0.001);
         return (
           <div key={m.label}>
             <div className="sc-nums">
-              <strong className="text-[var(--ink)]">{m.fmt(m.v1)}</strong>
-              <span className="text-[11.5px] font-semibold text-[var(--ink-3)]">{m.label}</span>
-              <strong className="text-[var(--ink)]">{m.fmt(m.v2)}</strong>
+              <strong
+                className={
+                  m.v1 > m.v2 ? "text-zinc-900 dark:text-zinc-100" : "text-muted-foreground"
+                }
+              >
+                {m.fmt(m.v1)}
+              </strong>
+              <span className="text-[11.5px] font-semibold text-muted-foreground">{m.label}</span>
+              <strong
+                className={
+                  m.v2 > m.v1 ? "text-red-700 dark:text-red-400" : "text-muted-foreground"
+                }
+              >
+                {m.fmt(m.v2)}
+              </strong>
             </div>
             <div className="sc-bars">
               <div className="sc-track-l">
-                <div className="sc-fill-l" style={{ width: `${Math.round((m.v1 / total) * 100)}%` }} />
+                <div
+                  className="h-full bg-zinc-800 transition-[width] duration-300 dark:bg-zinc-100"
+                  style={{ width: `${Math.round((m.v1 / total) * 100)}%` }}
+                />
               </div>
               <div className="sc-track-r">
-                <div className="sc-fill-r" style={{ width: `${Math.round((m.v2 / total) * 100)}%` }} />
+                <div
+                  className="h-full bg-red-600 transition-[width] duration-300 dark:bg-red-500"
+                  style={{ width: `${Math.round((m.v2 / total) * 100)}%` }}
+                />
               </div>
             </div>
           </div>

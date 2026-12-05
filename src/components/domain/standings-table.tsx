@@ -11,6 +11,7 @@ export function StandingsTable({
   compact = false,
   season,
   round,
+  mode = "round",
 }: {
   rows: TeamStanding[];
   limit?: number;
@@ -18,6 +19,7 @@ export function StandingsTable({
   compact?: boolean;
   season?: string;
   round?: string;
+  mode?: "round" | "overall" | "postseason";
 }) {
   const visible = typeof limit === "number" ? rows.slice(0, limit) : rows;
   const hasDraws = visible.some((team) => team.draws > 0);
@@ -50,7 +52,7 @@ export function StandingsTable({
             </th>
             {!compact && <th scope="col" title="Sets won – lost">Sets</th>}
             {!compact && (
-              <th scope="col" className="hidden sm:table-cell" title="Set differential (won minus lost)">
+              <th scope="col" title="Set differential (won minus lost)">
                 ±
               </th>
             )}
@@ -87,7 +89,7 @@ export function StandingsTable({
                     className="flex items-center gap-2.5 transition-colors hover:text-[var(--pba)]"
                   >
                     <TeamLogo src={team.logo} name={team.name} size="xs" />
-                    <span className="block min-w-0 max-w-[165px] truncate text-sm font-medium text-foreground group-hover:text-[var(--pba)] sm:max-w-none">
+                    <span className="block min-w-0 max-w-[132px] truncate text-sm font-medium text-foreground group-hover:text-[var(--pba)] sm:max-w-none">
                       <span className="sm:hidden">{team.shortName || team.name}</span>
                       <span className="hidden sm:inline">{team.name}</span>
                     </span>
@@ -112,12 +114,10 @@ export function StandingsTable({
                 {!compact && (
                   <td
                     className={cn(
-                      "mono hidden sm:table-cell",
+                      "mono whitespace-nowrap",
                       setDiff > 0
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : setDiff < 0
-                          ? "text-muted-foreground"
-                          : "text-muted-foreground/70",
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-muted-foreground",
                     )}
                   >
                     {setDiff > 0 ? `+${setDiff}` : setDiff}
@@ -138,9 +138,15 @@ export function StandingsTable({
           })}
         </tbody>
       </table>
-      {!compact && !hasDraws && visible.length > 0 && (
+      {!compact && visible.length > 0 && (
         <p className="border-t border-border/60 bg-secondary/20 px-4 py-2 text-[11px] text-muted-foreground">
-          #1 wins the round and clinches Postseason · 4–0/1/2 = 3 pts · 4–3 = 2–1 pts · Tiebreakers: Set ratio → Point ratio.
+          {mode === "overall"
+            ? "Cumulative season table · Round winners clinch Postseason; duplicate winners open Wild Cards by overall rank · Tiebreakers: Set ratio → Point ratio."
+            : mode === "postseason"
+              ? "Postseason table · 4–0/1/2 = 3 pts · 4–3 = 2–1 pts · Tiebreakers: Set ratio → Point ratio."
+              : hasDraws
+                ? "#1 wins the round and clinches Postseason · Tiebreakers: Set ratio → Point ratio."
+                : "#1 wins the round and clinches Postseason · 4–0/1/2 = 3 pts · 4–3 = 2–1 pts · Tiebreakers: Set ratio → Point ratio."}
         </p>
       )}
     </div>
