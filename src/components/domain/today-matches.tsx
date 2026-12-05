@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Radio } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import type { DayBoard, DayMatch, MatchState } from "@/lib/pba/matches-on-day";
 import { leagueShort } from "@/lib/normalize";
-import { leagueTagTone } from "./scoreboard";
+import { circuitTone } from "@/lib/circuit-tone";
 
 export function TodayMatches({
   board,
@@ -16,17 +17,17 @@ export function TodayMatches({
   if (board.matches.length === 0) {
     return (
       <div className={cn("px-4 py-6 text-center", className)}>
-        <p className="text-[13px] font-medium text-fog-300">
+        <p className="text-[13px] font-medium text-foreground">
           {board.partial
             ? "Live match feed did not respond completely for this date."
             : "No matches recorded for this date."}
         </p>
         {board.events.length > 0 && (
-          <p className="mt-1.5 text-[12px] text-fog-450">
+          <p className="mt-1.5 text-[12px] text-muted-foreground">
             Active event:{" "}
             <Link
               href={`/schedule/${board.events[0].id}`}
-              className="font-semibold text-carom-300 hover:underline"
+              className="font-semibold text-[var(--pba)] hover:underline"
             >
               {board.events[0].title}
             </Link>
@@ -51,35 +52,35 @@ export function TodayMatches({
   }
 
   return (
-    <div className={cn("divide-y divide-ink-750", className)}>
+    <div className={cn("divide-y divide-border", className)}>
       {groups.map((group) => (
         <section key={group.key}>
           {group.event && (
-            <header className="flex items-center justify-between gap-2 border-b border-ink-800 bg-ink-850/75 px-3.5 py-2">
+            <header className="flex items-center justify-between gap-2 border-b border-border bg-secondary/60 px-3.5 py-2">
               <Link
                 href={`/schedule/${group.event.id}`}
-                className="flex min-w-0 items-center gap-2 transition-colors hover:text-carom-300"
+                className="flex min-w-0 items-center gap-2 transition-colors hover:text-[var(--pba)]"
               >
                 <span
                   className={cn(
-                    "shrink-0 rounded-[4px] border border-ink-700 bg-ink-900 px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-[0.06em]",
-                    leagueTagTone(group.event.league),
+                    "shrink-0 rounded-[4px] border px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-[0.06em]",
+                    circuitTone(group.event.league).badge,
                   )}
                 >
                   {leagueShort(group.event.league)}
                 </span>
-                <span className="truncate text-[12px] font-bold text-fog-100 hover:text-carom-300">
+                <span className="truncate text-[12px] font-bold text-foreground hover:text-[var(--pba)]">
                   {group.event.title}
                 </span>
               </Link>
-              <span className="tnum shrink-0 text-[10.5px] font-semibold text-fog-500">
+              <span className="tnum shrink-0 text-[10.5px] font-semibold text-muted-foreground">
                 {group.matches.length}
               </span>
             </header>
           )}
-          <ul className="divide-y divide-ink-800/70">
+          <ul className="divide-y divide-border/70">
             {group.matches.map((match) => (
-              <MatchLine key={match.key} match={match} />
+              <MatchLine key={match.key} match={match} day={board.day} />
             ))}
           </ul>
         </section>
@@ -102,20 +103,22 @@ export function boardSummary(board: DayBoard): string {
   return parts.join(" · ");
 }
 
-function MatchLine({ match }: { match: DayMatch }) {
+function MatchLine({ match, day }: { match: DayMatch; day: string }) {
   const drawn = match.homeWon && match.awayWon;
   const upcoming = match.state !== "final";
   const body = (
     <>
-      <span className="flex w-[60px] shrink-0 flex-col items-start gap-0.5">
+      <span className="flex w-[64px] shrink-0 flex-col items-start gap-0.5">
         {match.state === "live" ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400">
             <Radio className="size-3" />
             Live
           </span>
+        ) : match.state === "final" ? (
+          <span className="mono text-xs font-semibold leading-none text-foreground">FT</span>
         ) : (
-          <span className="mono text-xs font-semibold leading-none text-foreground">
-            {match.clock ?? (match.state === "final" ? "FT" : "—")}
+          <span className="text-[11px] font-semibold leading-none text-muted-foreground">
+            Scheduled
           </span>
         )}
         <span className="truncate text-[11px] font-medium text-muted-foreground">
@@ -146,7 +149,7 @@ function MatchLine({ match }: { match: DayMatch }) {
 
       {match.state === "next" ? (
         <Badge variant="outline" className="mono shrink-0 text-[11px]">
-          {match.clock ? `${match.clock} KST` : "Scheduled"}
+          {match.clock ? <KickoffTime clock={match.clock} date={day} /> : "TBA"}
         </Badge>
       ) : (
         <span className="flex shrink-0 items-center gap-1.5">
@@ -158,7 +161,7 @@ function MatchLine({ match }: { match: DayMatch }) {
             match.awaySets === 2 && (
               <span
                 title="Decided by sudden-death shootout (2–2 tie)"
-                className="rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-amber-700 dark:text-amber-300"
+                className="rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-amber-800 dark:text-amber-300"
               >
                 SO
               </span>
@@ -206,16 +209,16 @@ function ScoreCell({
       className={cn(
         "score-cell flex h-[18px] items-center text-[14px]",
         value === null
-          ? "text-[var(--muted)]"
+          ? "text-muted-foreground"
           : won
-            ? "font-bold text-[var(--win)]"
-            : "text-[var(--muted)]",
+            ? "font-bold text-emerald-700 dark:text-emerald-400"
+            : "text-muted-foreground",
       )}
     >
       {value !== null ? (
         <>
           {value}
-          {points && <span className="ml-0.5 text-[10px] font-normal opacity-70">p</span>}
+          {points && <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">p</span>}
         </>
       ) : (
         "–"
@@ -246,15 +249,26 @@ function SideRow({
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-[13px] leading-none",
-          won ? "font-bold text-[var(--text)]" : dim ? "text-[var(--muted)]" : "font-medium text-[var(--text)]",
+          won ? "font-bold text-foreground" : dim ? "text-muted-foreground" : "font-medium text-foreground",
         )}
       >
         {name}
       </span>
       {average !== null && (
-        <span className="tnum hidden shrink-0 text-[11px] text-[var(--muted)] sm:inline">
+        <span className="tnum hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
+          <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+            AVG
+          </abbr>{" "}
           {average.toFixed(3)}
-          {highRun !== null ? ` · HR ${highRun}` : ""}
+          {highRun !== null ? (
+            <>
+              {" · "}
+              <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
+                HR
+              </abbr>{" "}
+              {highRun}
+            </>
+          ) : null}
         </span>
       )}
     </span>

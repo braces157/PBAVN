@@ -13,6 +13,7 @@ import {
 } from "@/lib/match";
 import { youtubeWatchUrl } from "@/lib/format";
 import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summary";
+import { LiveMatchRefresher } from "@/components/domain/match/live-match-refresher";
 import { SetNav, SetPanel } from "@/components/domain/match/set-panel";
 import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
@@ -131,9 +132,9 @@ export default async function MatchPage({
 
   const summary = summariseMatch(analysed);
   const baseRows = compareTotals(totals);
-  const liveRows =
-    context.live && analysed.length > 0 && analysed[0].sides.length === 2
-      ? [
+  const isSyntheticLive = context.live && analysed.length > 0 && analysed[0].sides.length === 2;
+  const liveRows = isSyntheticLive
+    ? [
           {
             label: "Sets won",
             left: String(summary.setsWon[0] ?? 0),
@@ -190,8 +191,22 @@ export default async function MatchPage({
             })(),
           },
         ]
-      : baseRows;
-  const rows = liveRows.length > 0 ? liveRows : baseRows;
+      : [];
+  const coveredLabels = new Set([
+    "sets",
+    "sets won",
+    "set score",
+    "points",
+    "point",
+    "innings",
+    "inning",
+    "average",
+    "avg",
+    "high run",
+    "hr",
+  ]);
+  const extraBaseRows = baseRows.filter((r) => !coveredLabels.has(r.label.toLowerCase()));
+  const rows = isSyntheticLive ? [...liveRows, ...extraBaseRows] : baseRows;
   const names = analysed[0].sides.map((side) => side.name);
   const playerCodes = await resolveMatchPlayerCodes(names);
   const covered = summary.coveredSets;
@@ -205,7 +220,11 @@ export default async function MatchPage({
       <nav className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground" aria-label="Breadcrumb">
         <div className="flex flex-wrap items-center gap-1.5">
           {context.live ? (
-            <Link href="/live" className="font-medium text-red-600 transition-colors hover:underline dark:text-red-400">
+            <Link
+              href="/live"
+              className="inline-flex items-center gap-1.5 font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline"
+            >
+              <span className="size-1.5 rounded-full bg-red-500" aria-hidden="true" />
               ← Live Arena
             </Link>
           ) : (
@@ -252,7 +271,7 @@ export default async function MatchPage({
         </div>
       </nav>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-4">
           <MatchHeader
             analysed={analysed}
@@ -263,16 +282,19 @@ export default async function MatchPage({
             officialUrl={`${OFFICIAL}?PSTCode=${encodeURIComponent(pstCode)}`}
             watchUrl={context.watch}
             live={context.live}
-            setNav={<SetNav sets={analysed} />}
+            liveControls={context.live ? <LiveMatchRefresher syncedAt={new Date().toISOString()} /> : undefined}
+            setNav={null}
             playerCodes={playerCodes}
           />
+
+          <SetNav sets={analysed} sticky />
 
           {analysed.map((set) => (
             <SetPanel key={set.setNo} set={set} />
           ))}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
           <MatchTotals rows={rows} names={names} />
         </aside>
       </div>

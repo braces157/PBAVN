@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import { useHomeCycle } from "@/lib/home-cycle";
 import type { HomeFixtureRow, HomeLeadStory } from "./home-types";
 
@@ -55,6 +56,8 @@ export function HomeEditorialHero({
   const storyHref = leadStory ? `/news/${leadStory.seq}` : "/news";
   const meta = [leadStory?.dateLabel, leadStory?.viewsLabel].filter(Boolean).join(" · ");
   const nextPreloadIdx = total > 1 ? (activeIndex + 1) % total : -1;
+  const cleanCountdown =
+    countdown && nextClock && countdown.trim() === `${nextClock} KST` ? null : countdown;
 
   return (
     <section
@@ -62,8 +65,8 @@ export function HomeEditorialHero({
       aria-label="Featured PBA stories"
       {...handlers}
     >
-      {/* Stacked cover photos for flicker-free crossfade */}
-      <Link href={storyHref} aria-hidden="true" tabIndex={-1} className="absolute inset-0 -z-10">
+      {/* Stacked cover photos for flicker-free crossfade; stretched backdrop link catches photo clicks */}
+      <Link href={storyHref} aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-0 cursor-pointer">
         {total > 0 ? (
           leadStories.map((story, i) => {
             const on = i === activeIndex;
@@ -100,7 +103,7 @@ export function HomeEditorialHero({
 
       {/* Legibility scrims: bottom fade + left vignette + circuit glow */}
       <div
-        className="pointer-events-none absolute inset-0 -z-10"
+        className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
             "linear-gradient(180deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.06) 24%, rgba(9,9,11,0.16) 40%, rgba(9,9,11,0.78) 64%, rgba(9,9,11,0.94) 84%, rgba(9,9,11,0.98) 100%), linear-gradient(90deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0) 58%)",
@@ -108,13 +111,13 @@ export function HomeEditorialHero({
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-1/2 opacity-70"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-1/2 opacity-70"
         style={{ background: "radial-gradient(70% 80% at 10% 100%, rgba(37,99,235,0.28), transparent 70%)" }}
         aria-hidden="true"
       />
 
-      {/* Locked height prevents layout shift below when headlines vary in length */}
-      <div className="flex h-[372px] flex-col justify-between p-4 sm:h-[404px] sm:p-6">
+      {/* Minimum height keeps card rhythm calm while allowing zoomed text to expand without clipping */}
+      <div className="pointer-events-none relative z-10 flex min-h-[372px] flex-col justify-between p-4 sm:min-h-[404px] sm:p-6">
         {/* Top row: status + subtle story switcher */}
         <div className="flex items-center justify-between gap-2">
           {!feedReachable ? (
@@ -126,20 +129,27 @@ export function HomeEditorialHero({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
               <Clock className="size-3.5 text-sky-300" />
               <span suppressHydrationWarning>
-                {isTomorrow
-                  ? `Tomorrow · ${nextClock} KST`
-                  : `Next ${nextClock} KST${countdown ? ` · ${countdown}` : ""}`}
+                {isTomorrow ? (
+                  <>
+                    Tomorrow · <KickoffTime clock={nextClock} date={upcomingIso || undefined} />
+                  </>
+                ) : (
+                  <>
+                    Next <KickoffTime clock={nextClock} date={upcomingIso || undefined} />
+                    {cleanCountdown ? ` · ${cleanCountdown}` : ""}
+                  </>
+                )}
               </span>
             </span>
           ) : (
-            <span className="text-xs font-semibold text-white/85 drop-shadow-[0_1px_8px_rgba(0,0,0,0.8)]">
+            <span className="text-xs font-semibold text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.8)]">
               Cover story
             </span>
           )}
 
           {total > 1 && (
             <div
-              className="inline-flex items-center gap-1 rounded-full bg-black/45 px-1.5 py-1 ring-1 ring-white/15 backdrop-blur-md"
+              className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-black/55 px-1 py-0.5 ring-1 ring-white/15 backdrop-blur-md"
               role="group"
               aria-label="Recent stories"
             >
@@ -147,11 +157,11 @@ export function HomeEditorialHero({
                 type="button"
                 onClick={() => selectStory(activeIndex - 1)}
                 aria-label="Previous story"
-                className="grid size-5 cursor-pointer place-items-center rounded-full text-white/70 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95"
+                className="grid min-h-9 min-w-9 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
               >
-                <ChevronLeft className="size-3.5" />
+                <ChevronLeft className="size-4 sm:size-3.5" />
               </button>
-              <div className="flex items-center gap-1 px-0.5">
+              <div className="flex items-center">
                 {leadStories.map((story, i) => {
                   const on = i === activeIndex;
                   return (
@@ -161,10 +171,15 @@ export function HomeEditorialHero({
                       onClick={() => selectStory(i)}
                       aria-label={`Story ${i + 1} of ${total}`}
                       aria-current={on ? "true" : undefined}
-                      className={`h-1.5 cursor-pointer rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                        on ? "w-4 bg-white" : "w-1.5 bg-white/40 hover:bg-white/75"
-                      }`}
-                    />
+                      className="group/dot inline-flex min-h-9 min-w-7 cursor-pointer items-center justify-center px-1 sm:min-h-7 sm:min-w-4 sm:px-0.5"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                          on ? "w-4 bg-white" : "w-1.5 bg-white/50 group-hover/dot:bg-white/85"
+                        }`}
+                      />
+                    </button>
                   );
                 })}
               </div>
@@ -172,9 +187,9 @@ export function HomeEditorialHero({
                 type="button"
                 onClick={() => selectStory(activeIndex + 1)}
                 aria-label="Next story"
-                className="grid size-5 cursor-pointer place-items-center rounded-full text-white/70 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95"
+                className="grid min-h-9 min-w-9 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
               >
-                <ChevronRight className="size-3.5" />
+                <ChevronRight className="size-4 sm:size-3.5" />
               </button>
             </div>
           )}
@@ -185,7 +200,7 @@ export function HomeEditorialHero({
           <div key={leadStory?.seq ?? "fallback"}>
             {meta && (
               <div
-                className={`mono mb-2 text-xs font-medium text-zinc-300/90 ${
+                className={`mono mb-2 text-xs font-medium text-zinc-200 ${
                   hasSwitched ? "home-stage-enter" : ""
                 }`}
               >
@@ -200,7 +215,7 @@ export function HomeEditorialHero({
             >
               <Link
                 href={storyHref}
-                className="text-white underline decoration-transparent decoration-[1.5px] underline-offset-[5px] transition-[text-decoration-color,color] duration-200 hover:text-white hover:decoration-white/45"
+                className="pointer-events-auto text-white underline decoration-transparent decoration-[1.5px] underline-offset-[5px] transition-[text-decoration-color,color] duration-200 hover:text-white hover:decoration-white/45"
               >
                 {leadStory ? leadStory.title : "Korean Professional 3-Cushion Billiards"}
               </Link>
@@ -218,17 +233,17 @@ export function HomeEditorialHero({
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="pointer-events-auto mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
             <Link
               href={storyHref}
-              className="group/cta inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-950 transition-[background-color,box-shadow,transform] duration-200 hover:bg-white hover:text-zinc-950 hover:shadow-[0_0_24px_-4px_rgba(255,255,255,0.5)] active:scale-[0.98]"
+              className="group/cta inline-flex min-h-10 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-950 transition-[background-color,box-shadow,transform] duration-200 hover:bg-white hover:text-zinc-950 hover:shadow-[0_0_24px_-4px_rgba(255,255,255,0.5)] active:scale-[0.98] sm:min-h-9"
             >
               Read story
               <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cta:translate-x-1" />
             </Link>
             <Link
               href="/live"
-              className="group/live inline-flex items-center gap-1 text-sm font-medium text-zinc-300 transition-colors duration-200 hover:text-white"
+              className="group/live inline-flex min-h-10 items-center gap-1 px-1 text-sm font-medium text-zinc-200 transition-colors duration-200 hover:text-white sm:min-h-9 sm:px-0"
             >
               Live Arena
               <span
@@ -243,11 +258,21 @@ export function HomeEditorialHero({
       </div>
 
       {upcomingToday.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-black/60 px-4 py-2.5 text-xs backdrop-blur-md sm:px-6">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-black/60 px-4 py-2.5 text-xs backdrop-blur-md sm:px-6">
           <span className="font-medium text-zinc-300">
-            {isTomorrow
-              ? `Starts tomorrow at ${nextClock} KST (${upcomingToday.length} ${upcomingToday.length === 1 ? "match" : "matches"})`
-              : `Queued at ${nextClock} KST (${upcomingToday.length} today)`}
+            {isTomorrow ? (
+              <>
+                Starts tomorrow at{" "}
+                <KickoffTime clock={nextClock} date={upcomingIso || undefined} className="text-zinc-100" />{" "}
+                ({upcomingToday.length} {upcomingToday.length === 1 ? "match" : "matches"})
+              </>
+            ) : (
+              <>
+                Queued at{" "}
+                <KickoffTime clock={nextClock} date={upcomingIso || undefined} className="text-zinc-100" />{" "}
+                ({upcomingToday.length} today)
+              </>
+            )}
           </span>
           <Link
             href={upcomingIso ? `/schedule?day=${upcomingIso}` : "/schedule"}

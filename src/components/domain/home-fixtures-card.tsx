@@ -9,16 +9,10 @@ import { useFollowing } from "@/lib/following";
 import { formatKickoffDisplay, useLocale, useTimeMode } from "@/lib/prefs";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { circuitTone } from "@/lib/circuit-tone";
 import type { HomeCircuit, HomeDaySlice, HomeFixtureRow } from "./home-types";
 
 type CircuitFilter = "ALL" | "PBA" | "LPBA" | "TEAM" | "FOLLOWING";
-
-function circuitDotColor(circuit: HomeCircuit): string {
-  if (circuit === "LPBA") return "bg-pink-500 dark:bg-pink-400";
-  if (circuit === "TEAM") return "bg-zinc-400";
-  if (circuit === "DREAM") return "bg-amber-500";
-  return "bg-blue-500 dark:bg-blue-400";
-}
 
 function roundPriority(round: string): number {
   const r = formatRoundLabel(round).toLowerCase();
@@ -269,12 +263,12 @@ export function HomeFixturesCard({
           value={effectiveDayKey}
           onValueChange={(v) => selectDay(v as HomeDaySlice["key"])}
         >
-          <TabsList className="h-8">
+          <TabsList className="h-auto p-1">
             {days.map((d) => (
-              <TabsTrigger key={d.key} value={d.key} className="h-7 gap-1.5 px-2.5 text-xs">
+              <TabsTrigger key={d.key} value={d.key} className="min-h-[38px] gap-1.5 px-2.5 text-xs sm:min-h-[32px]">
                 <span>{t(d.shortLabel)}</span>
                 {d.rows.length > 0 && (
-                  <span className="mono text-[11px] opacity-65">{d.rows.length}</span>
+                  <span className="mono text-[11px] text-muted-foreground">{d.rows.length}</span>
                 )}
               </TabsTrigger>
             ))}
@@ -289,33 +283,36 @@ export function HomeFixturesCard({
             setCircuit(v as CircuitFilter);
             setExpandedGroups({});
           }}
+          className="max-w-full"
         >
-          <TabsList className="h-8">
-            <TabsTrigger value="ALL" className="h-7 px-2.5 text-xs">{t("All")}</TabsTrigger>
-            <TabsTrigger value="PBA" className="h-7 gap-1 px-2.5 text-xs">
+          <TabsList className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto p-1">
+            <TabsTrigger value="ALL" className="min-h-[38px] shrink-0 px-2.5 text-xs sm:min-h-[32px]">
+              {t("All")}
+            </TabsTrigger>
+            <TabsTrigger value="PBA" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
               <span>PBA</span>
               {circuitCounts.PBA > 0 && (
-                <span className="mono text-[10px] opacity-60">{circuitCounts.PBA}</span>
+                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.PBA}</span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="LPBA" className="h-7 gap-1 px-2.5 text-xs">
+            <TabsTrigger value="LPBA" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
               <span>LPBA</span>
               {circuitCounts.LPBA > 0 && (
-                <span className="mono text-[10px] opacity-60">{circuitCounts.LPBA}</span>
+                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.LPBA}</span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="TEAM" className="h-7 gap-1 px-2.5 text-xs">
+            <TabsTrigger value="TEAM" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
               <span>{t("Team")}</span>
               {circuitCounts.TEAM > 0 && (
-                <span className="mono text-[10px] opacity-60">{circuitCounts.TEAM}</span>
+                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.TEAM}</span>
               )}
             </TabsTrigger>
             {followedPlayers.length > 0 && (
-              <TabsTrigger value="FOLLOWING" className="h-7 gap-1 px-2.5 text-xs">
-                <Star className="size-3 fill-amber-500 text-amber-500" aria-hidden="true" />
+              <TabsTrigger value="FOLLOWING" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
+                <Star className="size-3 fill-amber-600 text-amber-600 dark:fill-amber-400 dark:text-amber-400" aria-hidden="true" />
                 <span>{t("Following")}</span>
                 {circuitCounts.FOLLOWING > 0 && (
-                  <span className="mono text-[10px] opacity-60">{circuitCounts.FOLLOWING}</span>
+                  <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.FOLLOWING}</span>
                 )}
               </TabsTrigger>
             )}
@@ -329,7 +326,7 @@ export function HomeFixturesCard({
             size="sm"
             onClick={toggleTimeMode}
             title={timeMode === "local" ? t("Local time") : t("KST time")}
-            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+            className="h-auto min-h-[38px] gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:min-h-[32px]"
           >
             <Clock className="size-3.5" aria-hidden="true" />
             <span className="mono uppercase" suppressHydrationWarning>
@@ -349,16 +346,19 @@ export function HomeFixturesCard({
               });
             }}
             aria-pressed={liveOnly}
-            className="h-8 gap-1.5 px-2.5 text-xs"
+            className="h-auto min-h-[38px] gap-1.5 px-2.5 text-xs sm:min-h-[32px]"
           >
-            <Radio className={`size-3.5 ${liveOnly ? "text-white" : "text-red-500"}`} />
+            <Radio className={`size-3.5 ${liveOnly ? "text-white" : "text-red-600 dark:text-red-400"}`} />
             <span>{t("Live")}{liveTotal > 0 ? ` (${liveTotal})` : ""}</span>
           </Button>
         </div>
       </div>
 
       {activeNations.length > 1 && (
-        <div className="no-scrollbar mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5" aria-label="Filter by nation">
+        <div
+          className="no-scrollbar mask-fade-r mb-3 flex items-center gap-1.5 overflow-x-auto pr-6 pb-0.5"
+          aria-label="Filter by nation"
+        >
           <button
             type="button"
             onClick={() => {
@@ -366,7 +366,7 @@ export function HomeFixturesCard({
               setExpandedGroups({});
             }}
             aria-pressed={nation === "ALL"}
-            className={`inline-flex h-6.5 shrink-0 cursor-pointer items-center rounded px-2 text-[11px] font-medium transition-colors ${
+            className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
               nation === "ALL"
                 ? "bg-foreground text-background"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -383,7 +383,7 @@ export function HomeFixturesCard({
                 setExpandedGroups({});
               }}
               aria-pressed={nation === code}
-              className={`inline-flex h-6.5 shrink-0 cursor-pointer items-center gap-1.5 rounded px-2 text-[11px] font-medium transition-colors ${
+              className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
                 nation === code
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -391,7 +391,13 @@ export function HomeFixturesCard({
             >
               <i className={flagClass(code)} aria-hidden="true" />
               <span className="mono">{code}</span>
-              <span className="mono text-[10px] opacity-65">{count}</span>
+              <span
+                className={`mono text-[10.5px] ${
+                  nation === code ? "text-background/90" : "text-muted-foreground"
+                }`}
+              >
+                {count}
+              </span>
             </button>
           ))}
         </div>
@@ -416,17 +422,19 @@ export function HomeFixturesCard({
                   <div className="flex items-center justify-between gap-2 bg-secondary/50 px-3.5 py-2 text-xs md:px-4">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`size-1.5 shrink-0 rounded-full ${circuitDotColor(group.circuit)}`}
+                        className={`size-1.5 shrink-0 rounded-full ${circuitTone(group.circuit).dot}`}
                         aria-hidden="true"
                       />
-                      <span className="font-semibold text-foreground">{group.circuitLabel}</span>
+                      <span className={`font-semibold ${circuitTone(group.circuit).text}`}>
+                        {group.circuitLabel}
+                      </span>
                       <span className="text-muted-foreground">·</span>
                       <span className="font-medium text-muted-foreground">{group.roundLabel}</span>
-                      <span className="mono text-[11px] text-muted-foreground/75">
+                      <span className="mono text-[11px] text-muted-foreground">
                         ({group.rows.length})
                       </span>
                       {group.isPointsFormat && (
-                        <span className="hidden text-[11px] text-muted-foreground/80 sm:inline">
+                        <span className="hidden text-[11px] text-muted-foreground sm:inline">
                           · {group.circuit === "LPBA" ? "25 pts · 50 min" : "Points"}
                         </span>
                       )}
@@ -435,7 +443,7 @@ export function HomeFixturesCard({
                       <button
                         type="button"
                         onClick={() => toggleGroup(group.key)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        className="-my-1.5 inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:-my-1 sm:min-h-[32px] sm:text-[11px]"
                       >
                         <span>
                           {isExpanded
@@ -470,7 +478,7 @@ export function HomeFixturesCard({
                           >
                             <div className="flex items-center justify-between gap-2 sm:block">
                               {isLive ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400">
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700 dark:text-red-400">
                                   <Radio className="size-3" />
                                   Live
                                 </span>
@@ -528,7 +536,7 @@ export function HomeFixturesCard({
 
                               <div className="mono flex flex-col items-center justify-center gap-0.5">
                                 {isNext ? (
-                                  <span className="text-xs text-muted-foreground/80">vs</span>
+                                  <span className="text-xs text-muted-foreground">vs</span>
                                 ) : (
                                   <>
                                     <span
@@ -541,15 +549,27 @@ export function HomeFixturesCard({
                                       }
                                       className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13.5px] font-semibold ${
                                         isLive
-                                          ? "bg-red-600/15 text-red-600 dark:bg-red-500/20 dark:text-red-400"
+                                          ? "bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
                                           : "bg-secondary/80 text-foreground"
                                       }`}
                                     >
-                                      <span className={isFinal && !row.homeWon && row.awayWon ? "opacity-45" : ""}>
+                                      <span
+                                        className={
+                                          isFinal && !row.homeWon && row.awayWon
+                                            ? "font-normal text-muted-foreground"
+                                            : ""
+                                        }
+                                      >
                                         {row.homeScore ?? 0}
                                       </span>
-                                      <span className="opacity-40">–</span>
-                                      <span className={isFinal && !row.awayWon && row.homeWon ? "opacity-45" : ""}>
+                                      <span className="text-muted-foreground" aria-hidden="true">–</span>
+                                      <span
+                                        className={
+                                          isFinal && !row.awayWon && row.homeWon
+                                            ? "font-normal text-muted-foreground"
+                                            : ""
+                                        }
+                                      >
                                         {row.awayScore ?? 0}
                                       </span>
                                     </span>
@@ -561,7 +581,7 @@ export function HomeFixturesCard({
                                     {isLive &&
                                       row.homeLivePoints != null &&
                                       row.awayLivePoints != null && (
-                                        <span className="text-[10px] font-medium text-red-600 dark:text-red-400">
+                                        <span className="text-[10px] font-medium text-red-700 dark:text-red-400">
                                           {row.liveSetNo ? `S${row.liveSetNo} · ` : ""}
                                           {row.homeLivePoints}–{row.awayLivePoints}
                                         </span>
@@ -587,7 +607,7 @@ export function HomeFixturesCard({
                               </div>
                             </div>
 
-                            <ChevronRight className="hidden size-3.5 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground sm:block" />
+                            <ChevronRight className="hidden size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground sm:block" />
                           </Link>
                         );
                       })}
@@ -598,7 +618,7 @@ export function HomeFixturesCard({
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.key)}
-                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border/60 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+                      className="flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border/60 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground sm:min-h-[36px] sm:py-2"
                     >
                       <span>
                         Show {hiddenCount} more {group.roundLabel.toLowerCase()} matches

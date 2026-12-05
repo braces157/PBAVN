@@ -114,7 +114,7 @@ export function HomeRankingsCard({
         <div
           role="tablist"
           aria-label="Ranking board"
-          className="relative inline-grid h-7 grid-cols-3 items-center rounded-lg bg-secondary p-0.5 text-muted-foreground"
+          className="relative inline-grid grid-cols-3 items-center rounded-lg bg-secondary p-0.5 text-muted-foreground"
         >
           <span
             aria-hidden="true"
@@ -133,8 +133,8 @@ export function HomeRankingsCard({
                 role="tab"
                 aria-selected={on}
                 onClick={() => selectTab(item.key)}
-                className={`relative z-10 inline-flex h-6 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-2 text-[11px] font-medium transition-colors duration-200 ${
-                  on ? "text-foreground" : "text-muted-foreground hover:text-foreground/80"
+                className={`relative z-10 inline-flex min-h-[38px] cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors duration-200 sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
+                  on ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {item.label}
@@ -180,8 +180,16 @@ export function HomeRankingsCard({
               >
                 {TAB_META.map(({ key }) => {
                   const tabLeader = byTab[key][0];
-                  if (!tabLeader?.photo) return null;
+                  if (!tabLeader) return null;
                   const on = key === tab;
+                  const portraitFallback = (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-0 bottom-0 grid h-[184px] w-[144px] place-items-center pl-6 text-4xl font-black tracking-tight text-zinc-600 select-none"
+                    >
+                      {initialsOf(formatPlayerName(tabLeader.name))}
+                    </span>
+                  );
                   return (
                     <div
                       key={`portrait-${key}-${tabLeader.code}`}
@@ -191,13 +199,17 @@ export function HomeRankingsCard({
                           : "pointer-events-none opacity-0 translate-x-2.5 scale-[0.985]"
                       }`}
                     >
-                      <SafeImage
-                        src={tabLeader.photo}
-                        alt=""
-                        loading="eager"
-                        className="absolute right-0 bottom-0 h-[184px] w-[164px] origin-bottom object-cover object-top mix-blend-multiply transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-hover:scale-[1.045] motion-reduce:transition-none"
-                        fallback={null}
-                      />
+                      {tabLeader.photo ? (
+                        <SafeImage
+                          src={tabLeader.photo}
+                          alt=""
+                          loading="eager"
+                          className="absolute right-0 bottom-0 h-[184px] w-[164px] origin-bottom object-cover object-top mix-blend-multiply transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-hover:scale-[1.045] motion-reduce:transition-none"
+                          fallback={portraitFallback}
+                        />
+                      ) : (
+                        portraitFallback
+                      )}
                     </div>
                   );
                 })}
@@ -254,7 +266,7 @@ export function HomeRankingsCard({
                     <span className="text-xs font-medium text-zinc-400">{unitLabel}</span>
                   )}
                 </div>
-                {leadGap && runnerUp && (
+                {leadGap && runnerUp ? (
                   <div
                     className="mt-1 truncate text-xs text-zinc-400"
                     title={`+${leadGap} clear of ${runnerUpFull}`}
@@ -263,6 +275,14 @@ export function HomeRankingsCard({
                       +{leadGap}
                     </span>{" "}
                     over {runnerUp}
+                  </div>
+                ) : (
+                  <div className="mt-1 truncate text-xs text-zinc-400">
+                    {tab === "prize"
+                      ? runnerUp
+                        ? `Ahead of ${runnerUp}`
+                        : "Season earnings"
+                      : "Tour points leader"}
                   </div>
                 )}
               </div>

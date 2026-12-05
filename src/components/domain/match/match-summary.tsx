@@ -1,10 +1,22 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, ExternalLink, Radio } from "lucide-react";
+import { ArrowRight, BookOpen, ExternalLink, Radio } from "lucide-react";
 import { Chip, LiveChip, cn } from "@/components/ui/primitives";
 import { isSingleGamePointsMatch, type AnalysedSet, type ComparisonRow, type MatchSummary } from "@/lib/match";
 
-const TONES = ["text-foreground", "text-foreground", "text-foreground", "text-foreground"];
+const TONES = [
+  "text-zinc-900 dark:text-zinc-100",
+  "text-red-700 dark:text-red-400",
+  "text-sky-700 dark:text-sky-400",
+  "text-amber-700 dark:text-amber-400",
+];
+
+const BALL_DOTS = [
+  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
+  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
+  "bg-sky-600 dark:bg-sky-400",
+  "bg-amber-600 dark:bg-amber-400",
+];
 
 function parseSingleNumber(value: string): number {
   const trimmed = value.trim().replace(/%$/, "");
@@ -21,6 +33,7 @@ export function MatchHeader({
   officialUrl,
   watchUrl,
   live = false,
+  liveControls,
   setNav,
   playerCodes,
 }: {
@@ -32,6 +45,7 @@ export function MatchHeader({
   officialUrl: string;
   watchUrl: string | null;
   live?: boolean;
+  liveControls?: ReactNode;
   setNav?: ReactNode;
   playerCodes?: (string | null)[];
 }) {
@@ -43,9 +57,22 @@ export function MatchHeader({
   const displayScores = pointsFormat
     ? Array.from({ length: sides }, (_, index) => summary.totalPoints[index] ?? 0)
     : setsWon;
-  const decided = setsWon.some((won) => won * 2 > analysed.length) && analysed.length > 0;
+  const maxWon = setsWon.length > 0 ? Math.max(...setsWon) : 0;
+  const maxPts = displayScores.length > 0 ? Math.max(...displayScores) : 0;
+  const majorityWon = setsWon.some((won) => won * 2 > analysed.length);
+  const isShootoutTie =
+    !pointsFormat && sides === 2 && analysed.length === 4 && setsWon[0] === 2 && setsWon[1] === 2;
+  const uniqueMaxPts = maxPts > 0 && displayScores.filter((p) => p === maxPts).length === 1;
+  const pointsDecided =
+    pointsFormat && analysed.length === 1 && (setsWon.some((won) => won > 0) || uniqueMaxPts);
+  const decided = analysed.length > 0 && (majorityWon || isShootoutTie || pointsDecided);
   const isFinal = !live && decided;
-  const maxWon = Math.max(...setsWon);
+  const uniqueMaxSets = maxWon > 0 && setsWon.filter((w) => w === maxWon).length === 1;
+  const sideWon = (idx: number): boolean => {
+    if (!isFinal || isShootoutTie) return false;
+    if (pointsFormat) return setsWon[idx] > 0 || (uniqueMaxPts && displayScores[idx] === maxPts);
+    return uniqueMaxSets && setsWon[idx] === maxWon;
+  };
   const h2hHref =
     sides === 2 && playerCodes?.[0] && playerCodes?.[1]
       ? `/compare?a=${encodeURIComponent(playerCodes[0])}&b=${encodeURIComponent(playerCodes[1])}`
@@ -75,10 +102,18 @@ export function MatchHeader({
             </Chip>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {summary.playedOn && <span className="font-mono text-xs tabular-nums text-muted-foreground">{summary.playedOn}</span>}
           {live && <LiveChip label="Live" />}
-          {isFinal && <Chip tone="carom">FT</Chip>}
+          {liveControls}
+          {isFinal && (
+            <Chip
+              tone="carom"
+              title={isShootoutTie ? "Decided by sudden-death shootout (2–2 tie)" : undefined}
+            >
+              {isShootoutTie ? "FT · SO" : "FT"}
+            </Chip>
+          )}
         </div>
       </div>
 
@@ -87,25 +122,42 @@ export function MatchHeader({
           <div className="min-w-0">
             <dt
               className={cn(
-                "truncate text-base font-semibold sm:text-lg",
-                isFinal && setsWon[0] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                "flex min-w-0 items-center gap-2 text-base font-semibold sm:text-lg",
+                sideWon(0) ? "font-bold text-zinc-950 dark:text-white" : "text-zinc-900 dark:text-zinc-100",
               )}
             >
+              <span
+                className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[0])}
+                title="White cue ball"
+                aria-hidden="true"
+              />
               {playerCodes?.[0] ? (
                 <Link
                   href={`/players/${encodeURIComponent(playerCodes[0])}`}
-                  className="underline-offset-2 transition-colors hover:underline"
+                  className="truncate underline-offset-2 transition-colors hover:underline"
                 >
                   {names[0] || "Player 1"}
                 </Link>
               ) : (
-                names[0] || "Player 1"
+                <span className="truncate">{names[0] || "Player 1"}</span>
               )}
             </dt>
             {summary.average[0] !== null && summary.average[0] !== undefined && (
               <dd className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                AVG {summary.average[0].toFixed(3)} ·{" "}
-                {pointsFormat ? `${summary.totalInnings[0] ?? 0} inn` : `${summary.totalPoints[0] ?? 0} pts`}
+                <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+                  AVG
+                </abbr>{" "}
+                {summary.average[0].toFixed(3)} ·{" "}
+                {pointsFormat ? (
+                  <>
+                    {summary.totalInnings[0] ?? 0}{" "}
+                    <abbr title="Innings" className="cursor-help no-underline">
+                      inn
+                    </abbr>
+                  </>
+                ) : (
+                  `${summary.totalPoints[0] ?? 0} pts`
+                )}
               </dd>
             )}
           </div>
@@ -116,7 +168,11 @@ export function MatchHeader({
                 <span
                   className={cn(
                     "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
-                    isFinal && setsWon[0] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                    sideWon(0)
+                      ? "font-bold text-zinc-950 dark:text-white"
+                      : sideWon(1)
+                        ? "text-muted-foreground"
+                        : "text-foreground",
                   )}
                 >
                   {displayScores[0]}
@@ -125,7 +181,11 @@ export function MatchHeader({
                 <span
                   className={cn(
                     "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
-                    isFinal && setsWon[1] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                    sideWon(1)
+                      ? "font-bold text-red-700 dark:text-red-400"
+                      : sideWon(0)
+                        ? "text-muted-foreground"
+                        : "text-red-700 dark:text-red-400",
                   )}
                 >
                   {displayScores[1]}
@@ -141,25 +201,42 @@ export function MatchHeader({
           <div className="min-w-0 text-right">
             <dt
               className={cn(
-                "truncate text-base font-semibold sm:text-lg",
-                isFinal && setsWon[1] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                "flex min-w-0 items-center justify-end gap-2 text-base font-semibold sm:text-lg",
+                sideWon(1) ? "font-bold text-red-700 dark:text-red-400" : "text-red-700 dark:text-red-400",
               )}
             >
               {playerCodes?.[1] ? (
                 <Link
                   href={`/players/${encodeURIComponent(playerCodes[1])}`}
-                  className="underline-offset-2 transition-colors hover:underline"
+                  className="truncate underline-offset-2 transition-colors hover:underline"
                 >
                   {names[1] || "Player 2"}
                 </Link>
               ) : (
-                names[1] || "Player 2"
+                <span className="truncate">{names[1] || "Player 2"}</span>
               )}
+              <span
+                className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[1])}
+                title="Red cue ball"
+                aria-hidden="true"
+              />
             </dt>
             {summary.average[1] !== null && summary.average[1] !== undefined && (
               <dd className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                AVG {summary.average[1].toFixed(3)} ·{" "}
-                {pointsFormat ? `${summary.totalInnings[1] ?? 0} inn` : `${summary.totalPoints[1] ?? 0} pts`}
+                <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+                  AVG
+                </abbr>{" "}
+                {summary.average[1].toFixed(3)} ·{" "}
+                {pointsFormat ? (
+                  <>
+                    {summary.totalInnings[1] ?? 0}{" "}
+                    <abbr title="Innings" className="cursor-help no-underline">
+                      inn
+                    </abbr>
+                  </>
+                ) : (
+                  `${summary.totalPoints[1] ?? 0} pts`
+                )}
               </dd>
             )}
           </div>
@@ -167,7 +244,7 @@ export function MatchHeader({
       ) : (
         <dl className="grid grid-cols-2 divide-x divide-border/60 bg-card">
           {names.map((name, index) => {
-            const won = decided && setsWon[index] === maxWon;
+            const won = sideWon(index);
             const avg = summary.average[index];
             return (
               <div
@@ -179,26 +256,30 @@ export function MatchHeader({
               >
                 <dt
                   className={cn(
-                    "max-w-full truncate text-base font-semibold",
-                    won ? "text-emerald-600 dark:text-emerald-400" : TONES[index] ?? "text-foreground",
+                    "inline-flex max-w-full items-center gap-1.5 text-base font-semibold",
+                    TONES[index] ?? "text-foreground",
                   )}
                 >
+                  <span
+                    className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[index] ?? BALL_DOTS[0])}
+                    aria-hidden="true"
+                  />
                   {playerCodes?.[index] ? (
                     <Link
                       href={`/players/${encodeURIComponent(playerCodes[index]!)}`}
-                      className="underline-offset-2 transition-colors hover:underline"
+                      className="truncate underline-offset-2 transition-colors hover:underline"
                     >
                       {name || `Player ${index + 1}`}
                     </Link>
                   ) : (
-                    name || `Player ${index + 1}`
+                    <span className="truncate">{name || `Player ${index + 1}`}</span>
                   )}
                 </dt>
                 <dd className="mt-2 flex items-baseline gap-2">
                   <span
                     className={cn(
                       "font-mono text-3xl font-semibold leading-none tabular-nums",
-                      won ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      won ? cn("font-bold", TONES[index] ?? "text-foreground") : "text-foreground",
                     )}
                   >
                     {setsWon[index]}
@@ -207,7 +288,10 @@ export function MatchHeader({
                 </dd>
                 {avg !== null && avg !== undefined && (
                   <dd className="mt-1.5 font-mono text-xs tabular-nums text-muted-foreground">
-                    AVG {avg.toFixed(3)} · {summary.totalPoints[index] ?? 0} pts
+                    <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+                      AVG
+                    </abbr>{" "}
+                    {avg.toFixed(3)} · {summary.totalPoints[index] ?? 0} pts
                   </dd>
                 )}
               </div>
@@ -216,7 +300,7 @@ export function MatchHeader({
         </dl>
       )}
 
-      {analysed.length > 0 && (
+      {analysed.length > 0 && setNav !== null && (
         <div className="border-t border-border/60 px-4 py-3">
           {setNav ? (
             setNav
@@ -230,7 +314,7 @@ export function MatchHeader({
                   <span className="mr-1 text-[10px] font-semibold">S{set.setNo}</span>
                   {set.sides.map((side, index) => (
                     <span key={side.index} className={index > 0 ? "ml-1" : undefined}>
-                      {index > 0 && <span className="mr-1 text-muted-foreground/60">–</span>}
+                      {index > 0 && <span className="mr-1 text-muted-foreground">–</span>}
                       <span className={side.won ? "font-semibold text-foreground" : "text-muted-foreground"}>
                         {side.points}
                       </span>
@@ -249,7 +333,7 @@ export function MatchHeader({
             href={watchUrl}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-500/20 hover:no-underline dark:text-rose-400"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-500/20 hover:no-underline sm:min-h-[32px] sm:px-2.5 dark:text-rose-400"
           >
             <Radio className="h-3.5 w-3.5" aria-hidden="true" />
             Watch broadcast
@@ -260,7 +344,7 @@ export function MatchHeader({
         {h2hHref && (
           <Link
             href={h2hHref}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px] sm:px-2.5"
           >
             Compare H2H
             <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -270,12 +354,19 @@ export function MatchHeader({
           href={officialUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px] sm:px-2.5"
         >
           Official sheet
           <ExternalLink className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
           <span className="sr-only"> (opens in new tab)</span>
         </a>
+        <Link
+          href="/about#rules"
+          className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-[32px]"
+        >
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          Rules &amp; Glossary
+        </Link>
       </div>
     </section>
   );
@@ -295,9 +386,15 @@ export function MatchTotals({
       <div className="border-b border-border bg-secondary/40 px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Match Stats</h2>
       </div>
-      <div className="flex items-center justify-between border-b border-border/60 bg-card px-4 py-2 text-xs font-semibold text-foreground">
-        <span className="truncate">{names[0] || "Player 1"}</span>
-        <span className="truncate text-right">{names[1] || "Player 2"}</span>
+      <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-card px-4 py-2 text-xs font-semibold text-foreground">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+          <span className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[0])} aria-hidden="true" />
+          <span className="truncate">{names[0] || "Player 1"}</span>
+        </span>
+        <span className="inline-flex min-w-0 items-center justify-end gap-1.5 text-right text-red-700 dark:text-red-400">
+          <span className="truncate">{names[1] || "Player 2"}</span>
+          <span className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[1])} aria-hidden="true" />
+        </span>
       </div>
       <ul className="divide-y divide-border/60">
         {rows.map((row) => {
@@ -313,7 +410,9 @@ export function MatchTotals({
                 <span
                   className={cn(
                     "w-16 text-left font-mono tabular-nums",
-                    row.better === "left" ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+                    row.better === "left"
+                      ? "font-semibold text-zinc-900 dark:text-zinc-100"
+                      : "text-muted-foreground",
                   )}
                 >
                   {row.left}
@@ -322,7 +421,9 @@ export function MatchTotals({
                 <span
                   className={cn(
                     "w-16 text-right font-mono tabular-nums",
-                    row.better === "right" ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+                    row.better === "right"
+                      ? "font-semibold text-red-700 dark:text-red-400"
+                      : "text-muted-foreground",
                   )}
                 >
                   {row.right}
@@ -331,11 +432,15 @@ export function MatchTotals({
               {bothNumeric && (
                 <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
                   <span
-                    className={row.better === "left" ? "bg-emerald-500" : "bg-muted-foreground/30"}
+                    className={
+                      row.better === "left" ? "bg-zinc-800 dark:bg-zinc-100" : "bg-muted-foreground/30"
+                    }
                     style={{ width: `${leftPct}%` }}
                   />
                   <span
-                    className={row.better === "right" ? "bg-emerald-500" : "bg-muted-foreground/30"}
+                    className={
+                      row.better === "right" ? "bg-red-600 dark:bg-red-500" : "bg-muted-foreground/30"
+                    }
                     style={{ width: `${100 - leftPct}%` }}
                   />
                 </div>
