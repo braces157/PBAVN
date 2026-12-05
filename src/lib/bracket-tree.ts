@@ -23,6 +23,7 @@ const ROUND_NAMES: Record<number, string> = {
   64: "Round of 64",
   128: "Round of 128",
   256: "Round of 256",
+  512: "Round of 512",
 };
 
 function bracketRound(size: number): string {
@@ -93,8 +94,15 @@ export interface BracketTreeData {
   defaultSectionId: string;
 }
 
-export function shortRoundLabel(bracketSize: number): string {
+export function shortRoundLabel(bracketSize: number, round?: string): string {
+  if (round === "Qualifying") return "Q";
+  if (round === "Prelim Qualifying") return "PQ";
+  if (round === "Pre-Qualifying") return "PPQ";
   switch (bracketSize) {
+    case 512:
+      return "R512";
+    case 256:
+      return "R256";
     case 128:
       return "R128";
     case 64:
@@ -175,16 +183,20 @@ export function buildBracketTree(
 ): BracketTreeData {
   const { league, entrants } = options;
   const drawSize = inferDrawSize(matches, league, entrants);
-  const rounds: number[] = [];
+  const mainRounds: number[] = [];
   for (let s = drawSize; s >= 2; s = s / 2) {
-    rounds.push(s);
+    mainRounds.push(s);
   }
+  const prelimSizes = [...new Set(matches.map((m) => m.bracketSize).filter((sz) => sz > drawSize))].sort(
+    (a, b) => b - a,
+  );
+  const rounds: number[] = [...prelimSizes, ...mainRounds];
 
   // Place published matches into their exact `(bracketSize, slot)` bucket.
   const placed = new Map<string, BracketMatch>();
   const collisions: BracketMatch[] = [];
   for (const m of matches) {
-    if (!rounds.includes(m.bracketSize)) continue;
+    if (!mainRounds.includes(m.bracketSize)) continue;
     const slots = m.bracketSize / 2;
     const num = parseMatchNum(m.matchNo);
     if (num !== null) {
@@ -212,11 +224,60 @@ export function buildBracketTree(
 
   const byRound: Record<number, BracketNode[]> = {};
 
-  // Build earliest round -> Final so winners propagate cleanly into unplayed next-round slots.
-  for (let rIdx = 0; rIdx < rounds.length; rIdx += 1) {
-    const bracketSize = rounds[rIdx];
+  // Preliminary / qualifying waves deeper than the main knockout draw (e.g. LPBA Q=256, Dream 256/512)
+  // are listed directly in match order without distorting the 128/64 main tree geometry.
+  for (const size of prelimSizes) {
+    const prelimMatches = matches
+      .filter((m) => m.bracketSize === size)
+      .sort((a, b) => a.matchNo.localeCompare(b.matchNo, "en", { numeric: true }));
+    const isPointsRound = league === "LPBA1" || size >= 256;
+    byRound[size] = prelimMatches.map((match, slot) => {
+      const decided = match.sides.some((s) => s.won);
+      const sideA = match.sides[0];
+      const sideB = match.sides[1];
+      const sides: [TreeSide, TreeSide] = [
+        sideA
+          ? {
+              name: sideA.name,
+              memCode: sideA.memCode,
+              sets: sideA.sets,
+              average: sideA.average,
+              highRun: sideA.highRun,
+              won: sideA.won,
+            }
+          : emptySide("TBD"),
+        sideB
+          ? {
+              name: sideB.name,
+              memCode: sideB.memCode,
+              sets: sideB.sets,
+              average: sideB.average,
+              highRun: sideB.highRun,
+              won: sideB.won,
+            }
+          : emptySide("TBD"),
+      ];
+      return {
+        id: `${size}-${slot}`,
+        bracketSize: size,
+        round: match.round || bracketRound(size),
+        slot,
+        displayMatchNo: parseMatchNum(match.matchNo) ?? slot + 1,
+        match,
+        sides,
+        decided,
+        isShootout: false,
+        isPointsRound,
+        quarter: null,
+      };
+    });
+  }
+
+  // Build earliest main-draw round -> Final so winners propagate cleanly into unplayed next-round slots.
+  for (let rIdx = 0; rIdx < mainRounds.length; rIdx += 1) {
+    const bracketSize = mainRounds[rIdx];
     const slots = bracketSize / 2;
-    const prevRound = rIdx > 0 ? byRound[rounds[rIdx - 1]] : null;
+    const prevRound = rIdx > 0 ? byRound[mainRounds[rIdx - 1]] : null;
     const isPointsRound = league === "LPBA1" && bracketSize >= 64;
     const nodes: BracketNode[] = [];
 
@@ -303,10 +364,11 @@ export function buildBracketTree(
 
   const progress: RoundProgress[] = rounds.map((size) => {
     const nodes = byRound[size] ?? [];
+    const round = size > drawSize ? (nodes[0]?.round ?? bracketRound(size)) : bracketRound(size);
     return {
       bracketSize: size,
-      round: bracketRound(size),
-      shortLabel: shortRoundLabel(size),
+      round,
+      shortLabel: shortRoundLabel(size, round),
       formatLabel: roundFormatHint(league, size),
       totalSlots: nodes.length,
       playedCount: nodes.filter((n) => n.match !== null).length,
@@ -389,8 +451,8 @@ export function buildBracketTree(
       totalCount: 15,
     });
   } else {
-    const total = rounds.reduce((acc, sz) => acc + sz / 2, 0);
-    const played = rounds.reduce(
+    const total = mainRounds.reduce((acc, sz) => acc + sz / 2, 0);
+    const played = mainRounds.reduce(
       (acc, sz) => acc + (byRound[sz] ?? []).filter((n) => n.match !== null).length,
       0,
     );
@@ -398,7 +460,7 @@ export function buildBracketTree(
       id: "full",
       label: `Full Draw (${shortRoundLabel(drawSize)} → Final)`,
       shortLabel: "Full Draw",
-      rounds,
+      rounds: mainRounds,
       startSlot: 0,
       slotCount: drawSize / 2,
       playedCount: played,
@@ -472,7 +534,7 @@ export function indexBracketPlayers(tree: BracketTreeData): BracketPlayerHit[] {
             memCode: side.memCode,
             quarter: node.quarter,
             deepestSize: size,
-            latestRound: shortRoundLabel(size),
+            latestRound: shortRoundLabel(size, node.round),
             eliminated: lostHere,
             nodeIds: new Set([node.id]),
           });
@@ -481,7 +543,7 @@ export function indexBracketPlayers(tree: BracketTreeData): BracketPlayerHit[] {
           if (node.quarter !== null && existing.quarter === null) existing.quarter = node.quarter;
           if (size < existing.deepestSize) {
             existing.deepestSize = size;
-            existing.latestRound = shortRoundLabel(size);
+            existing.latestRound = shortRoundLabel(size, node.round);
           }
           if (lostHere) existing.eliminated = true;
         }
@@ -493,7 +555,10 @@ export function indexBracketPlayers(tree: BracketTreeData): BracketPlayerHit[] {
   for (const [key, entry] of byKey) {
     let sectionId = tree.sections[0]?.id ?? "full";
     let sectionLabel = tree.sections[0]?.shortLabel ?? "Draw";
-    if (tree.drawSize >= 128 && entry.quarter !== null) {
+    if (entry.deepestSize > tree.drawSize) {
+      sectionId = `round:${entry.deepestSize}`;
+      sectionLabel = entry.latestRound;
+    } else if (tree.drawSize >= 128 && entry.quarter !== null) {
       sectionId = `q${entry.quarter + 1}`;
       sectionLabel = `Q${entry.quarter + 1}`;
     } else if (tree.drawSize === 64 && entry.quarter !== null) {

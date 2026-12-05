@@ -84,8 +84,17 @@ export function BracketTree({
   const allPlayers = useMemo(() => indexBracketPlayers(tree), [tree]);
   const liveSet = useMemo(() => new Set(livePstCodes), [livePstCodes]);
 
+  const hasMainDrawPlayed = tree.progress.some(
+    (step) => step.bracketSize <= tree.drawSize && step.playedCount > 0,
+  );
+  const hasPrelimPlayed = tree.progress.some(
+    (step) => step.bracketSize > tree.drawSize && step.playedCount > 0,
+  );
+
   const [sectionId, setSectionId] = useState<string>(tree.defaultSectionId);
-  const [viewMode, setViewMode] = useState<"tree" | "list">(initialShowAll ? "list" : "tree");
+  const [viewMode, setViewMode] = useState<"tree" | "list">(
+    initialShowAll || (!hasMainDrawPlayed && hasPrelimPlayed) ? "list" : "tree",
+  );
   const [listRound, setListRound] = useState<number | "all">(() =>
     initialShowAll
       ? "all"
@@ -132,6 +141,12 @@ export function BracketTree({
   const focusPlayer = (hit: BracketPlayerHit) => {
     setSelectedPlayerKey(hit.key);
     setSearch(hit.name);
+    if (hit.sectionId.startsWith("round:")) {
+      const roundNum = Number(hit.sectionId.slice(6));
+      if (Number.isFinite(roundNum)) setListRound(roundNum);
+      setViewMode("list");
+      return;
+    }
     setViewMode("tree");
     if (tree.sections.some((s) => s.id === hit.sectionId)) {
       setSectionId(hit.sectionId);
@@ -166,15 +181,18 @@ export function BracketTree({
             </span>
           ) : (
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {matches.length} of {tree.drawSize - 1} matches played
+              {hasPrelimPlayed
+                ? `${matches.length} matches played`
+                : `${matches.length} of ${tree.drawSize - 1} matches played`}
             </span>
           )}
         </div>
 
         <div className="no-scrollbar flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
           {tree.progress.map((step) => {
+            const isPrelim = step.bracketSize > tree.drawSize;
             const pct = step.totalSlots > 0 ? Math.round((step.playedCount / step.totalSlots) * 100) : 0;
-            const complete = step.playedCount >= step.totalSlots && step.totalSlots > 0;
+            const complete = !isPrelim && step.playedCount >= step.totalSlots && step.totalSlots > 0;
             const inProgress = step.playedCount > 0 && !complete;
             const isRoundActive = viewMode === "list" && listRound === step.bracketSize;
             return (
@@ -189,7 +207,7 @@ export function BracketTree({
                     setViewMode("list");
                   }
                 }}
-                title={`${step.round}${step.formatLabel ? ` · ${step.formatLabel}` : ""} (${step.playedCount}/${step.totalSlots})`}
+                title={`${step.round}${step.formatLabel ? ` · ${step.formatLabel}` : ""} (${isPrelim ? `${step.playedCount} played` : `${step.playedCount}/${step.totalSlots}`})`}
                 className={cn(
                   "flex min-w-[92px] flex-1 cursor-pointer flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-colors",
                   isRoundActive
@@ -204,7 +222,7 @@ export function BracketTree({
                 <div className="flex items-baseline justify-between gap-1.5">
                   <span className="font-mono text-xs font-semibold">{step.shortLabel}</span>
                   <span className="mono text-[10.5px] tabular-nums opacity-80">
-                    {step.playedCount}/{step.totalSlots}
+                    {isPrelim ? step.playedCount : `${step.playedCount}/${step.totalSlots}`}
                   </span>
                 </div>
                 {step.formatLabel && (
@@ -302,7 +320,7 @@ export function BracketTree({
                         active ? "bg-background/20 text-background" : "bg-secondary text-muted-foreground",
                       )}
                     >
-                      {step.playedCount}/{step.totalSlots}
+                      {step.bracketSize > tree.drawSize ? step.playedCount : `${step.playedCount}/${step.totalSlots}`}
                     </span>
                   </button>
                 );
@@ -428,7 +446,7 @@ export function BracketTree({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-foreground">{activeSection.label}</span>
               <span className="text-muted-foreground">
-                · {activeSection.rounds.map(shortRoundLabel).join(" → ")}
+                · {activeSection.rounds.map((size) => shortRoundLabel(size)).join(" → ")}
               </span>
             </div>
             <span className="text-[11px] text-muted-foreground">
@@ -783,7 +801,7 @@ function RoundListPanel({
                 {format && <span className="text-xs text-muted-foreground">· {format}</span>}
               </div>
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {played.length}/{nodes.length} played
+                {size > tree.drawSize ? `${played.length} played` : `${played.length}/${nodes.length} played`}
               </span>
             </div>
 

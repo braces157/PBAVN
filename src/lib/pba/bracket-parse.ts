@@ -25,6 +25,8 @@ export interface BracketMatch {
   scheduledAt: string | null;
   round: string;
   bracketSize: number;
+  /** True when the upstream row published `points/innings` rather than set count. */
+  isPointsFormat?: boolean;
   sides: BracketSide[];
 }
 
@@ -37,11 +39,22 @@ const ROUNDS: Record<number, string> = {
   64: "Round of 64",
   128: "Round of 128",
   256: "Round of 256",
+  512: "Round of 512",
 };
 
 /** The round a bracket depth represents. */
 export function bracketRound(bracketSize: number): string {
   return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
+}
+
+function qualifyingHeading(block: string): string | null {
+  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
+  if (!raw) return null;
+  const label = text(raw).toUpperCase();
+  if (label === "Q") return "Qualifying";
+  if (label === "PQ") return "Prelim Qualifying";
+  if (label === "PPQ") return "Pre-Qualifying";
+  return null;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -92,8 +105,11 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
     .replace(/<img\b[^>]*>/gi, " ");
 
   const matches: BracketMatch[] = [];
+  let activeQualifying: string | null = null;
 
   for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
+    const heading = qualifyingHeading(block);
+    if (heading) activeQualifying = heading;
     const pstCode = block.match(/setview\(\s*(\d+)\s*\)/i)?.[1] ?? null;
     if (!pstCode) continue;
 
@@ -114,14 +130,17 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
     const members = [...block.matchAll(/matchlayer\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/gi)][0];
 
     const sides: BracketSide[] = [];
+    let isPointsFormat = false;
     for (const item of block.split(/<li\b/i).slice(1)) {
       if (!/class="t_name"/i.test(item)) continue;
       const name = span(item, "t_name");
       if (!name || /^player$/i.test(name)) continue;
       // The column heading row is a list item too. A real player row carries
       // either a set count (`t_set`) or, in LPBA points-format rounds, `points/innings`.
+      const setVal = number(span(item, "t_set"));
       const pointInn = item.match(/<span[^>]*>\s*(\d+)\s*\/\s*\d+\s*<\/span>/i);
-      const sets = number(span(item, "t_set")) ?? (pointInn ? number(pointInn[1]) : null);
+      if (setVal === null && pointInn) isPointsFormat = true;
+      const sets = setVal ?? (pointInn ? number(pointInn[1]) : null);
       if (sets === null) continue;
       sides.push({
         name,
@@ -147,8 +166,9 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
       matchNo: matchNo || "—",
       table,
       scheduledAt,
-      round: bracketRound(bracketSize),
+      round: activeQualifying ?? bracketRound(bracketSize),
       bracketSize,
+      ...(isPointsFormat ? { isPointsFormat: true } : {}),
       sides,
     });
   }

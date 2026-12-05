@@ -110,7 +110,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       ? getEventTeamFixtures({ matchCode, seasonCode: entry.season })
       : Promise.resolve(null),
     !isTeamLeague && matchCode
-      ? getEventMatches(matchCode, { settled: entry.status === "completed" })
+      ? getEventMatches(matchCode, { settled: entry.status === "completed", league: entry.league })
       : Promise.resolve([] as BracketMatch[]),
     liveFeedMaybe
       ? Promise.resolve(liveFeedMaybe)

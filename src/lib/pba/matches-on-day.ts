@@ -56,8 +56,17 @@ import type { TeamFixture } from "./team-matches";
 const PAST_TTL = 600;
 const TODAY_TTL = 60;
 
-/** Bracket depths read from page one. See the module note. */
-const SHALLOW_DEPTHS = [2, 4, 8, 16, 32, 64, 128] as const;
+/** Bracket depths read per circuit: LPBA qualifying uses 256 (`Q`), Dream Tour uses 256/512. */
+const PBA_DEPTHS = [2, 4, 8, 16, 32, 64, 128] as const;
+const LPBA_DEPTHS = [2, 4, 8, 16, 32, 64, 128, 256] as const;
+const ALL_DEPTHS = [2, 4, 8, 16, 32, 64, 128, 256, 512] as const;
+
+function depthsForLeague(league: string | null | undefined): readonly number[] {
+  const upper = (league ?? "").toUpperCase();
+  if (upper === "PBA1") return PBA_DEPTHS;
+  if (upper === "LPBA1") return LPBA_DEPTHS;
+  return ALL_DEPTHS;
+}
 
 export type MatchState = "final" | "live" | "next";
 
@@ -87,6 +96,8 @@ export interface DayMatch {
   matchNo: string;
   /** Where the row opens: its scorecard, or its fixture card. */
   href: string | null;
+  /** True when `homeSets`/`awaySets` carry single-game points rather than sets won. */
+  isPointsFormat?: boolean;
   /** The event this match belongs to, when the calendar can place it. */
   event: CalendarEvent | null;
 }
@@ -330,6 +341,7 @@ function datedToDayMatch(
     round: row.round,
     matchNo: row.matchNo,
     href: `/matches/${row.pstCode}`,
+    ...(row.isPointsFormat ? { isPointsFormat: true } : {}),
     event,
   };
 }
@@ -458,9 +470,10 @@ async function tourMatches(event: CalendarEvent, day: string, now: string): Prom
   //   1. ended bracket rows (`contest_result_sur.asp`) for recorded results
   //   2. live tables (`live_info.asp`) when looking at today
   //   3. scheduled fixtures (`next_game_new2.asp`) for today and upcoming days
+  const depths = depthsForLeague(event.league);
   const [perDepth, liveResult, upcomingResult] = await Promise.all([
     Promise.all(
-      SHALLOW_DEPTHS.map(async (depth) => {
+      depths.map(async (depth) => {
         const dated = await datedRows(tourCode, depth, revalidate, day);
         if (!dated.reachable) return { matches: [] as DayMatch[], failed: true };
         if (dated.rows.length === 0) return { matches: [] as DayMatch[], failed: false };
@@ -549,7 +562,6 @@ export async function getDayBoard(
   universe: CalendarEvent[] = calendarEvents(),
 ): Promise<DayBoard> {
   const now = normaliseNow(new Date());
-  const today = now.slice(0, 10);
 
   const events = universe.filter((event) => {
     const start = event.start ? isoDay(event.start) : null;

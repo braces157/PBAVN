@@ -21,8 +21,15 @@ import { parseDatedBracketRows } from "./bracket-dated-parse";
 export type { BracketMatch, BracketSide } from "./bracket-parse";
 export { mergeDatedBracketRows, parseBracketRows, bracketRound } from "./bracket-parse";
 
-/** Deepest bracket the association has run. */
-export const BRACKET_SIZES = [128, 64, 32, 16, 8, 4, 2] as const;
+/** Deepest bracket the association has run (Dream Tour runs 512, LPBA qualifying uses 256). */
+export const BRACKET_SIZES = [512, 256, 128, 64, 32, 16, 8, 4, 2] as const;
+
+function bracketSizesForLeague(league?: string): readonly number[] {
+  const upper = (league ?? "").toUpperCase();
+  if (upper === "PBA1") return [128, 64, 32, 16, 8, 4, 2];
+  if (upper === "LPBA1") return [256, 128, 64, 32, 16, 8, 4, 2];
+  return BRACKET_SIZES;
+}
 
 /** A bracket page holds twenty rows. */
 const PAGE_SIZE = 20;
@@ -81,12 +88,13 @@ async function fetchBracket(
  */
 export async function getEventMatches(
   tourCode: string,
-  { settled = false }: { settled?: boolean } = {},
+  { settled = false, league }: { settled?: boolean; league?: string } = {},
 ): Promise<BracketMatch[]> {
   if (!/^\d+$/.test(tourCode)) return [];
 
   const revalidate = settled ? REVALIDATE_FINAL : REVALIDATE;
-  const bySize = await Promise.all(BRACKET_SIZES.map((size) => fetchBracket(tourCode, size, revalidate)));
+  const sizes = bracketSizesForLeague(league);
+  const bySize = await Promise.all(sizes.map((size) => fetchBracket(tourCode, size, revalidate)));
 
   return bySize
     .flat()

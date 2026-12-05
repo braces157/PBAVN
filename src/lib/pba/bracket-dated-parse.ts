@@ -51,6 +51,8 @@ export interface DatedMatch {
   day: string | null;
   round: string;
   bracketSize: number;
+  /** True when the upstream row published `points/innings` (점수제 경기) rather than set count. */
+  isPointsFormat?: boolean;
   sides: DatedSide[];
 }
 
@@ -62,10 +64,22 @@ const ROUNDS: Record<number, string> = {
   32: "Round of 32",
   64: "Round of 64",
   128: "Round of 128",
+  256: "Round of 256",
+  512: "Round of 512",
 };
 
 export function roundName(bracketSize: number): string {
   return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
+}
+
+function qualifyingHeading(block: string): string | null {
+  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
+  if (!raw) return null;
+  const label = text(raw).toUpperCase();
+  if (label === "Q") return "Qualifying";
+  if (label === "PQ") return "Prelim Qualifying";
+  if (label === "PPQ") return "Pre-Qualifying";
+  return null;
 }
 
 const ENTITIES: Record<string, string> = {
@@ -120,8 +134,11 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
     .replace(/<style[\s\S]*?<\/style>/gi, " ");
 
   const matches: DatedMatch[] = [];
+  let activeQualifying: string | null = null;
 
   for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
+    const heading = qualifyingHeading(block);
+    if (heading) activeQualifying = heading;
     const pstCode = block.match(/setview\(\s*(\d+)\s*\)/i)?.[1] ?? null;
     if (!pstCode) continue;
 
@@ -139,14 +156,17 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
     const members = block.match(/matchlayer\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/i);
 
     const sides: DatedSide[] = [];
+    let isPointsFormat = false;
     for (const item of block.split(/<li\b/i).slice(1)) {
       // A real side row carries the result marker; the heading row does not.
       if (!/class="t_name"/i.test(item) || !/class="t_order"/i.test(item)) continue;
       const nameKo = span(item, "name");
       // Set-format matches publish sets in `t_set`; LPBA early rounds (점수제 경기)
       // omit `t_set` and publish `points/innings` (e.g. `23/23`) in an unclassed span.
+      const setVal = number(span(item, "set"));
       const pointInn = item.match(/<span[^>]*>\s*(\d+)\s*\/\s*\d+\s*<\/span>/i);
-      const sets = number(span(item, "set")) ?? (pointInn ? number(pointInn[1]) : null);
+      if (setVal === null && pointInn) isPointsFormat = true;
+      const sets = setVal ?? (pointInn ? number(pointInn[1]) : null);
       if (!nameKo || /^player$/i.test(nameKo) || sets === null) continue;
       sides.push({
         nameKo,
@@ -172,8 +192,9 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
       table,
       at: rawStamp,
       day: rawStamp ? rawStamp.slice(0, 10) : null,
-      round: roundName(bracketSize),
+      round: activeQualifying ?? roundName(bracketSize),
       bracketSize,
+      ...(isPointsFormat ? { isPointsFormat: true } : {}),
       sides,
     });
   }

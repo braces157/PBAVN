@@ -7,6 +7,7 @@ import { getTourTitleIndex, resolveMatchPlayerCodes } from "@/lib/pba/service";
 import {
   analyseSet,
   compareTotals,
+  isSingleGamePointsMatch,
   summariseMatch,
   type AnalysedSet,
 } from "@/lib/match";
@@ -78,8 +79,14 @@ export async function generateMetadata({
 
   const names = analysed[0].sides.map((side) => side.name).filter(Boolean);
   const summary = summariseMatch(analysed);
-  const title = `${names.join(" vs ")} (${summary.setsWon.join("–")}) — Match Scorecard`;
-  const description = `Set-by-set scorecard and turn-by-turn scoring${context.title ? ` from ${context.title}` : ""}. ${analysed.length} sets.`;
+  const pointsFormat = isSingleGamePointsMatch(analysed);
+  const scoreLabel = pointsFormat
+    ? `${summary.totalPoints.join("–")} pts`
+    : summary.setsWon.join("–");
+  const title = `${names.join(" vs ")} (${scoreLabel}) — Match Scorecard`;
+  const description = pointsFormat
+    ? `Points-format scorecard (race to ${analysed[0].target} pts)${context.title ? ` from ${context.title}` : ""}.`
+    : `Set-by-set scorecard and turn-by-turn scoring${context.title ? ` from ${context.title}` : ""}. ${analysed.length} sets.`;
 
   return {
     title,
@@ -188,6 +195,10 @@ export default async function MatchPage({
   const names = analysed[0].sides.map((side) => side.name);
   const playerCodes = await resolveMatchPlayerCodes(names);
   const covered = summary.coveredSets;
+  const pointsFormat = isSingleGamePointsMatch(analysed);
+  const shareScore = pointsFormat
+    ? `${summary.totalPoints.join("–")} pts`
+    : summary.setsWon.join("–");
 
   return (
     <div className="wrap pb-10 pt-5">
@@ -230,11 +241,13 @@ export default async function MatchPage({
         </div>
         <div className="flex items-center gap-3">
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {analysed.length} sets{covered > 0 ? ` · ${covered} with inning sheet` : ""}
+            {pointsFormat
+              ? `${analysed[0].target} pts format${analysed[0].innings > 0 ? ` · ${analysed[0].innings} innings` : ""}`
+              : `${analysed.length} sets${covered > 0 ? ` · ${covered} with inning sheet` : ""}`}
           </span>
           <ShareButton
-            title={`${names.join(" vs ")} (${summary.setsWon.join("–")}) — PBA Hub`}
-            text={`Match scorecard: ${names.join(" vs ")} (${summary.setsWon.join("–")})`}
+            title={`${names.join(" vs ")} (${shareScore}) — PBA Hub`}
+            text={`Match scorecard: ${names.join(" vs ")} (${shareScore})`}
           />
         </div>
       </nav>
