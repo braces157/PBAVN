@@ -1,8 +1,5 @@
 # CodeRabbit configuration. Read by the GitHub App and by remote reviews.
-#
-# The instructions below are the ones this repository already holds itself to in
-# CONTRIBUTING.md. They are here so a reviewer that has not read that file still
-# notices when a change breaks the conventions, not to restate style preferences.
+# Repository invariants are enforced in CI via `npm run lint` and `npm test`.
 reviews:
   auto_review:
     enabled: true

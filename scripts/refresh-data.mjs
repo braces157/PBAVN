@@ -5,8 +5,10 @@
 
 import { writeFile } from "node:fs/promises";
 import { request as httpsRequest } from "node:https";
+import { rootCertificates } from "node:tls";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM } from "../src/lib/pba/certs.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "..", "src", "lib", "pba", "data");
@@ -19,7 +21,7 @@ const HEADERS = {
   Referer: "https://www.pbatour.org/en/index",
 };
 
-// The upstream omits its intermediate certificate; see src/lib/pba/http.ts.
+// The upstream omits its intermediate certificate; pin it the same way http.ts does.
 function get(url) {
   return new Promise((resolve, reject) => {
     const target = new URL(url);
@@ -28,7 +30,8 @@ function get(url) {
         hostname: target.hostname,
         path: `${target.pathname}${target.search}`,
         headers: { ...HEADERS, "Accept-Encoding": "identity" },
-        rejectUnauthorized: false,
+        ca: [...rootCertificates, GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM],
+        rejectUnauthorized: true,
         timeout: 120_000,
       },
       (response) => {

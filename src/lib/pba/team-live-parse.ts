@@ -122,7 +122,6 @@ function parseBoutSide(item: string): LiveBoutSide | null {
   const scheduled = scoreCell === "-" || scoreCell === "–";
   if (!score && !scheduled) return null;
 
-  const order = text(item.match(/class="t_order"[^>]*>([\s\S]*?)<\/span>\s*<\/span>/i)?.[1] ?? "");
   return {
     name,
     points: score ? number(score[1]) : null,
