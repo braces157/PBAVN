@@ -70,11 +70,13 @@ function kstCountdown(clock: string): string | null {
 export function LiveArena({
   initial,
   upcoming = [],
+  completedTodayCount = 0,
   eventTitle,
   broadcastLabel,
 }: {
   initial: LiveFeed;
   upcoming?: LiveArenaUpcomingItem[];
+  completedTodayCount?: number;
   eventTitle: string;
   broadcastLabel: string;
 }) {
@@ -238,7 +240,9 @@ export function LiveArena({
                   : nextBatch.length > 0
                     ? `${nextBatch.length} queued matches for ${nextClock || "today's next session"} · ${broadcastLabel}`
                     : feed.reachable
-                      ? `Between tournament sessions · ${broadcastLabel}`
+                      ? completedTodayCount > 0
+                        ? `No tables in play right now · ${completedTodayCount} ${completedTodayCount === 1 ? "match" : "matches"} completed today · ${broadcastLabel}`
+                        : `Between tournament sessions · ${broadcastLabel}`
                       : "Scoring terminal did not answer — retrying automatically"}
               </p>
             </div>

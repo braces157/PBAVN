@@ -43,6 +43,7 @@ import {
   selectPreviewMatchdays,
   selectSameDayFixtures,
 } from "../src/lib/team-fixtures.ts";
+import { buildBracketTree } from "../src/lib/bracket-tree.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -398,6 +399,7 @@ check("a search row keeps its card code, match number and kickoff", () => {
 });
 
 check("an empty search body is zero rows, not a crash", () => {
+  assert.deepEqual(parseSearchRows(fixture("search-empty.html")), []);
   assert.deepEqual(parseSearchRows(""), []);
   assert.deepEqual(parseSearchRows(null), []);
   assert.deepEqual(parseSearchRows("<html><body>maintenance</body></html>"), []);
@@ -1032,6 +1034,59 @@ check("groupFixturesByMatchday orders scrambled pairing-matrix fixtures chronolo
   const preview = selectPreviewMatchdays(scrambled, 1);
   assert.equal(preview.dayRangeLabel, "Day 2");
   assert.deepEqual(preview.fixtures.map((r) => r.gameNo), ["5", "1"]);
+});
+
+check("LPBA qualifying (iBLCode=256) points-format rows parse with Qualifying round and scores", () => {
+  const koHtml = `
+    <div class="set_box">
+      <div class="tit_round"><strong class="t18 number0">Q</strong> <span class="t14">대진 결과 (점수제 경기)</span></div>
+      <div class="content_block_set bg_col01 br5px">
+        <div class="proud_box_set">
+          <span class="no_order t15">No 20</span>
+          <span class="t14">T2</span>
+          <span class="icon_divi">|</span>
+          <span class="t14">26-12-05 15:21</span>
+          <a href="#" onclick="javascript:matchlayer('M0017207','M0020071');" class="btn_detail">상대전적</a>
+          <a href="#" onclick="javascript:setview(99673);" class="btn_detail">상세결과</a>
+        </div>
+        <ul class="win_lost_block01_set">
+          <li><span class="t_order">Result</span><span class="t_name">Player</span><span class="t_avg">Avg</span><span class="t_high">HR</span><span>Point/Inn</span></li>
+          <li class="player_end"><span class="t_order"><span class="icon_lost">&nbsp;</span></span><span class="t_name">R. 고바야시</span><span class="t_avg">0.519</span><span class="t_high">3</span><span>14/27</span></li>
+          <li><span class="t_order"><span class="icon_win">W</span></span><span class="t_name">정혜빈</span><span class="t_avg">0.852</span><span class="t_high">5</span><span>23/27</span></li>
+        </ul>
+      </div>
+    </div>`;
+  const enHtml = koHtml
+    .replace("R. 고바야시", "R.Kobayashi")
+    .replace("정혜빈", "HB Jung")
+    .replace("26-12-05 15:21", "15:21");
+
+  const dated = parseDatedBracketRows(koHtml, 256);
+  assert.equal(dated.length, 1);
+  assert.equal(dated[0].pstCode, "99673");
+  assert.equal(dated[0].day, "2026-12-05");
+  assert.equal(dated[0].round, "Qualifying");
+  assert.equal(dated[0].isPointsFormat, true);
+  assert.equal(dated[0].sides[0].sets, 14);
+  assert.equal(dated[0].sides[1].sets, 23);
+  assert.equal(dated[0].sides[1].won, true);
+
+  const en = parseBracketRows(enHtml, 256);
+  assert.equal(en.length, 1);
+  assert.equal(en[0].round, "Qualifying");
+  assert.equal(en[0].isPointsFormat, true);
+  assert.deepEqual(en[0].sides.map((s) => s.name), ["R.Kobayashi", "HB Jung"]);
+
+  assert.equal(roundName(256), "Round of 256");
+  assert.equal(roundName(512), "Round of 512");
+  assert.equal(bracketRound(512), "Round of 512");
+
+  const tree = buildBracketTree(en, { league: "LPBA1", entrants: 160 });
+  assert.equal(tree.drawSize, 128);
+  assert.equal(tree.rounds[0], 256);
+  assert.equal(tree.byRound[256]?.length, 1);
+  assert.equal(tree.progress[0]?.shortLabel, "Q");
+  assert.equal(tree.progress[0]?.playedCount, 1);
 });
 
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);

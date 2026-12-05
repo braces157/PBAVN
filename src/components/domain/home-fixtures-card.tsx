@@ -29,7 +29,9 @@ function roundPriority(round: string): number {
   if (r.includes("32")) return 4;
   if (r.includes("64")) return 5;
   if (r.includes("128")) return 6;
-  if (r.includes("team") || r.startsWith("round ")) return 7;
+  if (r.includes("256")) return 7;
+  if (r.includes("512")) return 8;
+  if (r.includes("team") || r.startsWith("round ")) return 9;
   if (isQualifyingRound(r)) return 20;
   return 10;
 }
@@ -193,6 +195,7 @@ export function HomeFixturesCard({
         circuitLabel: string;
         roundLabel: string;
         isQualifying: boolean;
+        isPointsFormat: boolean;
         priority: number;
         rows: HomeFixtureRow[];
       }
@@ -209,10 +212,13 @@ export function HomeFixturesCard({
           circuitLabel: row.circuitLabel,
           roundLabel,
           isQualifying: isQualifyingRound(roundLabel),
+          isPointsFormat: Boolean(row.isPointsFormat),
           priority: roundPriority(roundLabel),
           rows: [],
         };
         groups.set(key, group);
+      } else if (row.isPointsFormat) {
+        group.isPointsFormat = true;
       }
       group.rows.push(row);
     }
@@ -419,6 +425,11 @@ export function HomeFixturesCard({
                       <span className="mono text-[11px] text-muted-foreground/75">
                         ({group.rows.length})
                       </span>
+                      {group.isPointsFormat && (
+                        <span className="hidden text-[11px] text-muted-foreground/80 sm:inline">
+                          · {group.circuit === "LPBA" ? "25 pts · 50 min" : "Points"}
+                        </span>
+                      )}
                     </div>
                     {group.rows.length > defaultVisible && (
                       <button
@@ -447,7 +458,7 @@ export function HomeFixturesCard({
                         const isFinal = row.state === "final";
                         const isNext = row.state === "next";
                         const isShootout =
-                          isFinal && row.homeScore === 2 && row.awayScore === 2;
+                          !row.isPointsFormat && isFinal && row.homeScore === 2 && row.awayScore === 2;
                         const homeLabel = formatPlayerName(row.home);
                         const awayLabel = formatPlayerName(row.away);
 
@@ -521,6 +532,13 @@ export function HomeFixturesCard({
                                 ) : (
                                   <>
                                     <span
+                                      title={
+                                        row.isPointsFormat
+                                          ? row.circuit === "LPBA"
+                                            ? "Points format (first to 25 pts or 50-min time limit)"
+                                            : "Points format match"
+                                          : undefined
+                                      }
                                       className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13.5px] font-semibold ${
                                         isLive
                                           ? "bg-red-600/15 text-red-600 dark:bg-red-500/20 dark:text-red-400"
@@ -535,6 +553,11 @@ export function HomeFixturesCard({
                                         {row.awayScore ?? 0}
                                       </span>
                                     </span>
+                                    {isFinal && row.isPointsFormat && (
+                                      <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                                        pts
+                                      </span>
+                                    )}
                                     {isLive &&
                                       row.homeLivePoints != null &&
                                       row.awayLivePoints != null && (

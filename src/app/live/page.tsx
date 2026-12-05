@@ -13,7 +13,7 @@ import {
 import { getLiveFeed } from "@/lib/pba/live";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
 import { normalizeTeam, leagueByCode, leagueShort } from "@/lib/normalize";
-import { fmtRange, kstDay, shiftIsoDay, wonCompact } from "@/lib/format";
+import { fmtRange, formatPlayerName, formatRoundLabel, kstDay, shiftIsoDay, wonCompact } from "@/lib/format";
 import { LiveArena, type LiveArenaUpcomingItem } from "@/components/domain/live-arena";
 import { StandingsTable } from "@/components/domain/standings-table";
 import { Card } from "@/components/ui/card";
@@ -55,6 +55,13 @@ export default async function LivePage() {
   ]);
 
   const standings = rawStandings.map(normalizeTeam);
+
+  const completedTodayCount = todayBoard.matches.filter((m) => m.state === "final").length;
+  const todayPreview = todayBoard.matches.slice(0, 12);
+  const todayHasPointsFormat = todayBoard.matches.some((m) => m.isPointsFormat);
+  const todayHasLpbaPoints = todayBoard.matches.some(
+    (m) => m.isPointsFormat && m.event?.league === "LPBA1",
+  );
 
   const upcomingQueue: LiveArenaUpcomingItem[] = todayBoard.matches
     .filter((m) => m.state === "next")
@@ -98,6 +105,7 @@ export default async function LivePage() {
       <LiveArena
         initial={feed}
         upcoming={upcomingQueue}
+        completedTodayCount={completedTodayCount}
         eventTitle={currentEvent?.title ?? `PBA ${seasonLabel(season)} Tour`}
         broadcastLabel="Broadcast: SBS Sports, Billiards TV, PBA YouTube"
       />
@@ -105,6 +113,150 @@ export default async function LivePage() {
       <div className="wrap py-6 pb-12">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_328px]">
           <div className="min-w-0 space-y-5">
+            {todayBoard.matches.length > 0 && (
+              <Card className="overflow-hidden" aria-label="Today's matches">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                      Today&apos;s Matches
+                    </h2>
+                    <span className="mono text-xs text-muted-foreground">
+                      {todayBoard.matches.length}
+                    </span>
+                    {todayHasPointsFormat && (
+                      <span className="text-xs text-muted-foreground">
+                        · {todayHasLpbaPoints ? "25 pts · 50 min" : "Points format"}
+                      </span>
+                    )}
+                  </div>
+                  <Link
+                    href={`/schedule?day=${today}`}
+                    className="text-xs font-medium text-[var(--pba)] hover:underline"
+                  >
+                    Full day schedule →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-border">
+                  {todayPreview.map((match) => {
+                    const isFinal = match.state === "final";
+                    const isLive = match.state === "live";
+                    const isNext = match.state === "next";
+                    const homeLabel = formatPlayerName(match.home);
+                    const awayLabel = formatPlayerName(match.away);
+                    const rowInner = (
+                      <>
+                        <div className="flex w-[76px] shrink-0 flex-col">
+                          <span
+                            className={`mono text-xs font-medium ${
+                              isLive ? "font-semibold text-red-500" : "text-muted-foreground"
+                            }`}
+                          >
+                            {isLive ? "Live" : match.clock ?? (isFinal ? "FT" : "TBA")}
+                          </span>
+                          <span className="truncate text-[11px] text-muted-foreground/80">
+                            {formatRoundLabel(match.round)}
+                          </span>
+                        </div>
+
+                        <div className="duel-spine min-w-0 flex-1">
+                          <span
+                            title={homeLabel}
+                            className={`truncate text-right text-[13px] ${
+                              isFinal && match.homeWon
+                                ? "font-semibold text-foreground"
+                                : isFinal && match.awayWon
+                                  ? "font-normal text-muted-foreground"
+                                  : "font-medium text-foreground"
+                            }`}
+                          >
+                            {homeLabel}
+                          </span>
+
+                          <div className="mono flex flex-col items-center justify-center">
+                            {isNext ? (
+                              <span className="text-xs text-muted-foreground/80">vs</span>
+                            ) : (
+                              <>
+                                <span
+                                  title={
+                                    match.isPointsFormat
+                                      ? "Points format (first to 25 pts or 50-min time limit)"
+                                      : undefined
+                                  }
+                                  className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13px] font-semibold ${
+                                    isLive
+                                      ? "bg-red-600/15 text-red-600 dark:bg-red-500/20 dark:text-red-400"
+                                      : "bg-secondary/80 text-foreground"
+                                  }`}
+                                >
+                                  <span className={isFinal && !match.homeWon && match.awayWon ? "opacity-45" : ""}>
+                                    {match.homeSets ?? 0}
+                                  </span>
+                                  <span className="opacity-40">–</span>
+                                  <span className={isFinal && !match.awayWon && match.homeWon ? "opacity-45" : ""}>
+                                    {match.awaySets ?? 0}
+                                  </span>
+                                </span>
+                                {isFinal && match.isPointsFormat && (
+                                  <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                                    pts
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
+
+                          <span
+                            title={awayLabel}
+                            className={`truncate text-left text-[13px] ${
+                              isFinal && match.awayWon
+                                ? "font-semibold text-foreground"
+                                : isFinal && match.homeWon
+                                  ? "font-normal text-muted-foreground"
+                                  : "font-medium text-foreground"
+                            }`}
+                          >
+                            {awayLabel}
+                          </span>
+                        </div>
+
+                        {match.event && (
+                          <Badge variant="outline" className="hidden shrink-0 text-[10px] sm:inline-flex">
+                            {leagueShort(match.event.league)}
+                          </Badge>
+                        )}
+                      </>
+                    );
+
+                    return (
+                      <li key={match.key}>
+                        {match.href ? (
+                          <Link
+                            href={match.href}
+                            className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-accent/50"
+                          >
+                            {rowInner}
+                          </Link>
+                        ) : (
+                          <div className="flex items-center gap-3 px-5 py-2.5">{rowInner}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {todayBoard.matches.length > todayPreview.length && (
+                  <div className="border-t border-border bg-secondary/30 px-5 py-2.5 text-center">
+                    <Link
+                      href={`/schedule?day=${today}`}
+                      className="text-xs font-medium text-[var(--pba)] hover:underline"
+                    >
+                      View all {todayBoard.matches.length} matches from today →
+                    </Link>
+                  </div>
+                )}
+              </Card>
+            )}
+
             <Card className="overflow-hidden" aria-label="Events in progress">
               <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
                 <h2 className="text-sm font-semibold tracking-tight text-foreground">

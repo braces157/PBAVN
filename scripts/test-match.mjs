@@ -15,6 +15,7 @@ import { parseScorecard, parseSetInnings } from "../src/lib/pba/scoreboard-parse
 import {
   analyseSet,
   compareTotals,
+  isSingleGamePointsMatch,
   progression,
   setsWon,
   summariseMatch,
@@ -275,6 +276,25 @@ check("LPBA 64-draw pairs R64 (#65..96) cleanly into R32 (#1..16) -> Final (#31)
   assert.equal(r32Slot14.displayMatchNo, 15);
   assert.equal(r32Slot14.sides[0].name, "YJ Kang");
   assert.equal(r32Slot14.sides[1].name, "SY Lee");
+});
+
+check("GP25 single-game points match is recognised separately from set-format matches", () => {
+  const gp25 = analyseSet(
+    {
+      setNo: 1,
+      pcgmCode: "188913",
+      gameType: "GP25",
+      playedOn: "12-05",
+      players: [
+        { name: "R.Kobayashi", points: 14, innings: 27, average: 0.519, highRun: 3, won: false, broke: false },
+        { name: "HB Jung", points: 23, innings: 27, average: 0.852, highRun: 5, won: true, broke: false },
+      ],
+    },
+    null,
+  );
+  assert.equal(gp25.target, 25);
+  assert.equal(isSingleGamePointsMatch([gp25]), true);
+  assert.equal(isSingleGamePointsMatch([set]), false);
 });
 
 console.log(`\n${passed}/${passed + failures.length} match checks passed`);

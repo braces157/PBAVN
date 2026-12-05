@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getScorecard } from "@/lib/pba/scoreboard";
-import { analyseSet, summariseMatch } from "@/lib/match";
+import { analyseSet, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
 
 export const alt = "PBA Hub — Match Scorecard";
 export const size = { width: 1200, height: 630 };
@@ -17,11 +17,16 @@ export default async function MatchOpenGraphImage({
   const summary = analysed.length > 0 ? summariseMatch(analysed) : null;
   const nameA = analysed[0]?.sides[0]?.name ?? "Player 1";
   const nameB = analysed[0]?.sides[1]?.name ?? "Player 2";
+  const pointsFormat = isSingleGamePointsMatch(analysed);
   const setsA = summary?.setsWon[0] ?? 0;
   const setsB = summary?.setsWon[1] ?? 0;
-  const setLine = analysed
-    .map((s) => `${s.sides[0]?.points ?? 0}–${s.sides[1]?.points ?? 0}`)
-    .join("   ·   ");
+  const scoreA = pointsFormat ? (summary?.totalPoints[0] ?? 0) : setsA;
+  const scoreB = pointsFormat ? (summary?.totalPoints[1] ?? 0) : setsB;
+  const setLine = pointsFormat
+    ? `${analysed[0]?.target ?? 25} pts format · ${summary?.totalInnings[0] ?? 0} innings`
+    : analysed
+        .map((s) => `${s.sides[0]?.points ?? 0}–${s.sides[1]?.points ?? 0}`)
+        .join("   ·   ");
 
   return new ImageResponse(
     (
@@ -78,9 +83,9 @@ export default async function MatchOpenGraphImage({
               fontWeight: 900,
             }}
           >
-            <span style={{ color: setsA > setsB ? "#f59e0b" : "#fafafa" }}>{setsA}</span>
+            <span style={{ color: setsA > setsB ? "#f59e0b" : "#fafafa" }}>{scoreA}</span>
             <span style={{ color: "#52525b" }}>–</span>
-            <span style={{ color: setsB > setsA ? "#f59e0b" : "#fafafa" }}>{setsB}</span>
+            <span style={{ color: setsB > setsA ? "#f59e0b" : "#fafafa" }}>{scoreB}</span>
           </div>
 
           <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px", textAlign: "right" }}>

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, Radio } from "lucide-react";
 import { Chip, LiveChip, cn } from "@/components/ui/primitives";
-import type { AnalysedSet, ComparisonRow, MatchSummary } from "@/lib/match";
+import { isSingleGamePointsMatch, type AnalysedSet, type ComparisonRow, type MatchSummary } from "@/lib/match";
 
 const TONES = ["text-foreground", "text-foreground", "text-foreground", "text-foreground"];
 
@@ -38,6 +38,11 @@ export function MatchHeader({
   const sides = analysed[0]?.sides.length ?? 2;
   const names = Array.from({ length: sides }, (_, index) => analysed[0]?.sides[index]?.name ?? "");
   const setsWon = Array.from({ length: sides }, (_, index) => summary.setsWon[index] ?? 0);
+  const pointsFormat = isSingleGamePointsMatch(analysed);
+  const raceTarget = analysed[0]?.target ?? null;
+  const displayScores = pointsFormat
+    ? Array.from({ length: sides }, (_, index) => summary.totalPoints[index] ?? 0)
+    : setsWon;
   const decided = setsWon.some((won) => won * 2 > analysed.length) && analysed.length > 0;
   const isFinal = !live && decided;
   const maxWon = Math.max(...setsWon);
@@ -64,6 +69,11 @@ export function MatchHeader({
             )}
           </h1>
           {round && <Chip tone="neutral">{round}</Chip>}
+          {pointsFormat && (
+            <Chip tone="neutral">
+              {raceTarget === 25 ? "25 pts · 50 min" : `${raceTarget} pts`}
+            </Chip>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {summary.playedOn && <span className="font-mono text-xs tabular-nums text-muted-foreground">{summary.playedOn}</span>}
@@ -94,30 +104,38 @@ export function MatchHeader({
             </dt>
             {summary.average[0] !== null && summary.average[0] !== undefined && (
               <dd className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                AVG {summary.average[0].toFixed(3)} · {summary.totalPoints[0] ?? 0} pts
+                AVG {summary.average[0].toFixed(3)} ·{" "}
+                {pointsFormat ? `${summary.totalInnings[0] ?? 0} inn` : `${summary.totalPoints[0] ?? 0} pts`}
               </dd>
             )}
           </div>
           <div>
-            <dt className="sr-only">Sets score</dt>
-            <dd className="flex items-center gap-2 rounded-lg border border-border bg-secondary/50 px-3.5 py-2 sm:gap-3 sm:px-4">
-              <span
-                className={cn(
-                  "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
-                  isFinal && setsWon[0] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
-                )}
-              >
-                {setsWon[0]}
-              </span>
-              <span className="text-lg font-medium text-muted-foreground" aria-hidden="true">–</span>
-              <span
-                className={cn(
-                  "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
-                  isFinal && setsWon[1] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
-                )}
-              >
-                {setsWon[1]}
-              </span>
+            <dt className="sr-only">{pointsFormat ? "Points score" : "Sets score"}</dt>
+            <dd className="flex flex-col items-center rounded-lg border border-border bg-secondary/50 px-3.5 py-2 sm:px-4">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <span
+                  className={cn(
+                    "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
+                    isFinal && setsWon[0] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                  )}
+                >
+                  {displayScores[0]}
+                </span>
+                <span className="text-lg font-medium text-muted-foreground" aria-hidden="true">–</span>
+                <span
+                  className={cn(
+                    "tnum font-mono text-3xl font-semibold leading-none tabular-nums sm:text-4xl",
+                    isFinal && setsWon[1] === maxWon ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                  )}
+                >
+                  {displayScores[1]}
+                </span>
+              </div>
+              {pointsFormat && (
+                <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                  Points
+                </span>
+              )}
             </dd>
           </div>
           <div className="min-w-0 text-right">
@@ -140,7 +158,8 @@ export function MatchHeader({
             </dt>
             {summary.average[1] !== null && summary.average[1] !== undefined && (
               <dd className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-                AVG {summary.average[1].toFixed(3)} · {summary.totalPoints[1] ?? 0} pts
+                AVG {summary.average[1].toFixed(3)} ·{" "}
+                {pointsFormat ? `${summary.totalInnings[1] ?? 0} inn` : `${summary.totalPoints[1] ?? 0} pts`}
               </dd>
             )}
           </div>

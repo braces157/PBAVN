@@ -45,6 +45,8 @@ export interface HomeFixtureRow {
   awayNation: string | null;
   homeScore: number | null;
   awayScore: number | null;
+  /** True when `homeScore`/`awayScore` are points (single-game points format) rather than sets. */
+  isPointsFormat?: boolean;
   homeLivePoints?: number | null;
   awayLivePoints?: number | null;
   liveSetNo?: number | null;

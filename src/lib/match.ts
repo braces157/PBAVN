@@ -81,7 +81,18 @@ function target(gameType: string | null): number | null {
   const match = gameType.match(/^GP(\d+)$/i);
   if (!match) return null;
   const parsed = Number(match[1]);
-  return parsed >= 5 && parsed <= 21 ? parsed : null;
+  return parsed >= 5 && parsed <= 40 ? parsed : null;
+}
+
+/**
+ * True when the scorecard is a single-game points-format match (점수제 경기),
+ * e.g. LPBA Q/R128/R64 (`GP25`: 25 pts / 50 min) or Dream Tour early rounds (`GP30`/`GP35`),
+ * rather than a multi-set match (`GP15`, `GP11`, `GP9`).
+ */
+export function isSingleGamePointsMatch(analysed: AnalysedSet[]): boolean {
+  if (analysed.length !== 1) return false;
+  const race = analysed[0]?.target;
+  return race !== null && race >= 20;
 }
 
 function bestScoringStreak(turns: Turn[]): number {

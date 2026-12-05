@@ -151,6 +151,7 @@ function MatchLine({ match }: { match: DayMatch }) {
       ) : (
         <span className="flex shrink-0 items-center gap-1.5">
           {!upcoming &&
+            !match.isPointsFormat &&
             match.homeSets !== null &&
             match.awaySets !== null &&
             match.homeSets === 2 &&
@@ -162,9 +163,12 @@ function MatchLine({ match }: { match: DayMatch }) {
                 SO
               </span>
             )}
-          <span className="flex w-[28px] flex-col items-end justify-center gap-1">
-            <ScoreCell value={match.homeSets} won={match.homeWon} />
-            <ScoreCell value={match.awaySets} won={match.awayWon} />
+          <span
+            title={match.isPointsFormat ? "Points format match" : undefined}
+            className="flex min-w-[36px] flex-col items-end justify-center gap-1"
+          >
+            <ScoreCell value={match.homeSets} won={match.homeWon} points={match.isPointsFormat} />
+            <ScoreCell value={match.awaySets} won={match.awayWon} points={match.isPointsFormat} />
           </span>
         </span>
       )}
@@ -188,7 +192,15 @@ function MatchLine({ match }: { match: DayMatch }) {
   );
 }
 
-function ScoreCell({ value, won }: { value: number | null; won: boolean }) {
+function ScoreCell({
+  value,
+  won,
+  points = false,
+}: {
+  value: number | null;
+  won: boolean;
+  points?: boolean;
+}) {
   return (
     <span
       className={cn(
@@ -200,7 +212,14 @@ function ScoreCell({ value, won }: { value: number | null; won: boolean }) {
             : "text-[var(--muted)]",
       )}
     >
-      {value ?? "–"}
+      {value !== null ? (
+        <>
+          {value}
+          {points && <span className="ml-0.5 text-[10px] font-normal opacity-70">p</span>}
+        </>
+      ) : (
+        "–"
+      )}
     </span>
   );
 }
@@ -248,6 +267,9 @@ function shortRound(round: string): string {
     "Semi-final": "SF",
     "Quarter-final": "QF",
     "Round of 128": "R128",
+    "Round of 256": "R256",
+    "Round of 512": "R512",
+    Qualifying: "Q",
     "Round of 64": "R64",
     "Round of 32": "R32",
     "Round of 16": "R16",
