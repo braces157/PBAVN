@@ -78,13 +78,30 @@ function Initials({ name, className }: { name: string; className?: string }) {
   );
 }
 
-export function InitialsPlate({ name, className }: { name: string; className?: string }) {
+export function InitialsPlate({
+  name,
+  dark = false,
+  className,
+}: {
+  name: string;
+  dark?: boolean;
+  className?: string;
+}) {
   return (
     <div
-      className={cn("grid h-full w-full place-items-center bg-secondary", className)}
+      className={cn(
+        "grid h-full w-full place-items-center",
+        dark ? "bg-gradient-to-b from-zinc-900 to-zinc-950" : "bg-secondary",
+        className,
+      )}
       aria-hidden="true"
     >
-      <span className="font-sans text-[clamp(16px,2.8vw,28px)] font-semibold tracking-wide text-muted-foreground">
+      <span
+        className={cn(
+          "font-sans text-[clamp(16px,2.8vw,28px)] font-semibold tracking-wide",
+          dark ? "text-zinc-300" : "text-muted-foreground",
+        )}
+      >
         {initials(name)}
       </span>
     </div>
@@ -165,12 +182,12 @@ export function TeamLogo({
   return (
     <span
       className={cn(
-        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-white p-1",
+        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-secondary",
         SIZES[size],
         className,
       )}
     >
-      <span className={cn("cr !h-full !w-full !rounded-md", badge.cls)} aria-hidden="true">
+      <span className={cn("cr !h-full !w-full !rounded-none", badge.cls)} aria-hidden="true">
         {badge.code}
       </span>
       <SafeImage
@@ -178,7 +195,7 @@ export function TeamLogo({
         srcSet={resolvedSrcSet}
         alt={alt}
         revealOnLoad
-        className="absolute inset-1 h-[calc(100%-8px)] w-[calc(100%-8px)] bg-white object-contain"
+        className="absolute inset-0 h-full w-full bg-white/95 object-contain p-1 dark:bg-zinc-100/95"
         fallback={null}
       />
     </span>
@@ -260,7 +277,7 @@ export function EventCrest({
   return (
     <span
       className={cn(
-        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900",
+        "relative inline-grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-white dark:bg-zinc-900",
         CREST_SIZES[size],
         className,
       )}
@@ -271,7 +288,7 @@ export function EventCrest({
         srcSet={resolvedSrcSet}
         alt={alt ?? ""}
         revealOnLoad
-        className="absolute inset-0 h-full w-full bg-zinc-900 object-contain p-1"
+        className="absolute inset-0 h-full w-full bg-white object-contain p-1 dark:bg-zinc-900"
         fallback={null}
       />
     </span>
@@ -310,14 +327,19 @@ export function NationFlag({ code }: { code: string | null | undefined }) {
   return <i className={flagClass(trimmed)} title={COUNTRIES[trimmed] ?? trimmed} aria-hidden="true" />;
 }
 
-export function NationPlate({ code }: { code: string }) {
+export function NationPlate({ code, dark = false }: { code: string; dark?: boolean }) {
   const trimmed = (code || "").trim().toUpperCase();
   if (!trimmed || trimmed === "—") return null;
   const full = COUNTRIES[trimmed];
   return (
     <span
       title={full ?? trimmed}
-      className="tnum inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--line)] bg-[var(--bar)] px-1.5 py-[1px] text-[10.5px] font-semibold uppercase tracking-[0.03em] text-[var(--text)]"
+      className={cn(
+        "tnum inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.03em]",
+        dark
+          ? "border-zinc-700 bg-zinc-900 text-zinc-200"
+          : "border-border bg-secondary text-foreground",
+      )}
     >
       <i className={flagClass(trimmed)} aria-hidden="true" />
       <span>{trimmed}</span>

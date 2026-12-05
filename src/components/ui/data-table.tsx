@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 import { flagClass } from "@/lib/flag";
 import { SafeImage } from "./safe-image";
@@ -75,6 +75,20 @@ const HIDE_CLASS: Record<NonNullable<TableColumn["hideBelow"]>, string> = {
   xl: "hidden xl:table-cell",
 };
 
+const BREAKPOINT_RANK: Record<NonNullable<TableColumn["hideBelow"]>, number> = {
+  sm: 1,
+  md: 2,
+  lg: 3,
+  xl: 4,
+};
+
+const HIDE_ABOVE_CLASS: Record<NonNullable<TableColumn["hideBelow"]>, string> = {
+  sm: "sm:hidden",
+  md: "md:hidden",
+  lg: "lg:hidden",
+  xl: "xl:hidden",
+};
+
 function sortKey(value: CellValue | undefined): number | string {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return value;
@@ -101,7 +115,7 @@ function SortIcon({ active, direction }: { active: boolean; direction?: SortDire
 
 function Cell({ value }: { value: CellValue }) {
   if (value === null || value === undefined || value === "") {
-    return <span className="text-muted-foreground/60">—</span>;
+    return <span className="text-muted-foreground">—</span>;
   }
 
   if (typeof value === "number") {
@@ -135,7 +149,7 @@ function Cell({ value }: { value: CellValue }) {
   }
 
   if (value.kind === "nation") {
-    if (!value.code) return <span className="text-muted-foreground/60">—</span>;
+    if (!value.code) return <span className="text-muted-foreground">—</span>;
     return (
       <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
         <i className={flagClass(value.code)} aria-hidden="true" />
@@ -196,11 +210,13 @@ export function DataTable({
   empty,
   className,
   hideSortBar = false,
+  syncUrl = false,
 }: {
   payload: TablePayload;
   empty?: string;
   className?: string;
   hideSortBar?: boolean;
+  syncUrl?: boolean;
 }) {
   const {
     columns,
@@ -218,6 +234,7 @@ export function DataTable({
   const initialSortKey = initialSort ? `${initialSort.id}:${initialSort.direction}` : "";
   const [query, setQuery] = useState("");
   const [nation, setNation] = useState("");
+  const [urlReady, setUrlReady] = useState(!syncUrl);
   const [sortState, setSortState] = useState<{
     seed: string;
     value: { id: string; direction: SortDirection } | null;
@@ -225,6 +242,8 @@ export function DataTable({
     seed: initialSortKey,
     value: initialSort ?? null,
   });
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollCue, setScrollCue] = useState({ left: false, right: false });
 
   // Commit the new default seed whenever server-supplied `initialSort` changes.
   if (sortState.seed !== initialSortKey) {
@@ -234,6 +253,31 @@ export function DataTable({
     });
   }
   const sort = sortState.seed === initialSortKey ? sortState.value : (initialSort ?? null);
+
+  // Hydrate client table filters/sort from URL on mount without useSearchParams() Suspense hazard.
+  useEffect(() => {
+    if (!syncUrl || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const urlQ = params.get("q");
+    const urlNation = params.get("nation");
+    const urlSort = params.get("sort");
+    const urlDir = params.get("dir");
+    if (urlQ) setQuery(urlQ);
+    if (urlNation) setNation(urlNation.trim().toUpperCase());
+    if (urlSort) {
+      const targetCol = columns.find((col) => col.id === urlSort);
+      if (targetCol) {
+        const direction: SortDirection =
+          urlDir === "asc" || urlDir === "desc"
+            ? urlDir
+            : (targetCol.defaultDirection ?? (targetCol.numeric ? "desc" : "asc"));
+        setSortState({ seed: initialSortKey, value: { id: targetCol.id, direction } });
+      }
+    }
+    setUrlReady(true);
+    // Intentionally run once on mount when syncUrl is enabled.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncUrl]);
   const setSort = (
     updater:
       | ({ id: string; direction: SortDirection } | null)
@@ -248,7 +292,7 @@ export function DataTable({
     });
   };
 
-  const nationOptions = useMemo(() => {
+  const allNationOptions = useMemo(() => {
     if (!nationFilter) return [];
     const counts = new Map<string, number>();
     for (const row of rows) {
@@ -256,10 +300,11 @@ export function DataTable({
       if (!code) continue;
       counts.set(code, (counts.get(code) ?? 0) + 1);
     }
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 8);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [rows, nationFilter]);
+  const topNations = allNationOptions.slice(0, 8);
+  const extraNations = allNationOptions.slice(8);
+  const selectedIsExtra = Boolean(nation && extraNations.some(([code]) => code === nation));
 
   const filtered = useMemo(() => {
     const normQuery = query
@@ -325,61 +370,120 @@ export function DataTable({
   const isDefaultSort =
     (!sort && !initialSort) ||
     (Boolean(sort && initialSort) && sort?.id === initialSort?.id && sort?.direction === initialSort?.direction);
+  const isFiltered = Boolean(query.trim() || nation);
+
+  useEffect(() => {
+    if (!syncUrl || !urlReady || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const trimmedQ = query.trim();
+    if (trimmedQ) params.set("q", trimmedQ);
+    else params.delete("q");
+
+    if (nation) params.set("nation", nation);
+    else params.delete("nation");
+
+    if (!isDefaultSort && sort) {
+      params.set("sort", sort.id);
+      params.set("dir", sort.direction);
+    } else {
+      params.delete("sort");
+      params.delete("dir");
+    }
+
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }, [syncUrl, urlReady, query, nation, sort, isDefaultSort]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) {
+      setScrollCue({ left: false, right: false });
+      return;
+    }
+    const update = () => {
+      const left = el.scrollLeft > 4;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setScrollCue((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(update);
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro?.disconnect();
+    };
+  }, [ordered.length, sort?.id, columns.length]);
   const showSourceRank = Boolean(ranks && (preserveRanks || isDefaultSort));
-  const showDividers = isDefaultSort && !query.trim() && !nation;
+  const showDividers = isDefaultSort && !isFiltered;
   const hiddenSortable = columns.filter((col) => Boolean(col.hideBelow) && col.id !== "note");
-  const hasXlHidden = hiddenSortable.some((col) => col.hideBelow === "xl");
-  const mobileSortHideClass = hasXlHidden ? "xl:hidden" : "lg:hidden";
+  const maxHiddenBreakpoint = hiddenSortable.reduce<NonNullable<TableColumn["hideBelow"]> | null>(
+    (highest, col) => {
+      if (!col.hideBelow) return highest;
+      if (!highest || BREAKPOINT_RANK[col.hideBelow] > BREAKPOINT_RANK[highest]) return col.hideBelow;
+      return highest;
+    },
+    null,
+  );
+  const mobileSortHideClass = maxHiddenBreakpoint ? HIDE_ABOVE_CLASS[maxHiddenBreakpoint] : "hidden";
   const showReset = !isDefaultSort;
 
   return (
     <div className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
-      {(searchable || (nationFilter && nationOptions.length > 1)) && rows.length > 0 && (
+      {(searchable || (nationFilter && allNationOptions.length > 1)) && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/20 px-4 py-2.5">
           {searchable && (
             <div className="relative min-w-[180px] flex-1 sm:max-w-[260px]">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
-                type="search"
+                type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
-                className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="h-10 w-full rounded-md border border-border bg-background pl-8 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring sm:h-8 sm:pr-8"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery("")}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
+                  className="absolute right-0 top-1/2 inline-flex min-h-10 min-w-10 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground sm:right-0.5 sm:min-h-7 sm:min-w-7"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
           )}
-          {nationFilter && nationOptions.length > 1 && (
+          {nationFilter && allNationOptions.length > 1 && (
             <div className="no-scrollbar flex items-center gap-1 overflow-x-auto" role="group" aria-label="Filter by nationality">
               <button
                 type="button"
                 onClick={() => setNation("")}
                 className={cn(
-                  "cursor-pointer rounded-md border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors",
+                  "inline-flex min-h-[38px] cursor-pointer items-center rounded-md border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
                   nation === ""
                     ? "border-foreground bg-foreground text-background"
                     : "border-border bg-background text-muted-foreground hover:text-foreground",
                 )}
               >
-                All ({rows.length})
+                All ({rows.length.toLocaleString("en-US")})
               </button>
-              {nationOptions.map(([code, count]) => (
+              {topNations.map(([code, count]) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => setNation((curr) => (curr === code ? "" : code))}
                   className={cn(
-                    "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] font-medium whitespace-nowrap transition-colors",
+                    "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
                     nation === code
                       ? "border-foreground bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -387,11 +491,36 @@ export function DataTable({
                 >
                   <i className={flagClass(code)} aria-hidden="true" />
                   <span>{code}</span>
-                  <span className="opacity-70">{count}</span>
+                  <span>{count}</span>
                 </button>
               ))}
+              {extraNations.length > 0 && (
+                <select
+                  aria-label="More nationalities"
+                  value={selectedIsExtra ? nation : ""}
+                  onChange={(e) => setNation(e.target.value)}
+                  className={cn(
+                    "min-h-[38px] cursor-pointer rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors sm:min-h-[32px]",
+                    selectedIsExtra
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <option value="">More (+{extraNations.length})</option>
+                  {extraNations.map(([code, count]) => (
+                    <option key={code} value={code}>
+                      {code} ({count})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
+          <span className="mono ml-auto shrink-0 text-[11px] text-muted-foreground">
+            {isFiltered
+              ? `Showing ${ordered.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}`
+              : `${rows.length.toLocaleString("en-US")} rows`}
+          </span>
         </div>
       )}
       {!hideSortBar && ordered.length > 0 && (showReset || hiddenSortable.length > 0) && (
@@ -402,8 +531,8 @@ export function DataTable({
           )}
         >
           {hiddenSortable.length > 0 && (
-            <div className={cn("flex flex-wrap items-center gap-1", mobileSortHideClass)}>
-              <span className="mr-1 text-[11px] font-medium text-muted-foreground">Sort</span>
+            <div className={cn("flex flex-wrap items-center gap-1.5", mobileSortHideClass)}>
+              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Sort</span>
               {hiddenSortable.map((column) => {
                 const active = sort?.id === column.id;
                 return (
@@ -413,7 +542,7 @@ export function DataTable({
                     onClick={() => toggle(column)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                      "inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:py-0.5",
                       active
                         ? "border-foreground bg-foreground text-background"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -430,7 +559,7 @@ export function DataTable({
             <button
               type="button"
               onClick={() => setSort(initialSort ?? null)}
-              className="ml-auto cursor-pointer rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="ml-auto inline-flex min-h-[38px] cursor-pointer items-center rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px] sm:px-2 sm:py-0.5"
             >
               Reset order
             </button>
@@ -439,18 +568,58 @@ export function DataTable({
       )}
       {ordered.length === 0 ? (
         <div className="px-4 py-10 text-center text-sm text-muted-foreground">
-          {empty ?? "No rows to show."}
+          <p>{isFiltered ? "No rows match the current filter." : (empty ?? "No rows to show.")}</p>
+          {isFiltered && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setNation("");
+              }}
+              className="mt-3 inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-border bg-background px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:min-h-8"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
-        <div
-          className="overflow-auto"
-          style={maxHeight ? { maxHeight } : undefined}
-          data-sticky-table={maxHeight ? "true" : undefined}
-        >
-          <table className="stat-table">
+        <div className="relative">
+          {scrollCue.left && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 z-20 w-6 bg-gradient-to-r from-card/90 to-transparent"
+            />
+          )}
+          {scrollCue.right && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 z-20 w-8 bg-gradient-to-l from-card/95 via-card/55 to-transparent"
+            />
+          )}
+          <div
+            ref={scrollRef}
+            className="overflow-auto"
+            style={maxHeight ? { maxHeight } : undefined}
+            data-sticky-table={maxHeight ? "true" : undefined}
+          >
+            <table className="stat-table">
             <thead>
               <tr>
-                <th scope="col" className="!w-10">{rankLabel}</th>
+                <th scope="col" className="!w-10 !py-0">
+                  {!isDefaultSort ? (
+                    <button
+                      type="button"
+                      onClick={() => setSort(initialSort ?? null)}
+                      title="Reset to default order"
+                      aria-label="Reset to default order"
+                      className="inline-flex cursor-pointer items-center py-2.5 font-sans text-[11px] font-semibold uppercase tracking-wider text-foreground underline-offset-2 hover:underline"
+                    >
+                      {rankLabel}
+                    </button>
+                  ) : (
+                    <span className="inline-block py-2.5">{rankLabel}</span>
+                  )}
+                </th>
                 {columns.map((column) => {
                   const active = sort?.id === column.id;
                   const alignRight = column.align === "right" || (column.align === undefined && column.numeric);
@@ -459,18 +628,18 @@ export function DataTable({
                       key={column.id}
                       scope="col"
                       className={cn(
-                        column.hideBelow && HIDE_CLASS[column.hideBelow],
+                        "!py-0",
+                        column.hideBelow && !active && HIDE_CLASS[column.hideBelow],
                         !alignRight && "!text-left",
                         active && "!text-foreground",
                       )}
-                      aria-sort={active ? (sort?.direction === "desc" ? "descending" : "ascending") : undefined}
+                      aria-sort={active ? (sort?.direction === "desc" ? "descending" : "ascending") : "none"}
                     >
                       <button
                         type="button"
                         onClick={() => toggle(column)}
-                        aria-pressed={active}
                         className={cn(
-                          "inline-flex items-center gap-1 font-sans text-[11px] font-medium uppercase tracking-wider transition-colors hover:text-foreground",
+                          "inline-flex cursor-pointer items-center gap-1 py-2.5 font-sans text-[11px] font-medium uppercase tracking-wider transition-colors hover:text-foreground",
                           alignRight && "ml-auto",
                         )}
                       >
@@ -507,12 +676,14 @@ export function DataTable({
                     hasInlineLink={hasInlineLink}
                     rankCls={rankCls}
                     columns={columns}
+                    activeSortId={sort?.id ?? null}
                     onNavigate={(href) => router.push(href)}
                   />
                 );
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>
@@ -527,6 +698,7 @@ function RowWithDivider({
   hasInlineLink,
   rankCls,
   columns,
+  activeSortId,
   onNavigate,
 }: {
   divider?: TableRow["dividerBefore"];
@@ -536,6 +708,7 @@ function RowWithDivider({
   hasInlineLink: boolean;
   rankCls: string;
   columns: TableColumn[];
+  activeSortId: string | null;
   onNavigate: (href: string) => void;
 }) {
   const dividerTone =
@@ -564,9 +737,13 @@ function RowWithDivider({
         className="group"
         data-href={row.href}
         onClick={(event) => {
-          if (!row.href || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (!row.href || event.shiftKey || event.altKey) return;
           if ((event.target as HTMLElement).closest("a, button, input, select, textarea")) return;
           if (typeof window !== "undefined" && window.getSelection()?.toString()) return;
+          if (event.metaKey || event.ctrlKey) {
+            window.open(row.href, "_blank", "noopener,noreferrer");
+            return;
+          }
           onNavigate(row.href);
         }}
       >
@@ -582,11 +759,12 @@ function RowWithDivider({
         {columns.map((column) => {
           const alignRight =
             column.align === "right" || (column.align === undefined && column.numeric);
+          const isSorted = activeSortId === column.id;
           return (
             <td
               key={column.id}
               className={cn(
-                column.hideBelow && HIDE_CLASS[column.hideBelow],
+                column.hideBelow && !isSorted && HIDE_CLASS[column.hideBelow],
                 !alignRight && "!text-left",
               )}
             >

@@ -15,14 +15,12 @@ export function RollingNumber({
 }) {
   const text = String(value);
   return (
-    <span
-      className={`inline-flex items-baseline tabular-nums leading-none ${className}`}
-      aria-label={text}
-    >
+    <span className={`inline-flex items-center tabular-nums leading-[1.15] ${className}`}>
+      <span className="sr-only">{text}</span>
       {Array.from(text).map((ch, idx) => {
         if (ch < "0" || ch > "9") {
           return (
-            <span key={`c-${idx}`} aria-hidden="true">
+            <span key={`c-${idx}`} aria-hidden="true" className="leading-[1.15]">
               {ch}
             </span>
           );
@@ -32,14 +30,14 @@ export function RollingNumber({
           <span
             key={`d-${text.length - idx}`}
             aria-hidden="true"
-            className="inline-block h-[1em] overflow-hidden align-top"
+            className="inline-block h-[1.15em] overflow-hidden align-middle"
           >
             <span
               className="flex flex-col transition-transform duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
               style={{ transform: `translateY(-${digit * 10}%)` }}
             >
               {DIGITS.map((d) => (
-                <span key={d} className="block h-[1em] leading-none">
+                <span key={d} className="block h-[1.15em] leading-[1.15]">
                   {d}
                 </span>
               ))}

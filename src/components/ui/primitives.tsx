@@ -50,11 +50,11 @@ const TONE: Record<string, string> = {
   cloth: "border-border/80 bg-secondary/70 text-blue-700 dark:text-blue-400",
   rose: "border-border/80 bg-secondary/70 text-red-700 dark:text-red-400",
   cyan: "border-border/80 bg-secondary/70 text-blue-700 dark:text-blue-400",
-  amber: "border-border/80 bg-secondary/70 text-amber-700 dark:text-amber-400",
+  amber: "border-border/80 bg-secondary/70 text-amber-800 dark:text-amber-400",
   violet: "border-border/80 bg-secondary/70 text-pink-700 dark:text-pink-400",
   neutral: "border-border/80 bg-secondary/70 text-muted-foreground",
-  live: "border-red-500/35 bg-red-600/10 text-red-600 dark:text-red-400",
-  gold: "border-border/80 bg-secondary/70 text-amber-700 dark:text-amber-400",
+  live: "border-red-500/35 bg-red-600/10 text-red-700 dark:text-red-400",
+  gold: "border-border/80 bg-secondary/70 text-amber-800 dark:text-amber-400",
 };
 
 export function Chip({
@@ -84,7 +84,7 @@ export function Chip({
 
 export function LiveChip({ label = "Live" }: { label?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-600 dark:text-red-400">
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-400">
       <Radio className="size-3" aria-hidden="true" />
       {label}
     </span>
@@ -190,7 +190,7 @@ export function Pagination({
   }
 
   const base =
-    "mono inline-grid h-8 min-w-8 place-items-center rounded-lg border px-2.5 text-xs font-medium transition-colors hover:no-underline";
+    "mono inline-grid min-h-10 min-w-10 place-items-center rounded-lg border px-2.5 text-xs font-medium transition-colors hover:no-underline sm:min-h-8 sm:min-w-8";
 
   return (
     <nav className="flex items-center justify-center gap-1.5 pt-6" aria-label="Pagination">
@@ -212,6 +212,7 @@ export function Pagination({
         <>
           <Link
             href={buildHref(1)}
+            aria-label="Page 1"
             className={cn(base, "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground")}
           >
             1
@@ -224,6 +225,7 @@ export function Pagination({
         <Link
           key={p}
           href={buildHref(p)}
+          aria-label={`Page ${p}`}
           aria-current={p === page ? "page" : undefined}
           className={cn(
             base,
@@ -241,6 +243,7 @@ export function Pagination({
           {pages[pages.length - 1] < pageCount - 1 && <span aria-hidden="true" className="px-1 text-muted-foreground">…</span>}
           <Link
             href={buildHref(pageCount)}
+            aria-label={`Page ${pageCount}`}
             className={cn(base, "border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground")}
           >
             {pageCount}
@@ -284,7 +287,7 @@ export function TabLinks({
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all hover:no-underline",
+              "inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all hover:no-underline sm:min-h-[32px]",
               isActive
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -292,8 +295,8 @@ export function TabLinks({
           >
             <span>{item.label}</span>
             {typeof item.count === "number" && (
-              <span className={cn("mono text-[11px]", isActive ? "text-muted-foreground" : "opacity-65")}>
-                {item.count}
+              <span className="mono text-[11px] text-muted-foreground">
+                {item.count.toLocaleString("en-US")}
               </span>
             )}
           </Link>
@@ -348,7 +351,7 @@ export function Panel({
         <header
           className={cn(
             "flex min-h-[46px] items-center justify-between gap-2 border-b border-border bg-card px-4 py-3",
-            stickyHead && "sticky top-0 z-30",
+            stickyHead && "sticky top-16 z-30",
           )}
         >
           <div className="flex min-w-0 items-center gap-2">
@@ -377,7 +380,7 @@ export function TabStrip({
       aria-label="Section tabs"
       className={cn(
         "no-scrollbar mask-fade-r flex items-stretch gap-5 overflow-x-auto border-b border-border bg-card px-4 sm:[mask-image:none]",
-        sticky && "sticky top-0 z-30",
+        sticky && "sticky top-16 z-30",
         className,
       )}
     >
@@ -388,7 +391,7 @@ export function TabStrip({
           aria-current={item.active ? "page" : undefined}
           data-active={item.active ? "true" : undefined}
           className={cn(
-            "relative -mb-px shrink-0 border-b-2 py-3 text-sm font-medium transition-colors hover:no-underline",
+            "relative -mb-px inline-flex min-h-[42px] shrink-0 items-center border-b-2 py-2.5 text-sm font-medium transition-colors hover:no-underline sm:min-h-0 sm:py-3",
             item.active
               ? "border-foreground font-semibold text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground",
@@ -396,7 +399,9 @@ export function TabStrip({
         >
           {item.label}
           {typeof item.count === "number" && (
-            <span className="mono ml-1.5 text-xs text-muted-foreground">{item.count}</span>
+            <span className="mono ml-1.5 text-xs text-muted-foreground">
+              {item.count.toLocaleString("en-US")}
+            </span>
           )}
         </Link>
       ))}

@@ -18,7 +18,7 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 w-80 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none",
+        "z-50 w-80 max-w-[calc(100vw-24px)] origin-[var(--radix-popover-content-transform-origin)] rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none data-[state=open]:animate-[pba-popover-in_140ms_cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-[pba-popover-out_110ms_ease-in] motion-reduce:animate-none",
         className,
       )}
       {...props}
