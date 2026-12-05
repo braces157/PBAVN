@@ -52,7 +52,7 @@ export function HomeFeaturedLive({
   upcomingToday,
   upcomingDayLabel = "today",
   upcomingIso = "",
-  leadStory,
+  leadStories,
 }: {
   liveCards: HomeLiveCard[];
   featured: HomeLiveCard | null;
@@ -63,7 +63,7 @@ export function HomeFeaturedLive({
   upcomingToday: HomeFixtureRow[];
   upcomingDayLabel?: "today" | "tomorrow";
   upcomingIso?: string;
-  leadStory: HomeLeadStory | null;
+  leadStories: HomeLeadStory[];
 }) {
   const [countdown, setCountdown] = useState<string | null>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -87,7 +87,7 @@ export function HomeFeaturedLive({
   if (!featured) {
     return (
       <HomeEditorialHero
-        leadStory={leadStory}
+        leadStories={leadStories}
         upcomingToday={upcomingToday}
         upcomingDayLabel={upcomingDayLabel}
         upcomingIso={upcomingIso}

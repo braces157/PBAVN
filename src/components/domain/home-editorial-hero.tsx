@@ -1,15 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Clock } from "lucide-react";
+import { useCallback, useState } from "react";
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { useHomeCycle } from "@/lib/home-cycle";
 import type { HomeFixtureRow, HomeLeadStory } from "./home-types";
 
 export function HomeEditorialHero({
-  leadStory,
+  leadStories,
   upcomingToday,
   upcomingDayLabel = "today",
   upcomingIso = "",
@@ -17,7 +16,7 @@ export function HomeEditorialHero({
   countdown,
   feedReachable = true,
 }: {
-  leadStory: HomeLeadStory | null;
+  leadStories: HomeLeadStory[];
   upcomingToday: HomeFixtureRow[];
   upcomingDayLabel?: "today" | "tomorrow";
   upcomingIso?: string;
@@ -25,101 +24,245 @@ export function HomeEditorialHero({
   countdown: string | null;
   feedReachable?: boolean;
 }) {
+  const [index, setIndex] = useState(0);
+  const [hasSwitched, setHasSwitched] = useState(false);
+  const total = leadStories.length;
+  const activeIndex = total > 0 ? index % total : 0;
+  const leadStory = leadStories[activeIndex] ?? null;
+
+  const advance = useCallback(() => {
+    setHasSwitched(true);
+    setIndex((i) => (total > 1 ? (i + 1) % total : 0));
+  }, [total]);
+
+  const { handlers, notifyManual } = useHomeCycle({
+    id: "home-news",
+    slot: 0,
+    enabled: total > 1,
+    onAdvance: advance,
+  });
+
+  const selectStory = (nextIdx: number) => {
+    if (total <= 1) return;
+    const normalized = ((nextIdx % total) + total) % total;
+    if (normalized === activeIndex) return;
+    notifyManual();
+    setHasSwitched(true);
+    setIndex(normalized);
+  };
+
   const isTomorrow = upcomingDayLabel === "tomorrow";
-  const nextGroup = nextClock
-    ? upcomingToday.filter((m) => m.clock === nextClock).slice(0, 3)
-    : upcomingToday.slice(0, 3);
+  const storyHref = leadStory ? `/news/${leadStory.seq}` : "/news";
+  const meta = [leadStory?.dateLabel, leadStory?.viewsLabel].filter(Boolean).join(" · ");
+  const nextPreloadIdx = total > 1 ? (activeIndex + 1) % total : -1;
 
   return (
-    <Card className="overflow-hidden" aria-label="Featured PBA highlight">
-      <div className="grid grid-cols-1 sm:grid-cols-[1.05fr_1fr]">
-        {leadStory?.photo && (
-          <Link
-            href={`/news/${leadStory.seq}`}
-            className="group relative block min-h-[210px] overflow-hidden bg-zinc-950"
-          >
-            <SafeImage
-              src={leadStory.photo}
-              alt={leadStory.title}
-              loading="eager"
-              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
-              fallback={
-                <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-xs font-medium text-zinc-400">
-                  PBA Tour
-                </div>
-              }
-            />
-          </Link>
+    <section
+      className="group relative isolate overflow-hidden rounded-xl border border-zinc-800/80 bg-zinc-950 text-zinc-50 shadow-[0_24px_60px_-28px_rgba(0,0,0,0.9)] transition-[border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/20 hover:shadow-[0_28px_68px_-26px_rgba(0,0,0,0.96)]"
+      aria-label="Featured PBA stories"
+      {...handlers}
+    >
+      {/* Stacked cover photos for flicker-free crossfade */}
+      <Link href={storyHref} aria-hidden="true" tabIndex={-1} className="absolute inset-0 -z-10">
+        {total > 0 ? (
+          leadStories.map((story, i) => {
+            const on = i === activeIndex;
+            const eager = on || i === nextPreloadIdx;
+            return (
+              <div
+                key={story.seq}
+                className={`absolute inset-0 transition-[opacity,transform] duration-[700ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                  on
+                    ? "opacity-100 scale-100"
+                    : "pointer-events-none opacity-0 scale-[1.035]"
+                }`}
+              >
+                {story.photo ? (
+                  <SafeImage
+                    src={story.photo}
+                    alt=""
+                    loading={eager ? "eager" : "lazy"}
+                    className="h-full w-full object-cover object-[50%_18%] transition-[transform,filter] duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.035] group-hover:brightness-[1.05] motion-reduce:transition-none"
+                    fallback={
+                      <div className="h-full w-full bg-[radial-gradient(120%_90%_at_80%_0%,#1e3a8a_0%,#09090b_60%)]" />
+                    }
+                  />
+                ) : (
+                  <div className="h-full w-full bg-[radial-gradient(120%_90%_at_80%_0%,#1e3a8a_0%,#09090b_60%)]" />
+                )}
+              </div>
+            );
+          })
+        ) : (
+          <div className="h-full w-full bg-[radial-gradient(120%_90%_at_80%_0%,#1e3a8a_0%,#09090b_60%)]" />
         )}
+      </Link>
 
-        <div className="flex min-w-0 flex-col justify-between gap-4 p-5">
-          <div>
-            {!feedReachable ? (
-              <Badge variant="outline" className="gap-1.5 border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="size-3" />
-                <span>Live scoring temporarily unavailable</span>
-              </Badge>
-            ) : nextClock ? (
-              <Badge variant="secondary" className="gap-1.5 px-2 py-0.5 text-[11px]">
-                <Clock className="size-3 text-[var(--pba)]" />
-                <span suppressHydrationWarning>
-                  {isTomorrow
-                    ? `Tomorrow · ${nextClock} KST`
-                    : `Next ${nextClock} KST${countdown ? ` · ${countdown}` : ""}`}
-                </span>
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="px-2 py-0.5 text-[11px]">
-                PBA Tour
-              </Badge>
-            )}
+      {/* Legibility scrims: bottom fade + left vignette + circuit glow */}
+      <div
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0.06) 24%, rgba(9,9,11,0.16) 40%, rgba(9,9,11,0.78) 64%, rgba(9,9,11,0.94) 84%, rgba(9,9,11,0.98) 100%), linear-gradient(90deg, rgba(9,9,11,0.58) 0%, rgba(9,9,11,0) 58%)",
+        }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-1/2 opacity-70"
+        style={{ background: "radial-gradient(70% 80% at 10% 100%, rgba(37,99,235,0.28), transparent 70%)" }}
+        aria-hidden="true"
+      />
 
-            <h1
-              className="mt-3 line-clamp-4 text-xl font-semibold leading-snug tracking-tight text-foreground"
-              title={leadStory?.title}
+      {/* Locked height prevents layout shift below when headlines vary in length */}
+      <div className="flex h-[372px] flex-col justify-between p-4 sm:h-[404px] sm:p-6">
+        {/* Top row: status + subtle story switcher */}
+        <div className="flex items-center justify-between gap-2">
+          {!feedReachable ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30 backdrop-blur-md">
+              <AlertTriangle className="size-3.5" />
+              Live scoring temporarily unavailable
+            </span>
+          ) : nextClock ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
+              <Clock className="size-3.5 text-sky-300" />
+              <span suppressHydrationWarning>
+                {isTomorrow
+                  ? `Tomorrow · ${nextClock} KST`
+                  : `Next ${nextClock} KST${countdown ? ` · ${countdown}` : ""}`}
+              </span>
+            </span>
+          ) : (
+            <span className="text-xs font-semibold text-white/85 drop-shadow-[0_1px_8px_rgba(0,0,0,0.8)]">
+              Cover story
+            </span>
+          )}
+
+          {total > 1 && (
+            <div
+              className="inline-flex items-center gap-1 rounded-full bg-black/45 px-1.5 py-1 ring-1 ring-white/15 backdrop-blur-md"
+              role="group"
+              aria-label="Recent stories"
             >
-              {leadStory ? leadStory.title : "Korean Professional 3-Cushion Billiards"}
+              <button
+                type="button"
+                onClick={() => selectStory(activeIndex - 1)}
+                aria-label="Previous story"
+                className="grid size-5 cursor-pointer place-items-center rounded-full text-white/70 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95"
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+              <div className="flex items-center gap-1 px-0.5">
+                {leadStories.map((story, i) => {
+                  const on = i === activeIndex;
+                  return (
+                    <button
+                      key={story.seq}
+                      type="button"
+                      onClick={() => selectStory(i)}
+                      aria-label={`Story ${i + 1} of ${total}`}
+                      aria-current={on ? "true" : undefined}
+                      className={`h-1.5 cursor-pointer rounded-full transition-[width,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                        on ? "w-4 bg-white" : "w-1.5 bg-white/40 hover:bg-white/75"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => selectStory(activeIndex + 1)}
+                aria-label="Next story"
+                className="grid size-5 cursor-pointer place-items-center rounded-full text-white/70 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95"
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom: headline block */}
+        <div className="max-w-[640px]">
+          <div key={leadStory?.seq ?? "fallback"}>
+            {meta && (
+              <div
+                className={`mono mb-2 text-xs font-medium text-zinc-300/90 ${
+                  hasSwitched ? "home-stage-enter" : ""
+                }`}
+              >
+                {meta}
+              </div>
+            )}
+            <h1
+              className={`line-clamp-3 text-[26px] font-bold leading-[1.08] tracking-[-0.025em] text-white text-balance drop-shadow-[0_2px_18px_rgba(0,0,0,0.6)] sm:text-[30px] ${
+                hasSwitched ? "home-stage-enter" : ""
+              }`}
+              style={hasSwitched ? { animationDelay: "35ms" } : undefined}
+            >
+              <Link
+                href={storyHref}
+                className="text-white underline decoration-transparent decoration-[1.5px] underline-offset-[5px] transition-[text-decoration-color,color] duration-200 hover:text-white hover:decoration-white/45"
+              >
+                {leadStory ? leadStory.title : "Korean Professional 3-Cushion Billiards"}
+              </Link>
             </h1>
 
             {leadStory?.summary && (
-              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              <p
+                className={`mt-2.5 line-clamp-2 max-w-[56ch] text-sm leading-relaxed text-zinc-300 ${
+                  hasSwitched ? "home-stage-enter" : ""
+                }`}
+                style={hasSwitched ? { animationDelay: "70ms" } : undefined}
+              >
                 {leadStory.summary}
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {leadStory && (
-              <Button size="sm" asChild>
-                <Link href={`/news/${leadStory.seq}`}>
-                  Read story <ArrowRight className="size-3.5" />
-                </Link>
-              </Button>
-            )}
-            <Button size="sm" variant="outline" asChild>
-              <Link href="/live">Live Arena</Link>
-            </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link
+              href={storyHref}
+              className="group/cta inline-flex h-9 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-950 transition-[background-color,box-shadow,transform] duration-200 hover:bg-white hover:text-zinc-950 hover:shadow-[0_0_24px_-4px_rgba(255,255,255,0.5)] active:scale-[0.98]"
+            >
+              Read story
+              <ArrowRight className="size-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/cta:translate-x-1" />
+            </Link>
+            <Link
+              href="/live"
+              className="group/live inline-flex items-center gap-1 text-sm font-medium text-zinc-300 transition-colors duration-200 hover:text-white"
+            >
+              Live Arena
+              <span
+                aria-hidden="true"
+                className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/live:translate-x-0.5"
+              >
+                →
+              </span>
+            </Link>
           </div>
         </div>
       </div>
 
-      {nextGroup.length > 0 && (
-        <div className="border-t border-border bg-secondary/40 px-4 py-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-muted-foreground">
-              {isTomorrow
-                ? `Starts tomorrow at ${nextClock} KST (${upcomingToday.length} ${upcomingToday.length === 1 ? "match" : "matches"})`
-                : `Queued at ${nextClock} KST (${upcomingToday.length} today)`}
-            </span>
-            <Link
-              href={upcomingIso ? `/schedule?day=${upcomingIso}` : "/schedule"}
-              className="font-medium text-[var(--pba)] hover:underline"
+      {upcomingToday.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-black/60 px-4 py-2.5 text-xs backdrop-blur-md sm:px-6">
+          <span className="font-medium text-zinc-300">
+            {isTomorrow
+              ? `Starts tomorrow at ${nextClock} KST (${upcomingToday.length} ${upcomingToday.length === 1 ? "match" : "matches"})`
+              : `Queued at ${nextClock} KST (${upcomingToday.length} today)`}
+          </span>
+          <Link
+            href={upcomingIso ? `/schedule?day=${upcomingIso}` : "/schedule"}
+            className="group/sched inline-flex items-center gap-1 font-medium text-sky-300 transition-colors duration-150 hover:text-sky-200"
+          >
+            Full schedule
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/sched:translate-x-0.5"
             >
-              Full schedule →
-            </Link>
-          </div>
+              →
+            </span>
+          </Link>
         </div>
       )}
-    </Card>
+    </section>
   );
 }

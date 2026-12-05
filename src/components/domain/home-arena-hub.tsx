@@ -108,7 +108,7 @@ export function HomeArenaHub({
   initialFetchedAt = "",
   days,
   teamFallback,
-  leadStory,
+  leadStories,
   leftRailSlot,
   rightRailSlot,
 }: {
@@ -117,7 +117,7 @@ export function HomeArenaHub({
   initialFetchedAt?: string;
   days: HomeDaySlice[];
   teamFallback: HomeFixtureRow[];
-  leadStory: HomeLeadStory | null;
+  leadStories: HomeLeadStory[];
   leftRailSlot: React.ReactNode;
   rightRailSlot: React.ReactNode;
 }) {
@@ -315,7 +315,7 @@ export function HomeArenaHub({
             upcomingToday={upcomingMatches}
             upcomingDayLabel={upcomingDayLabel}
             upcomingIso={upcomingIso}
-            leadStory={leadStory}
+            leadStories={leadStories}
           />
           <HomeFixturesCard
             days={reconciledDays}

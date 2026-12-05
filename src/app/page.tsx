@@ -42,12 +42,17 @@ import { normalizeNationCode } from "@/lib/flag";
 import { eventArtUrl } from "@/lib/event-art";
 import { photoUrl } from "@/lib/photo";
 import { SafeImage } from "@/components/ui/safe-image";
-import { clubBadge, flagClass } from "@/components/ui/media";
+import { clubBadge } from "@/components/ui/media";
 import { matchTeamByNameOrLogo } from "@/lib/team-links";
 import { splitNewsHeadline } from "@/lib/news";
 import { translateArticleSummaries } from "@/lib/translate";
 import { HomeArenaHub } from "@/components/domain/home-arena-hub";
 import { HomeRankingsCard } from "@/components/domain/home-rankings-card";
+import {
+  HomeSeasonLeadersCard,
+  type SeasonLeaderCategory,
+  type SeasonLeaderEntry,
+} from "@/components/domain/home-season-leaders-card";
 import { Scale, Trophy, Users } from "lucide-react";
 import type {
   HomeCircuit,
@@ -171,7 +176,7 @@ export default async function HomePage() {
     ]);
   });
 
-  const articlesPromise = getPressList(1, 8).then(async ({ list }) =>
+  const articlesPromise = getPressList(1, 12).then(async ({ list }) =>
     translateArticleSummaries(list.map(normalizeArticle), 155),
   );
 
@@ -282,6 +287,7 @@ export default async function HomePage() {
       awayNation: c === "TEAM" ? "KOR" : nationFor(awayMemCode, m.away),
       homeScore: m.homeSets,
       awayScore: m.awaySets,
+      ...(m.isPointsFormat ? { isPointsFormat: true } : {}),
       homeWon: m.homeWon,
       awayWon: m.awayWon,
       homeAvg: m.homeAverage,
@@ -469,19 +475,6 @@ export default async function HomePage() {
     }
     return formatPlayerName(en || koKey);
   };
-  const leaderPicks = LEADER_CATEGORIES.filter((cat) =>
-    ["에버리지", "하이런", "최다승", "공격성공률"].includes(cat.key),
-  )
-    .map((category) => {
-      const top = leaders
-        .filter((row) => row.Category === category.key && Number(row.Value) > 0)
-        .sort((a, b) => a.Rank - b.Rank)[0];
-      return top ? { category, row: top } : null;
-    })
-    .filter(
-      (item): item is { category: (typeof LEADER_CATEGORIES)[number]; row: RawTop5Row } =>
-        item !== null,
-    );
 
   const standingMap = new Map(standings.map((s) => [s.code, s]));
   const clubLogoFor = (code?: string | null, name?: string | null): string | null => {
@@ -490,33 +483,40 @@ export default async function HomePage() {
     return name ? matchTeamByNameOrLogo(standings, name, null)?.logo ?? null : null;
   };
 
-  const leadArticle = articles.find((a) => Boolean(a.image)) ?? articles[0] ?? null;
+  const toLeadStory = (art: (typeof articles)[number]): HomeLeadStory => {
+    const split = splitNewsHeadline(art.title);
+    const excerpt = art.summary && !hasHangul(art.summary) ? art.summary : "";
+    return {
+      seq: art.seq,
+      title: split.headline,
+      summary: excerpt,
+      photo: art.image ? (eventArtUrl(art.image, 960) ?? art.image) : null,
+      dateLabel: fmtDate(art.date),
+      viewsLabel: art.views ? `${grouped(art.views)} views` : "",
+    };
+  };
+
+  // Prefer photo stories published within the last 5 days (KST), capped at 5 slides;
+  // fall back to the latest 5 photo stories during quiet off-weeks.
+  const fiveDaysAgo = shiftIsoDay(today, -5);
+  const photoArticles = articles.filter((a) => Boolean(a.image));
+  const heroPool = photoArticles.length > 0 ? photoArticles : articles;
+  const recentFiveDays = heroPool.filter((a) => {
+    const day = isoDay(a.date);
+    return Boolean(day && day >= fiveDaysAgo);
+  });
+  const heroArticles = (recentFiveDays.length >= 2 ? recentFiveDays : heroPool).slice(0, 5);
+  const leadArticle = heroArticles[0] ?? articles[0] ?? null;
   const remainingArticles = leadArticle
     ? articles.filter((a) => a.seq !== leadArticle.seq)
     : articles;
-  const leadPhoto = leadArticle?.image
-    ? (eventArtUrl(leadArticle.image, 960) ?? leadArticle.image)
-    : null;
-  const leadExcerpt =
-    leadArticle?.summary && !hasHangul(leadArticle.summary) ? leadArticle.summary : "";
+  const leadStories: HomeLeadStory[] = heroArticles.map(toLeadStory);
 
-  const leadSplit = leadArticle ? splitNewsHeadline(leadArticle.title) : null;
-  const leadStory: HomeLeadStory | null = leadArticle
-    ? {
-        seq: leadArticle.seq,
-        title: leadSplit?.headline ?? leadArticle.title,
-        summary: leadExcerpt,
-        photo: leadPhoto,
-        dateLabel: fmtDate(leadArticle.date),
-        viewsLabel: leadArticle.views ? `${grouped(leadArticle.views)} views` : "",
-      }
-    : null;
-
-  const LEADER_LABELS: Record<string, string> = {
-    에버리지: "Highest Average",
-    하이런: "High Run",
-    최다승: "Most Wins",
-    공격성공률: "Attack Rate",
+  const LEADER_LABELS: Record<string, { tab: string; label: string; hint: string }> = {
+    에버리지: { tab: "Avg", label: "Highest average", hint: "Pts per inning" },
+    하이런: { tab: "High run", label: "Best high run", hint: "Consecutive pts" },
+    최다승: { tab: "Wins", label: "Most wins", hint: "Season match wins" },
+    공격성공률: { tab: "Attack", label: "Attack rate", hint: "Scoring innings %" },
   };
 
   const formatLeaderValue = (value: number, unit: "avg" | "int" | "pct") => {
@@ -525,13 +525,75 @@ export default async function HomePage() {
     return grouped(value);
   };
 
-  const leadStatPick = leaderPicks[0] ?? null;
-  const secondaryLeaderPicks = leaderPicks.slice(1);
-  const leadStatName = leadStatPick ? resolveLeaderName(leadStatPick.row) : "";
-  const leadStatParts = splitPlayerName(leadStatName);
-  const leadStatPhoto = leadStatPick
-    ? photoFor(leadStatPick.row.MemCode, leadStatName, 320)
-    : null;
+  const leaderScaleFor = (
+    key: string,
+    unit: "avg" | "int" | "pct",
+    best: number,
+  ): { scaleMax: number; scaleLabels: [string, string, string] } => {
+    if (unit === "pct") {
+      return { scaleMax: 100, scaleLabels: ["0%", "50%", "100%"] };
+    }
+    if (unit === "avg") {
+      const max = Math.max(2, Math.ceil((best || 1.5) * 2) / 2);
+      return {
+        scaleMax: max,
+        scaleLabels: ["0", (max / 2).toFixed(1), `${max.toFixed(1)} avg`],
+      };
+    }
+    if (key === "하이런") {
+      const max = Math.max(15, Math.ceil((best || 15) / 5) * 5);
+      return {
+        scaleMax: max,
+        scaleLabels:
+          max === 15
+            ? ["0", "8", "15 set"]
+            : ["0", String(Math.round(max / 2)), `${max} pts`],
+      };
+    }
+    const max = Math.max(10, Math.ceil((best || 10) / 10) * 10);
+    return { scaleMax: max, scaleLabels: ["0", String(max / 2), `${max} W`] };
+  };
+
+  const seasonLeaderCategories: SeasonLeaderCategory[] = LEADER_CATEGORIES.filter(
+    (cat) => cat.key in LEADER_LABELS,
+  )
+    .map((category) => {
+      const top3 = leaders
+        .filter((row) => row.Category === category.key && Number(row.Value) > 0)
+        .sort((a, b) => a.Rank - b.Rank)
+        .slice(0, 3)
+        .map((row: RawTop5Row): SeasonLeaderEntry => {
+          const name = resolveLeaderName(row);
+          const parts = splitPlayerName(name);
+          const num = Number(row.Value);
+          return {
+            rank: row.Rank,
+            code: row.MemCode,
+            name,
+            given: parts.given,
+            surname: parts.surname,
+            nation: normalizeNationCode(row.NationCode),
+            photo:
+              photoFor(row.MemCode, name, 320) ?? (row.ImgUrl ? photoUrl(row.ImgUrl, 320) : null),
+            thumb: photoFor(row.MemCode, name) ?? (row.ImgUrl ? photoUrl(row.ImgUrl, 96) : null),
+            value: formatLeaderValue(num, category.unit),
+            num,
+          };
+        });
+      const best = top3[0]?.num ?? 0;
+      const { scaleMax, scaleLabels } = leaderScaleFor(category.key, category.unit, best);
+      return {
+        key: category.key,
+        tab: LEADER_LABELS[category.key].tab,
+        label: LEADER_LABELS[category.key].label,
+        hint: LEADER_LABELS[category.key].hint,
+        unit: category.unit,
+        scaleMax,
+        scaleLabels,
+        leaders: top3,
+      };
+    })
+    .filter((c) => c.leaders.length > 0);
 
   const leftRailSlot = (
     <>
@@ -540,9 +602,15 @@ export default async function HomePage() {
           <h2 className="text-sm font-semibold tracking-tight text-foreground">Tournaments</h2>
           <Link
             href="/tournaments"
-            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="group/link inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
           >
-            All stops →
+            All stops
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/link:translate-x-0.5"
+            >
+              →
+            </span>
           </Link>
         </div>
 
@@ -552,18 +620,15 @@ export default async function HomePage() {
               <li key={ev.id}>
                 <Link
                   href={`/schedule/${ev.id}`}
-                  className="group flex items-start gap-2.5 px-1 py-2.5 transition-colors hover:bg-accent/40"
+                  className="group -mx-0.5 flex items-start gap-2.5 rounded-md px-1.5 py-2.5 text-foreground transition-colors duration-150 hover:bg-accent/60 hover:text-foreground"
                 >
                   <span
-                    className="mt-1.5 size-1.5 shrink-0 rounded-full"
+                    className="mt-1.5 size-1.5 shrink-0 rounded-full transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-125"
                     style={{ backgroundColor: leagueAccent(ev.league) }}
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <div
-                      className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground group-hover:underline"
-                      title={ev.title}
-                    >
+                    <div className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1.5px]">
                       {shortTourTitle(ev.title)}
                     </div>
                     <div className="mono mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -592,7 +657,7 @@ export default async function HomePage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[11.5px] font-medium text-muted-foreground transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground active:scale-[0.98]"
               >
                 <Icon className="size-3 shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -602,89 +667,24 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {leadStatPick && (
+      {seasonLeaderCategories.length > 0 && (
         <section aria-label="Season stat leaders" className="border-t border-border pt-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">Season Leaders</h2>
             <Link
               href="/records"
-              className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="group/link inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
             >
-              All →
+              All
+              <span
+                aria-hidden="true"
+                className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/link:translate-x-0.5"
+              >
+                →
+              </span>
             </Link>
           </div>
-
-          {/* Studio Cutout Highest Average Spotlight Card */}
-          <Link
-            href={`/players/${encodeURIComponent(leadStatPick.row.MemCode)}`}
-            className="group relative mb-3 block overflow-hidden rounded-xl border border-zinc-300/80 bg-gradient-to-br from-[#f6f7f9] via-[#edf0f5] to-[#e2e6ee] px-3.5 py-3.5 text-zinc-950 shadow-sm transition-colors hover:border-zinc-400 dark:border-zinc-700/70 dark:from-[#e7eaef] dark:via-[#dfe3ea] dark:to-[#cfd6e2]"
-          >
-            <span
-              className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-amber-500 via-amber-400/50 to-transparent"
-              aria-hidden="true"
-            />
-            {leadStatPhoto && (
-              <div className="pointer-events-none absolute right-0 bottom-0 z-10 h-[126px] w-[108px] overflow-hidden">
-                <SafeImage
-                  src={leadStatPhoto}
-                  alt={leadStatName}
-                  loading="eager"
-                  className="h-full w-full origin-bottom scale-[1.08] object-cover object-top mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.12]"
-                  fallback={null}
-                />
-              </div>
-            )}
-
-            <div className="relative z-20 flex min-h-[104px] max-w-[64%] flex-col justify-between">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-700">
-                  {LEADER_LABELS[leadStatPick.category.key] ?? leadStatPick.category.label}
-                </div>
-                <div className="mono mt-1 text-[34px] font-bold leading-none tracking-[-0.03em] text-zinc-950">
-                  {formatLeaderValue(Number(leadStatPick.row.Value), leadStatPick.category.unit)}
-                </div>
-              </div>
-
-              <div className="mt-3 min-w-0">
-                {leadStatParts.given && (
-                  <span className="block truncate text-[11px] font-medium text-zinc-600">
-                    {leadStatParts.given}
-                  </span>
-                )}
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate text-[16px] font-extrabold uppercase tracking-[0.01em] text-zinc-950 group-hover:text-zinc-700">
-                    {leadStatParts.surname}
-                  </span>
-                  <i className={flagClass(leadStatPick.row.NationCode)} aria-hidden="true" />
-                </div>
-              </div>
-            </div>
-          </Link>
-
-          <ul className="divide-y divide-border/80">
-            {secondaryLeaderPicks.map(({ category, row }) => (
-              <li
-                key={category.key}
-                className="flex items-center justify-between gap-2 px-1 py-2 transition-colors hover:bg-accent/40"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] text-muted-foreground">
-                    {LEADER_LABELS[category.key] ?? category.label}
-                  </div>
-                  <Link
-                    href={`/players/${encodeURIComponent(row.MemCode)}`}
-                    className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-foreground hover:underline"
-                  >
-                    <i className={flagClass(row.NationCode)} aria-hidden="true" />
-                    <span className="truncate">{resolveLeaderName(row)}</span>
-                  </Link>
-                </div>
-                <span className="mono shrink-0 text-sm font-semibold text-foreground">
-                  {formatLeaderValue(Number(row.Value), category.unit)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <HomeSeasonLeadersCard categories={seasonLeaderCategories} />
         </section>
       )}
 
@@ -695,9 +695,15 @@ export default async function HomePage() {
           </h2>
           <Link
             href="/teams"
-            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="group/link inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
           >
-            Table →
+            Table
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/link:translate-x-0.5"
+            >
+              →
+            </span>
           </Link>
         </div>
 
@@ -710,7 +716,7 @@ export default async function HomePage() {
               return (
                 <li
                   key={team.code}
-                  className="grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 px-1 py-2 transition-colors hover:bg-accent/40"
+                  className="group/team -mx-0.5 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 rounded-md px-1.5 py-2 transition-colors duration-150 hover:bg-accent/60"
                 >
                   <span
                     className={`mono text-center text-[11px] ${
@@ -723,13 +729,13 @@ export default async function HomePage() {
                   </span>
                   <Link
                     href={`/teams/${encodeURIComponent(team.code)}`}
-                    className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground hover:underline"
+                    className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground hover:text-foreground"
                   >
                     {logo ? (
                       <SafeImage
                         src={photoUrl(logo, 96) ?? logo}
                         alt=""
-                        className="size-5 shrink-0 rounded bg-white object-contain p-0.5 ring-1 ring-border"
+                        className="size-5 shrink-0 rounded bg-white object-contain p-0.5 ring-1 ring-border transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/team:scale-105"
                         fallback={
                           <span className={`cr ${badge.cls}`} aria-hidden="true">
                             {badge.code}
@@ -741,7 +747,7 @@ export default async function HomePage() {
                         {badge.code}
                       </span>
                     )}
-                    <span className="truncate" title={team.name}>
+                    <span className="truncate transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/team:translate-x-[1.5px]">
                       {clubLabel}
                     </span>
                   </Link>
@@ -783,20 +789,29 @@ export default async function HomePage() {
           <h2 className="text-sm font-semibold tracking-tight text-foreground">Latest News</h2>
           <Link
             href="/news"
-            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="group/link inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground"
           >
-            All news →
+            All news
+            <span
+              aria-hidden="true"
+              className="inline-block transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/link:translate-x-0.5"
+            >
+              →
+            </span>
           </Link>
         </div>
 
         {railLeadArticle && (
-          <Link href={`/news/${railLeadArticle.seq}`} className="group block pb-3.5">
-            <div className="aspect-[16/10] w-full overflow-hidden rounded-lg bg-zinc-950">
+          <Link
+            href={`/news/${railLeadArticle.seq}`}
+            className="group block pb-3.5 text-foreground hover:text-foreground"
+          >
+            <div className="aspect-[16/10] w-full overflow-hidden rounded-lg bg-zinc-950 ring-1 ring-white/5 transition-shadow duration-300 group-hover:ring-white/20">
               {railLeadPhoto ? (
                 <SafeImage
                   src={railLeadPhoto}
                   alt={railLeadArticle.title}
-                  className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  className="h-full w-full object-cover object-top transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.035]"
                   fallback={
                     <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-xs font-medium text-zinc-400">
                       PBA Newsroom
@@ -813,7 +828,7 @@ export default async function HomePage() {
               <div className="mono text-[11px] text-muted-foreground">
                 {railLeadSplit?.kicker || "Featured"} · {fmtDate(railLeadArticle.date)}
               </div>
-              <h3 className="mt-1 line-clamp-3 text-[14.5px] font-semibold leading-snug text-foreground group-hover:underline">
+              <h3 className="mt-1 line-clamp-3 text-[14.5px] font-semibold leading-snug text-foreground underline decoration-transparent decoration-[1.5px] underline-offset-4 transition-[text-decoration-color] duration-200 group-hover:decoration-foreground/45">
                 {railLeadSplit?.headline ?? railLeadArticle.title}
               </h3>
             </div>
@@ -828,14 +843,14 @@ export default async function HomePage() {
               <Link
                 key={art.seq}
                 href={`/news/${art.seq}`}
-                className="group flex items-start gap-3 py-3 transition-colors hover:bg-accent/40"
+                className="group -mx-1.5 flex items-start gap-3 rounded-lg px-1.5 py-2.5 text-foreground transition-colors duration-150 hover:bg-accent/55 hover:text-foreground"
               >
-                <div className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-md bg-zinc-950">
+                <div className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-md bg-zinc-950 ring-1 ring-white/5">
                   {thumb ? (
                     <SafeImage
                       src={thumb}
                       alt=""
-                      className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.04]"
+                      className="h-full w-full object-cover object-top transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
                       fallback={
                         <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-[10px] font-semibold text-zinc-400">
                           PBA
@@ -849,7 +864,7 @@ export default async function HomePage() {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="line-clamp-3 text-[12.5px] font-medium leading-snug text-foreground group-hover:underline">
+                  <h3 className="line-clamp-3 text-[12.5px] font-medium leading-snug text-foreground underline decoration-transparent decoration-1 underline-offset-3 transition-[text-decoration-color] duration-200 group-hover:decoration-foreground/45">
                     {split.headline}
                   </h3>
                   <p className="mono mt-1 text-[11px] text-muted-foreground">
@@ -871,7 +886,7 @@ export default async function HomePage() {
       initialFetchedAt={feed.fetchedAt}
       days={days}
       teamFallback={teamFallback}
-      leadStory={leadStory}
+      leadStories={leadStories}
       leftRailSlot={leftRailSlot}
       rightRailSlot={rightRailSlot}
     />
