@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
+import { SafeImage } from "@/components/ui/safe-image";
 import { fmtRange } from "@/lib/format";
 import type { CalendarEvent } from "@/lib/pba/calendar";
 
@@ -154,18 +155,22 @@ export function LiveIdle({
 }
 
 function SideLogo({ logo, name }: { logo?: string | null; name: string }) {
-  if (logo) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return (
-      <img src={logo} alt="" loading="lazy" className="h-4 w-4 shrink-0 rounded object-contain" />
-    );
-  }
-  return (
+  const fallback = (
     <span
       aria-hidden="true"
       className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-secondary text-[8px] font-semibold text-muted-foreground"
     >
       {name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).toUpperCase() || "–"}
     </span>
+  );
+  if (!logo) return fallback;
+  return (
+    <SafeImage
+      src={logo}
+      alt=""
+      loading="lazy"
+      className="h-4 w-4 shrink-0 rounded object-contain"
+      fallback={fallback}
+    />
   );
 }
