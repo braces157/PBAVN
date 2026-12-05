@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { getPlayerMatchHistory } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
-import { average } from "@/lib/format";
+import { average, shortName } from "@/lib/format";
 import { cn } from "@/components/ui/primitives";
 
 function normName(v: string): string {
@@ -56,6 +56,7 @@ export async function H2HMeetings({
   nameB,
   pbaType,
   seasonCodes,
+  expectedMatches = 0,
 }: {
   codeA: string;
   nameAEn: string | null | undefined;
@@ -65,9 +66,13 @@ export async function H2HMeetings({
   nameB: string;
   pbaType: string;
   seasonCodes: string[];
+  expectedMatches?: number;
 }) {
+  const scannedSeasons = seasonCodes.slice(0, 4);
+  const isWindowLimited = seasonCodes.length > scannedSeasons.length;
+
   const histories = await Promise.all(
-    seasonCodes.slice(0, 4).map((seasonCode) =>
+    scannedSeasons.map((seasonCode) =>
       getPlayerMatchHistory({
         memCode: codeA,
         nameEn: nameAEn,
@@ -91,16 +96,39 @@ export async function H2HMeetings({
     }
   }
 
-  if (meetings.length === 0) return null;
+  if (meetings.length === 0) {
+    if (expectedMatches <= 0) return null;
+    return (
+      <div className="mt-4 rounded-xl border border-border bg-card px-5 py-3.5 text-xs text-muted-foreground">
+        <p className="font-semibold text-foreground">Individual meeting scorecards unavailable</p>
+        <p className="mt-1">
+          {isWindowLimited
+            ? `Recorded scorecards are scanned across the latest ${scannedSeasons.length} seasons; earlier direct meetings are reflected in the aggregate totals above.`
+            : "The scoring terminal did not return individual turn-by-turn cards for these meetings, though aggregate totals above remain official."}
+        </p>
+      </div>
+    );
+  }
+
+  const rawShortA = shortName(nameA);
+  const rawShortB = shortName(nameB);
+  const [labelA, labelB] =
+    rawShortA.toLowerCase() !== rawShortB.toLowerCase()
+      ? [rawShortA, rawShortB]
+      : [nameA, nameB];
 
   return (
     <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-5 py-2.5">
         <span className="text-xs font-semibold text-foreground">
           Recorded Meeting Scorecards
           <span className="mono ml-2 font-normal text-muted-foreground">({meetings.length})</span>
         </span>
-        <span className="text-[11px] text-muted-foreground">Click any match for turn-by-turn card</span>
+        <span className="text-[11px] text-muted-foreground">
+          {isWindowLimited
+            ? `Scorecards from latest ${scannedSeasons.length} seasons · Click for turn-by-turn card`
+            : "Click any match for turn-by-turn card"}
+        </span>
       </div>
       <ul className="divide-y divide-border/70">
         {meetings.map((m) => {
@@ -128,10 +156,10 @@ export async function H2HMeetings({
                     <span
                       className={cn(
                         "font-medium",
-                        sideA?.won ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+                        sideA?.won ? "font-semibold text-emerald-700 dark:text-emerald-400" : "text-muted-foreground",
                       )}
                     >
-                      {nameA.split(/\s+/).slice(-1)[0]}
+                      {labelA}
                     </span>
                     <span className="mono inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 font-semibold text-foreground">
                       <span>{sideA?.sets ?? "–"}</span>
@@ -141,10 +169,10 @@ export async function H2HMeetings({
                     <span
                       className={cn(
                         "font-medium",
-                        sideB?.won ? "font-semibold text-amber-600 dark:text-amber-400" : "text-muted-foreground",
+                        sideB?.won ? "font-semibold text-amber-700 dark:text-amber-400" : "text-muted-foreground",
                       )}
                     >
-                      {nameB.split(/\s+/).slice(-1)[0]}
+                      {labelB}
                     </span>
                   </div>
 

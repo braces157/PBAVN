@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { getRanking, getRankingTours, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
 import { getCurrentSeason, getSeasonList } from "@/lib/pba/service";
@@ -19,6 +20,20 @@ export const metadata: Metadata = {
   title: "Rankings",
   description:
     "Official PBA and LPBA prize-money and ranking-point tables, filterable by season and tournament.",
+  alternates: { canonical: "/rankings" },
+  openGraph: {
+    title: "Rankings — PBA Hub",
+    description:
+      "Official PBA and LPBA prize-money and ranking-point tables, filterable by season and tournament.",
+    url: "/rankings",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Rankings — PBA Hub",
+    description:
+      "Official PBA and LPBA prize-money and ranking-point tables, filterable by season and tournament.",
+  },
 };
 
 interface PageProps {
@@ -93,46 +108,90 @@ export default async function RankingsPage({ searchParams }: PageProps) {
   const podium = rows.slice(0, 3);
   const matchedTour = tours.find((t) => String(t.TourCode) === tourCode);
   const tourName = matchedTour ? cleanDisplayText(matchedTour.TourTitleEn || matchedTour.TourTitle) : "";
+  const activeSeasonLabel = seasons.find((s) => s.SeasonCode === season)?.SeasonTitle || season;
+
+  const seasonAndEventFilters = (
+    <div className="flex flex-col gap-2">
+      <FilterRow
+        label="Season"
+        basePath="/rankings"
+        paramKey="season"
+        active={season}
+        params={{ league: leagueCode, metric }}
+        options={seasons.map((s) => ({ value: s.SeasonCode, label: s.SeasonTitle || s.SeasonCode }))}
+      />
+      {tours.length > 0 && (
+        <FilterRow
+          label="Event"
+          basePath="/rankings"
+          paramKey="tour"
+          active={tourCode}
+          params={{ league: leagueCode, season, metric }}
+          options={[
+            { value: "0", label: "All events" },
+            ...tours.map((tour) => {
+              const raw = cleanDisplayText(tour.TourTitleEn || tour.TourTitle)
+                .replace(/Recreation area for Nationals\s*/i, "")
+                .replace(/\b(LPBA|PBA)\s+Championship(\s+20\d{2}(-\d{2})?)?/i, "")
+                .replace(/\bCHAMPIONSHIP\b/gi, "")
+                .replace(/\s+/g, " ")
+                .trim();
+              const label = raw || cleanDisplayText(tour.TourTitleEn || tour.TourTitle);
+              return {
+                value: String(tour.TourCode),
+                label,
+              };
+            }),
+          ]}
+        />
+      )}
+    </div>
+  );
 
   // PBA-specific qualification & survival cutlines (full-season tables only).
+  // Keyed on official Rank transition (`row.Rank > cutRank`) so tied players never split across a cutline.
   const isFullSeason = tourCode === "0";
   const cutlines: RankingCutline[] = [];
   let stakesSummary: string | null = null;
+  const firstBelowRank = (cutRank: number) => rows.findIndex((r, idx) => (r.Rank || idx + 1) > cutRank);
   if (isFullSeason) {
     if ((leagueCode === "PBA1" || leagueCode === "LPBA1") && metric === "prize") {
-      const cutRow = rows[31];
+      const belowIdx = firstBelowRank(32);
+      const cutRow = belowIdx > 0 ? rows[belowIdx - 1] : rows[31];
       stakesSummary = `World Championship race: Top 32 in full-season prize money qualify${
         cutRow ? ` (current #32 cutline: ${wonCompact(cutRow.Prize)})` : ""
       }.`;
-      if (rows.length > 32) {
+      if (belowIdx > 0) {
         cutlines.push({
-          afterIndex: 32,
+          afterRank: 32,
           label: `▲ Top 32 · World Championship qualification cutline${cutRow ? ` (${wonCompact(cutRow.Prize)})` : ""}`,
           tone: "carom",
         });
       }
     } else if (leagueCode === "PBA1" && metric === "point") {
-      const cutRow = rows[59];
+      const belowIdx = firstBelowRank(60);
+      const cutRow = belowIdx > 0 ? rows[belowIdx - 1] : rows[59];
       stakesSummary = `Division 1 tour survival: Top ~60 in season ranking points retain their PBA Tour card; lower finishers enter Q-School${
         cutRow ? ` (current #60: ${grouped(cutRow.RankingPoint)} pts)` : ""
       }.`;
-      if (rows.length > 60) {
+      if (belowIdx > 0) {
         cutlines.push({
-          afterIndex: 60,
+          afterRank: 60,
           label: `▲ Top 60 · PBA Tour retention cutline · Below enters Q-School${cutRow ? ` (${grouped(cutRow.RankingPoint)} pts)` : ""}`,
           tone: "rose",
         });
       }
     } else if (leagueCode === "PBA2") {
-      const cutRow = rows[19];
+      const belowIdx = firstBelowRank(20);
+      const cutRow = belowIdx > 0 ? rows[belowIdx - 1] : rows[19];
       stakesSummary = `Dream Tour promotion: Top 20 earn direct promotion to the 1st-division PBA Tour; the next tier advances to Q-School${
         cutRow
           ? ` (current #20: ${metric === "prize" ? wonCompact(cutRow.Prize) : `${grouped(cutRow.RankingPoint)} pts`})`
           : ""
       }.`;
-      if (rows.length > 20) {
+      if (belowIdx > 0) {
         cutlines.push({
-          afterIndex: 20,
+          afterRank: 20,
           label: "▲ Top 20 · Direct promotion to PBA Division 1",
           tone: "amber",
         });
@@ -170,43 +229,31 @@ export default async function RankingsPage({ searchParams }: PageProps) {
               ]}
             />
           </div>
-          <FilterRow
-            label="Season"
-            basePath="/rankings"
-            paramKey="season"
-            active={season}
-            params={{ league: leagueCode, metric }}
-            options={seasons.map((s) => ({ value: s.SeasonCode, label: s.SeasonTitle || s.SeasonCode }))}
-          />
-          {tours.length > 0 && (
-            <FilterRow
-              label="Event"
-              basePath="/rankings"
-              paramKey="tour"
-              active={tourCode}
-              params={{ league: leagueCode, season, metric }}
-              options={[
-                { value: "0", label: "All events" },
-                ...tours.map((tour) => {
-                  const raw = cleanDisplayText(tour.TourTitleEn || tour.TourTitle)
-                    .replace(/Recreation area for Nationals\s*/i, "")
-                    .replace(/\b(LPBA|PBA)\s+Championship(\s+20\d{2}(-\d{2})?)?/i, "")
-                    .replace(/\bCHAMPIONSHIP\b/gi, "")
-                    .replace(/\s+/g, " ")
-                    .trim();
-                  const label = raw || cleanDisplayText(tour.TourTitleEn || tour.TourTitle);
-                  return {
-                    value: String(tour.TourCode),
-                    label: label.length > 24 ? `${label.slice(0, 22).trimEnd()}…` : label,
-                  };
-                }),
-              ]}
-            />
-          )}
+          <details className="group rounded-lg border border-border bg-secondary/40 sm:hidden">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-foreground [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex shrink-0 items-center gap-2">
+                <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>Season &amp; Event</span>
+              </span>
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="truncate">
+                  {activeSeasonLabel}
+                  {tourName ? ` · ${tourName}` : " · All events"}
+                </span>
+                <ChevronDown
+                  className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </summary>
+            <div className="border-t border-border px-3 py-2.5">{seasonAndEventFilters}</div>
+          </details>
+
+          <div className="hidden sm:block">{seasonAndEventFilters}</div>
         </div>
       </PageHeader>
 
-      <div className="wrap py-6">
+      <div className="wrap py-4 sm:py-6">
         {rows.length === 0 ? (
           <EmptyState
             title="No ranking published"
@@ -214,7 +261,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
             action={
               <Link
                 href={`/rankings?league=${leagueCode}`}
-                className="mt-1 inline-flex h-8 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+                className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
               >
                 Reset filters
               </Link>
@@ -284,7 +331,10 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                 <p>
                   <strong className="font-semibold text-foreground">PBA Stakes:</strong> {stakesSummary}
                 </p>
-                <Link href="/about#rules" className="shrink-0 font-medium text-[var(--pba)] hover:underline">
+                <Link
+                  href="/about#rules"
+                  className="inline-flex min-h-10 shrink-0 items-center font-medium text-[var(--pba)] hover:underline sm:min-h-0"
+                >
                   How PBA rankings work →
                 </Link>
               </div>
@@ -306,6 +356,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                 metric={metric}
                 searchable
                 nationFilter
+                syncUrl
                 cutlines={cutlines}
                 className="rounded-none border-0"
               />

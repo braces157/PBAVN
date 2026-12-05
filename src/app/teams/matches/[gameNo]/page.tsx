@@ -271,22 +271,28 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
   return (
     <>
       <header className="border-b border-border bg-card">
-        <div className="wrap py-4">
-          <h1 className="sr-only">
-            {bouts.homeName} vs {bouts.awayName} — Round {selectedRound.라운드} Fixture #{gameNo}
-          </h1>
+        <div className="wrap py-5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <nav className="flex flex-wrap items-center gap-1.5" aria-label="Breadcrumb">
-              <Link href="/teams" className="hover:text-foreground">Team League</Link>
-              <span className="text-border">/</span>
+            <nav className="flex flex-wrap items-center gap-x-1.5 gap-y-1" aria-label="Breadcrumb">
               <Link
-                href={`/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
-                className="hover:text-foreground"
+                href={`/teams?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
+                className="inline-flex min-h-[38px] items-center hover:text-foreground sm:min-h-0"
               >
-                Round {selectedRound.라운드} Fixtures
+                Team League
               </Link>
-              <span className="text-border">/</span>
-              <span className="font-mono tabular-nums text-foreground">Fixture #{gameNo}</span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-border" aria-hidden="true">/</span>
+                <Link
+                  href={`/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
+                  className="inline-flex min-h-[38px] items-center hover:text-foreground sm:min-h-0"
+                >
+                  Round {selectedRound.라운드} Fixtures
+                </Link>
+              </span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-border" aria-hidden="true">/</span>
+                <span className="font-mono tabular-nums text-foreground">Fixture #{gameNo}</span>
+              </span>
             </nav>
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {bouts.bouts.length} sets · {totalHomePoints}–{totalAwayPoints} pts
@@ -295,26 +301,12 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
             </span>
           </div>
 
-          <div className="mt-3 flex flex-col gap-2">
-            <FilterRow
-              label="Season"
-              basePath="/teams/matches"
-              paramKey="season"
-              active={season.시즌코드}
-              params={{}}
-              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
-            />
-            {roundChips.length > 0 && (
-              <FilterRow
-                label="Round"
-                basePath="/teams/matches"
-                paramKey="round"
-                active={roundCode}
-                params={{ season: season.시즌코드 }}
-                options={roundChips}
-              />
-            )}
-          </div>
+          <h1 className="mt-2.5 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+            {homeDisplayName} <span className="font-normal text-muted-foreground">vs</span> {awayDisplayName}
+          </h1>
+          <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
+            Team League {season.시즌명} · {selectedRound.포스트여부 === "Y" ? "Postseason · " : ""}Round {selectedRound.라운드} · Fixture #{gameNo}
+          </p>
           <DataStatus failures={failures} />
         </div>
       </header>
@@ -351,7 +343,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                     <p
                       className={cn(
                         "truncate text-base font-semibold transition-colors",
-                        side.won ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                        side.won ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                         side.href && "group-hover:underline",
                       )}
                     >
@@ -378,14 +370,14 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                     <div className="flex min-w-0 flex-1 items-center gap-3">{clubContent}</div>
                   )}
                   {side.won && (
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       W
                     </span>
                   )}
                   <span
                     className={cn(
                       "font-mono text-3xl font-semibold tabular-nums",
-                      side.won ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      side.won ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                     )}
                   >
                     {side.sets ?? "–"}
@@ -404,7 +396,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
             <div className="flex min-w-0 items-center justify-end gap-3 sm:gap-4">
               <div className="min-w-0 text-right">
                 {bouts.winner === "home" && (
-                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-emerald-400">
+                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
                     Winner
                   </p>
                 )}
@@ -413,7 +405,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                     href={homeHref}
                     className={cn(
                       "block truncate text-lg font-semibold underline-offset-2 transition-colors hover:underline",
-                      bouts.winner === "home" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      bouts.winner === "home" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                     )}
                   >
                     {homeDisplayName}
@@ -422,7 +414,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                   <p
                     className={cn(
                       "truncate text-lg font-semibold",
-                      bouts.winner === "home" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      bouts.winner === "home" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                     )}
                   >
                     {homeDisplayName}
@@ -450,11 +442,11 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
 
             <div className="text-center">
               <p className="font-mono text-4xl font-semibold leading-none tracking-tight tabular-nums sm:text-5xl">
-                <span className={bouts.winner === "home" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}>
+                <span className={bouts.winner === "home" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"}>
                   {bouts.homeSets ?? "–"}
                 </span>
                 <span className="mx-1.5 align-middle text-[0.6em] font-medium text-muted-foreground">–</span>
-                <span className={bouts.winner === "away" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground"}>
+                <span className={bouts.winner === "away" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"}>
                   {bouts.awaySets ?? "–"}
                 </span>
               </p>
@@ -475,7 +467,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
               )}
               <div className="min-w-0">
                 {bouts.winner === "away" && (
-                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-600 dark:text-emerald-400">
+                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
                     Winner
                   </p>
                 )}
@@ -484,7 +476,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                     href={awayHref}
                     className={cn(
                       "block truncate text-lg font-semibold underline-offset-2 transition-colors hover:underline",
-                      bouts.winner === "away" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      bouts.winner === "away" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                     )}
                   >
                     {awayDisplayName}
@@ -493,7 +485,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                   <p
                     className={cn(
                       "truncate text-lg font-semibold",
-                      bouts.winner === "away" ? "text-emerald-600 dark:text-emerald-400" : "text-foreground",
+                      bouts.winner === "away" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground",
                     )}
                   >
                     {awayDisplayName}
@@ -518,6 +510,15 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
           Click any set to open its inning-by-inning scorecard, or click any player or club name to view full stats.
         </p>
 
+        {selectedBout === null && selectedSet !== null && (
+          <p
+            role="status"
+            className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300"
+          >
+            Set {selectedSet} has no bout record in this fixture.
+          </p>
+        )}
+
         <TeamBoutList
           bouts={bouts.bouts}
           gameNo={gameNo}
@@ -528,6 +529,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
           homeTeamName={homeTeam?.shortName || bouts.homeName}
           awayTeamName={awayTeam?.shortName || bouts.awayName}
           playerMap={playerMap}
+          fixtureFinished={Boolean(bouts.winner)}
         />
 
         {siblingFixtures.length > 0 && (
@@ -563,14 +565,11 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
         <p className="mt-6 text-xs text-muted-foreground">
           <Link
             href={`/teams/matches?season=${encodeURIComponent(season?.시즌코드 ?? "")}&round=${encodeURIComponent(roundCode)}`}
-            className="inline-flex items-center gap-1.5 font-medium text-foreground underline-offset-2 hover:underline"
+            className="inline-flex min-h-[38px] items-center gap-1.5 font-medium text-foreground underline-offset-2 hover:underline sm:min-h-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to round fixtures
           </Link>
-          {selectedBout === null && selectedSet !== null
-            ? " — this bout number has no record in the fixture."
-            : ""}
         </p>
       </div>
     </>

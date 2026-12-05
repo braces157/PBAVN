@@ -13,6 +13,7 @@ import {
 } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
 import {
+  englishSponsor,
   getPlayerNameIndex,
   resolveKoreanName,
   resolveOfficialTeamPlayer,
@@ -25,8 +26,10 @@ import {
   normalizeTeamProfile,
 } from "@/lib/normalize";
 import { average, grouped, hasHangul, percent } from "@/lib/format";
+import { circuitTone } from "@/lib/circuit-tone";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/media";
 import { EmptyState, KeyValue, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
+import { FilterRow } from "@/components/domain/filter-bar";
 import { TeamStatGrid } from "@/components/domain/standings-table";
 import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
 import { DataStatus } from "@/components/site/data-status";
@@ -51,12 +54,19 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
   if (!season) return null;
 
   const rounds = await getTeamLeagueRounds(season.리그코드);
-  const round =
-    rounds.find((r) => String(r.라운드코드) === roundParam) ??
-    rounds.find((r) => r.진행상황 === "진행중") ??
-    rounds[0] ??
-    null;
+  const sortedRounds = [...rounds].sort((a, b) => a.라운드 - b.라운드);
+  const isOverall = roundParam === "0";
+  const round = isOverall
+    ? null
+    : rounds.find((r) => String(r.라운드코드) === roundParam) ??
+      rounds.find((r) => r.진행상황 === "진행중") ??
+      rounds[0] ??
+      null;
   const roundCode = round ? String(round.라운드코드) : "0";
+  const defaultFixtureRound =
+    rounds.find((r) => r.진행상황 === "진행중") ??
+    sortedRounds[sortedRounds.length - 1] ??
+    null;
 
   const { rosterRaw, standingsRaw, playersRaw, matrixRaw, fixtures, failures } = await trackFailures(
     async () => {
@@ -89,30 +99,62 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
   const activeRosterToClub = new Map<string, string>();
   const latestRosterCodeByClub = new Map<string, string>();
 
-  for (const raw of rosterRaw) {
-    const normalized = normalizeTeamProfile(raw);
-    const officialCoach =
-      raw.팀감독 && hasHangul(raw.팀감독) ? resolveKoreanName(raw.팀감독, nameIndex) : "";
-    const resolvedCoach =
-      officialCoach && !/^[\s\-ㆍ·.미정없음0]+$/.test(officialCoach) ? officialCoach : normalized.coach;
-    const prev = profileMap.get(normalized.code);
-    profileMap.set(normalized.code, {
-      ...normalized,
-      coach: resolvedCoach || prev?.coach || "",
-      base: normalized.base || prev?.base || "",
-      sponsor: normalized.sponsor || prev?.sponsor || "",
-      description: normalized.description || prev?.description || "",
-    });
-    if (raw.리그참여팀코드) {
-      latestRosterCodeByClub.set(normalized.code, String(raw.리그참여팀코드));
+  const absorbRoster = (rows: typeof rosterRaw, trackRosterCodes: boolean) => {
+    for (const raw of rows) {
+      const normalized = normalizeTeamProfile(raw);
+      const officialCoach =
+        raw.팀감독 && hasHangul(raw.팀감독) ? resolveKoreanName(raw.팀감독, nameIndex) : "";
+      const resolvedCoach =
+        officialCoach && !/^[\s\-ㆍ·.미정없음0]+$/.test(officialCoach) ? officialCoach : normalized.coach;
+      const prev = profileMap.get(normalized.code);
+      profileMap.set(normalized.code, {
+        ...normalized,
+        coach: resolvedCoach || prev?.coach || "",
+        base: normalized.base || prev?.base || "",
+        sponsor: normalized.sponsor || prev?.sponsor || "",
+        description: normalized.description || prev?.description || "",
+      });
+      if (trackRosterCodes && raw.리그참여팀코드) {
+        latestRosterCodeByClub.set(normalized.code, String(raw.리그참여팀코드));
+      }
     }
+  };
+
+  absorbRoster(rosterRaw, true);
+
+  // If a single-round roster (e.g. Postseason) excludes this club, fall back to the season overall roster.
+  if (!profileMap.has(decoded) && roundCode !== "0") {
+    const overallRoster = await getTeamRoster({
+      seasonCode: season.시즌코드,
+      leagueCode: String(season.리그코드),
+      roundCode: "0",
+    }).catch(() => []);
+    absorbRoster(overallRoster, false);
+  }
+
+  let notInSeason = false;
+  let profile = profileMap.get(decoded);
+  if (!profile && seasons[0] && seasons[0].시즌코드 !== season.시즌코드) {
+    const latestRoster = await getTeamRoster({
+      seasonCode: seasons[0].시즌코드,
+      leagueCode: String(seasons[0].리그코드),
+      roundCode: "0",
+    }).catch(() => []);
+    const fallbackMap = new Map<string, ReturnType<typeof normalizeTeamProfile>>();
+    for (const raw of latestRoster) {
+      const normalized = normalizeTeamProfile(raw);
+      if (normalized.code === decoded) {
+        fallbackMap.set(normalized.code, normalized);
+      }
+    }
+    profile = fallbackMap.get(decoded);
+    if (profile) notInSeason = true;
   }
 
   for (const [clubCode, rCode] of latestRosterCodeByClub) {
     activeRosterToClub.set(rCode, clubCode);
   }
 
-  const profile = profileMap.get(decoded);
   if (!profile) return null;
 
   const standings = standingsRaw.map(normalizeTeam);
@@ -124,8 +166,13 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
     .sort((a, b) => b.average - a.average);
 
   return {
+    seasons,
     season,
+    rounds: sortedRounds,
     round,
+    isOverall,
+    notInSeason,
+    defaultFixtureRound,
     roundCode,
     profile,
     standing,
@@ -171,19 +218,51 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) notFound();
 
-  const { season, round, roundCode, profile, standing, players, standings, matrix, allFixtures, fixtures, clubs, failures, profileIndex } =
-    resolved;
+  const {
+    seasons,
+    season,
+    rounds,
+    round,
+    isOverall,
+    notInSeason,
+    defaultFixtureRound,
+    roundCode,
+    profile,
+    standing,
+    players,
+    standings,
+    matrix,
+    allFixtures,
+    fixtures,
+    clubs,
+    failures,
+    profileIndex,
+  } = resolved;
+
+  const clubBasePath = `/teams/${encodeURIComponent(profile.code)}`;
+  const seasonRoundQuery = `season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`;
 
   return (
     <>
       <section className="border-b border-border bg-card">
         <div className="wrap pb-6 pt-5">
-          <nav className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label="Breadcrumb">
-            <Link href="/teams" className="transition-colors hover:text-foreground">
+          <nav className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
+            <Link href="/teams" className="inline-flex min-h-[38px] items-center transition-colors hover:text-foreground sm:min-h-0">
               Team League
             </Link>
-            <span aria-hidden="true" className="text-border">/</span>
-            <span className="text-foreground">{season.시즌명}</span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true" className="text-border">/</span>
+              <Link
+                href={`/teams?${seasonRoundQuery}`}
+                className="inline-flex min-h-[38px] items-center transition-colors hover:text-foreground sm:min-h-0"
+              >
+                {season.시즌명}
+              </Link>
+            </span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true" className="text-border">/</span>
+              <span className="truncate text-foreground">{profile.shortName || profile.name}</span>
+            </span>
           </nav>
 
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5">
@@ -192,7 +271,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                   <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-[0.1em] text-foreground">
-                    <span className="h-2 w-2 rounded-full bg-pink-500" aria-hidden="true" />
+                    <span className={`h-2 w-2 rounded-full ${circuitTone("TEAM").dot}`} aria-hidden="true" />
                     Team League
                   </span>
                   {standing && (
@@ -201,12 +280,12 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                       <span className="font-mono font-semibold text-foreground">Rank #{standing.rank}</span>
                     </>
                   )}
-                  {round && (
-                    <>
-                      <span aria-hidden="true" className="text-border">·</span>
-                      <span className="font-mono text-muted-foreground">Round {round.라운드}</span>
-                    </>
-                  )}
+                  <span aria-hidden="true" className="text-border">·</span>
+                  <span className="font-mono text-muted-foreground">
+                    {isOverall || !round
+                      ? "Overall Season"
+                      : `${round.포스트여부 === "Y" ? "Postseason · " : ""}Round ${round.라운드}`}
+                  </span>
                 </div>
                 <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                   {profile.name}
@@ -225,6 +304,33 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               </dl>
             )}
           </div>
+
+          <div className="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4">
+            <FilterRow
+              label="Season"
+              basePath={clubBasePath}
+              paramKey="season"
+              active={season.시즌코드}
+              params={{}}
+              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+            />
+            {rounds.length > 0 && (
+              <FilterRow
+                label="Round"
+                basePath={clubBasePath}
+                paramKey="round"
+                active={isOverall ? "0" : round ? String(round.라운드코드) : "0"}
+                params={{ season: season.시즌코드 }}
+                options={[
+                  { value: "0", label: "Overall" },
+                  ...rounds.map((r) => ({
+                    value: String(r.라운드코드),
+                    label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
+                  })),
+                ]}
+              />
+            )}
+          </div>
         </div>
       </section>
 
@@ -238,7 +344,11 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               <SectionHeading
                 eyebrow="Roster"
                 title={`${players.length} Players`}
-                description="Sorted by season average across singles, doubles and mixed-doubles appearances."
+                description={
+                  isOverall || !round
+                    ? "Sorted by full-season average across singles, doubles and mixed-doubles appearances."
+                    : `Sorted by Round ${round.라운드} average across singles, doubles and mixed-doubles appearances.`
+                }
               />
               {players.length > 0 ? (
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -253,7 +363,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                         <p className="truncate text-sm font-medium text-foreground group-hover:underline">
                           {player.name}
                           {player.isCaptain && (
-                            <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-600 dark:text-amber-400">
+                            <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-800 dark:text-amber-300">
                               C
                             </span>
                           )}
@@ -277,18 +387,22 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                 <EmptyState
                   className="mt-4"
                   title={
-                    standing
-                      ? "No roster published"
-                      : `${profile.shortName} is not competing this round`
+                    notInSeason
+                      ? `${profile.shortName} did not compete in ${season.시즌명}`
+                      : standing
+                        ? "No roster published"
+                        : `${profile.shortName} is not competing this ${isOverall ? "season" : "round"}`
                   }
                   description={
-                    standing
-                      ? "Player data is not available for this round."
-                      : `${season.시즌명} round ${round?.라운드 ?? "—"} does not include this club.`
+                    notInSeason
+                      ? `Switch to another season above or browse the clubs that competed in ${season.시즌명}.`
+                      : standing
+                        ? `Player data is not available for ${isOverall ? "the full season" : "this round"}.`
+                        : `${season.시즌명}${round ? ` round ${round.라운드}` : ""} does not include this club.`
                   }
                   action={
-                    <TextLink href={`/teams?season=${season.시즌코드}&round=${roundCode}`}>
-                      See this round&apos;s clubs
+                    <TextLink href={`/teams?${seasonRoundQuery}`}>
+                      See {isOverall ? "this season's" : "this round's"} clubs
                     </TextLink>
                   }
                 />
@@ -296,35 +410,78 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             </section>
 
             <section className="mt-10">
-              <SectionHeading
-                eyebrow="Fixtures"
-                title={`Round ${round?.라운드 ?? ""} Schedule`}
-                description="Ordered chronologically by matchday (Day 1 → Day 9)."
-                action={
-                  <TextLink
-                    href={`/teams/matches?season=${season.시즌코드}&round=${roundCode}&club=${encodeURIComponent(profile.code)}`}
-                  >
-                    Matchday board
-                  </TextLink>
-                }
-              />
-              <div className="mt-4">
-                <FixtureList
-                  fixtures={fixtures}
-                  allRoundFixtures={allFixtures}
-                  clubs={clubs}
-                  season={season.시즌코드}
-                  round={roundCode}
-                  grouped={false}
-                  order="asc"
-                  focusClubCode={profile.code}
-                  emptyTitle={
-                    standing
-                      ? "No fixtures published for this club"
-                      : `${profile.shortName} is not competing this round`
-                  }
-                />
-              </div>
+              {isOverall || !round ? (
+                <>
+                  <SectionHeading
+                    eyebrow="Fixtures"
+                    title="Round Schedules"
+                    description="Fixtures are organized per round. Pick a round to inspect matchdays and set-by-set bouts."
+                    action={
+                      defaultFixtureRound ? (
+                        <TextLink
+                          href={`/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(String(defaultFixtureRound.라운드코드))}&club=${encodeURIComponent(profile.code)}`}
+                        >
+                          Matchday board
+                        </TextLink>
+                      ) : undefined
+                    }
+                  />
+                  {rounds.length > 0 && !notInSeason ? (
+                    <div className="mt-4 flex flex-wrap gap-2 rounded-xl border border-border bg-card p-4">
+                      {rounds.map((r) => (
+                        <Link
+                          key={r.라운드코드}
+                          href={`${clubBasePath}?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(String(r.라운드코드))}`}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-border bg-secondary/50 px-3 py-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
+                        >
+                          <span>{r.포스트여부 === "Y" ? `Postseason R${r.라운드}` : `Round ${r.라운드}`}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      className="mt-4"
+                      title={
+                        notInSeason
+                          ? `${profile.shortName} did not compete in ${season.시즌명}`
+                          : "No round fixtures published"
+                      }
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  <SectionHeading
+                    eyebrow="Fixtures"
+                    title={`Round ${round.라운드} Schedule`}
+                    description="Ordered chronologically by matchday (Day 1 → Day 9)."
+                    action={
+                      <TextLink
+                        href={`/teams/matches?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}&club=${encodeURIComponent(profile.code)}`}
+                      >
+                        Matchday board
+                      </TextLink>
+                    }
+                  />
+                  <div className="mt-4">
+                    <FixtureList
+                      fixtures={fixtures}
+                      allRoundFixtures={allFixtures}
+                      clubs={clubs}
+                      season={season.시즌코드}
+                      round={roundCode}
+                      grouped={false}
+                      order="asc"
+                      focusClubCode={profile.code}
+                      emptyTitle={
+                        standing
+                          ? "No fixtures published for this club"
+                          : `${profile.shortName} is not competing this round`
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </section>
           </div>
 
@@ -336,16 +493,22 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               <dl className="mt-2.5">
                 <KeyValue label="Coach">{profile.coach || "—"}</KeyValue>
                 <KeyValue label="Base">{profile.base || "—"}</KeyValue>
-                <KeyValue label="Sponsor">{profile.sponsor || "—"}</KeyValue>
+                <KeyValue label="Sponsor">{profile.sponsor ? englishSponsor(profile.sponsor) : "—"}</KeyValue>
                 <KeyValue label="Season">{season.시즌명}</KeyValue>
-                <KeyValue label="Club code">{profile.code}</KeyValue>
+                <KeyValue label="Scope">
+                  {isOverall || !round
+                    ? "Overall Season"
+                    : `${round.포스트여부 === "Y" ? "Postseason · " : ""}Round ${round.라운드}`}
+                </KeyValue>
               </dl>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-2.5">
                 <p className="text-xs font-semibold text-foreground">Head-to-Head Matrix</p>
-                <span className="font-mono text-[11px] text-muted-foreground">{season.시즌명}</span>
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {isOverall || !round ? `${season.시즌명} · Overall` : `Round ${round.라운드}`}
+                </span>
               </div>
               <div className="divide-y divide-border/60">
                 {standings
@@ -358,7 +521,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                     return (
                       <Link
                         key={other.code}
-                        href={`/teams/${encodeURIComponent(other.code)}?season=${encodeURIComponent(season.시즌코드)}&round=${encodeURIComponent(roundCode)}`}
+                        href={`/teams/${encodeURIComponent(other.code)}?${seasonRoundQuery}`}
                         className="flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline"
                       >
                         <TeamLogo src={other.logo} name={other.name} size="xs" />
@@ -368,11 +531,11 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                         <span
                           className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
                             !cell
-                              ? "text-muted-foreground/50"
+                              ? "text-muted-foreground"
                               : ownWins > ownLosses
-                                ? "text-emerald-600 dark:text-emerald-400"
+                                ? "text-emerald-700 dark:text-emerald-400"
                                 : ownWins < ownLosses
-                                  ? "text-rose-600 dark:text-rose-400"
+                                  ? "text-red-700 dark:text-red-400"
                                   : "text-muted-foreground"
                           }`}
                         >
@@ -384,7 +547,9 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               </div>
               {!standing && (
                 <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                  No meetings recorded for this club in round {round?.라운드 ?? "—"}.
+                  {isOverall || !round
+                    ? `No meetings recorded for this club in ${season.시즌명}.`
+                    : `No meetings recorded for this club in round ${round.라운드}.`}
                 </p>
               )}
             </div>
@@ -394,8 +559,8 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                 Navigation
               </p>
               <div className="mt-2.5 flex flex-col gap-2">
-                <TextLink href={`/teams?season=${season.시즌코드}&round=${roundCode}`}>Standings &amp; clubs</TextLink>
-                <TextLink href="/teams/players">All player statistics</TextLink>
+                <TextLink href={`/teams?${seasonRoundQuery}`}>Standings &amp; clubs</TextLink>
+                <TextLink href={`/teams/players?${seasonRoundQuery}`}>All player statistics</TextLink>
               </div>
             </div>
           </aside>

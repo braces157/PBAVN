@@ -39,7 +39,10 @@ export function buildRankingColumns(metric: "prize" | "point", dense: boolean): 
 }
 
 export interface RankingCutline {
-  afterIndex: number;
+  /** Official rank threshold — renders before the first row whose Rank exceeds `afterRank` (keeps ties intact). */
+  afterRank?: number;
+  /** Legacy positional index fallback when `afterRank` is omitted. */
+  afterIndex?: number;
   label: string;
   tone?: "carom" | "amber" | "rose";
 }
@@ -50,7 +53,19 @@ export function buildRankingRows(
   dense: boolean,
   cutlines: RankingCutline[] = [],
 ): TableRow[] {
-  const cutlineByIndex = new Map(cutlines.map((c) => [c.afterIndex, c]));
+  const cutlineByIndex = new Map<number, RankingCutline>();
+  for (const cut of cutlines) {
+    if (typeof cut.afterRank === "number") {
+      const idx = rows.findIndex((r, i) => (r.Rank || i + 1) > cut.afterRank!);
+      if (idx > 0 && !cutlineByIndex.has(idx)) {
+        cutlineByIndex.set(idx, cut);
+      }
+    } else if (typeof cut.afterIndex === "number" && cut.afterIndex > 0 && cut.afterIndex < rows.length) {
+      if (!cutlineByIndex.has(cut.afterIndex)) {
+        cutlineByIndex.set(cut.afterIndex, cut);
+      }
+    }
+  }
   return rows.map((row, index) => {
     const cleanName = cleanPlayerName(pick(row.PlayerNameEN, row.PlayerNameKO));
     const cells: Record<string, CellValue> = {
@@ -92,6 +107,7 @@ export function RankingTable({
   hideSortBar = false,
   searchable = false,
   nationFilter = false,
+  syncUrl = false,
   cutlines = [],
 }: {
   rows: RawRankingRow[];
@@ -103,6 +119,7 @@ export function RankingTable({
   hideSortBar?: boolean;
   searchable?: boolean;
   nationFilter?: boolean;
+  syncUrl?: boolean;
   cutlines?: RankingCutline[];
 }) {
   const visible = typeof limit === "number" ? rows.slice(0, limit) : rows;
@@ -111,6 +128,7 @@ export function RankingTable({
     <DataTable
       className={className}
       hideSortBar={hideSortBar}
+      syncUrl={syncUrl}
       payload={{
         columns: buildRankingColumns(metric, dense),
         rows: buildRankingRows(visible, metric, dense, cutlines),

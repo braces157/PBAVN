@@ -21,6 +21,19 @@ const TIER_BONUS: Record<string, number> = {
   PBA3: 4,
 };
 
+const CIRCUIT_LABELS: Record<string, string> = {
+  PBA1: "PBA",
+  LPBA1: "LPBA",
+  PBA2: "Dream",
+  PBA3: "Challenge",
+  PBA9: "PBA",
+  LPBA9: "LPBA",
+};
+
+function circuitLabel(code: string): string {
+  return CIRCUIT_LABELS[code] ?? code;
+}
+
 function squeeze(value: string): string {
   return value
     .toLowerCase()
@@ -70,6 +83,7 @@ function PlayerAutocomplete({
   placeholder,
   ariaLabel,
   value,
+  excludeCode,
   rows,
   loading,
   onFocusLoad,
@@ -79,6 +93,7 @@ function PlayerAutocomplete({
   placeholder: string;
   ariaLabel: string;
   value: PickerValue;
+  excludeCode?: string;
   rows: IndexRow[] | null;
   loading: boolean;
   onFocusLoad: () => void;
@@ -89,13 +104,18 @@ function PlayerAutocomplete({
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo(
-    () => (rows && !value.code ? rankMatches(rows, value.label) : rows ? rankMatches(rows, value.label) : []),
-    [rows, value.label, value.code],
+    () => (rows ? rankMatches(rows, value.label) : []),
+    [rows, value.label],
+  );
+
+  const firstEnabledIdx = useMemo(
+    () => matches.findIndex((row) => !excludeCode || row.c !== excludeCode),
+    [matches, excludeCode],
   );
 
   useEffect(() => {
-    setCursor(0);
-  }, [value.label]);
+    setCursor(firstEnabledIdx);
+  }, [value.label, firstEnabledIdx]);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -133,34 +153,43 @@ function PlayerAutocomplete({
             onChange({ code: "", label: e.target.value });
           }}
           onKeyDown={(e) => {
-            if (!showDropdown || matches.length === 0) return;
-            if (e.key === "ArrowDown") {
+            if (!showDropdown) return;
+            if (e.key === "Escape") {
+              setOpen(false);
+              return;
+            }
+            if (matches.length === 0) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setCursor((c) => (c + 1) % matches.length);
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              setCursor((c) => (c - 1 + matches.length) % matches.length);
+              if (firstEnabledIdx < 0) return;
+              const step = e.key === "ArrowDown" ? 1 : -1;
+              setCursor((current) => {
+                const start = current < 0 ? (step === 1 ? -1 : 0) : current;
+                for (let i = 1; i <= matches.length; i += 1) {
+                  const next = (start + step * i + matches.length) % matches.length;
+                  if (!excludeCode || matches[next].c !== excludeCode) return next;
+                }
+                return firstEnabledIdx;
+              });
             } else if (e.key === "Enter" && !value.code) {
-              const picked = matches[cursor];
-              if (picked) {
+              const picked = cursor >= 0 ? matches[cursor] : undefined;
+              if (picked && (!excludeCode || picked.c !== excludeCode)) {
                 e.preventDefault();
                 onChange({ code: picked.c, label: picked.e || picked.k });
                 setOpen(false);
               }
-            } else if (e.key === "Escape") {
-              setOpen(false);
             }
           }}
-          className="h-9 w-full rounded-md border border-border bg-background pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          className="h-10 w-full rounded-md border border-border bg-background pl-8 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring sm:h-9 sm:pr-8"
         />
         {value.label && (
           <button
             type="button"
             onClick={() => onChange({ code: "", label: "" })}
             aria-label={`Clear ${ariaLabel}`}
-            className="absolute right-2 cursor-pointer text-muted-foreground hover:text-foreground"
+            className="absolute right-0 top-1/2 grid h-10 w-10 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-muted-foreground hover:text-foreground sm:right-1 sm:h-7 sm:w-7"
           >
-            <X className="size-3.5" />
+            <X className="size-3.5" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -173,34 +202,56 @@ function PlayerAutocomplete({
             <p className="px-3 py-3 text-xs text-muted-foreground">No matching player found.</p>
           ) : (
             <ul role="listbox" className="max-h-64 divide-y divide-border/50 overflow-y-auto py-1">
-              {matches.map((row, idx) => (
-                <li key={row.c} role="option" aria-selected={idx === cursor}>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      onChange({ code: row.c, label: row.e || row.k });
-                      setOpen(false);
-                    }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors ${
-                      idx === cursor ? "bg-accent text-accent-foreground" : "hover:bg-accent/60"
-                    }`}
+              {matches.map((row, idx) => {
+                const disabled = Boolean(excludeCode && row.c === excludeCode);
+                return (
+                  <li
+                    key={row.c}
+                    role="option"
+                    aria-selected={!disabled && idx === cursor}
+                    aria-disabled={disabled || undefined}
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-foreground">{row.e || row.k}</span>
-                      {row.k && <span className="block truncate text-[11px] text-muted-foreground">{row.k}</span>}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      {row.r && row.r > 0 ? (
-                        <span className="mono text-[10.5px] text-muted-foreground">#{row.r}</span>
-                      ) : null}
-                      <Badge variant="outline" className="text-[10px]">
-                        {row.l}
-                      </Badge>
-                    </span>
-                  </button>
-                </li>
-              ))}
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        if (disabled) return;
+                        onChange({ code: row.c, label: row.e || row.k });
+                        setOpen(false);
+                      }}
+                      className={`flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors sm:min-h-0 ${
+                        disabled
+                          ? "cursor-not-allowed opacity-50"
+                          : idx === cursor
+                            ? "cursor-pointer bg-accent text-accent-foreground"
+                            : "cursor-pointer hover:bg-accent/60"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-foreground">{row.e || row.k}</span>
+                        {row.k && <span className="block truncate text-[11px] text-muted-foreground">{row.k}</span>}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {disabled ? (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Selected
+                          </Badge>
+                        ) : (
+                          <>
+                            {row.r && row.r > 0 ? (
+                              <span className="mono text-[10.5px] text-muted-foreground">#{row.r}</span>
+                            ) : null}
+                            <Badge variant="outline" className="text-[10px]">
+                              {circuitLabel(row.l)}
+                            </Badge>
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -221,16 +272,19 @@ export function ComparePicker({
   const router = useRouter();
   const [p1, setP1] = useState<PickerValue>(initialA);
   const [p2, setP2] = useState<PickerValue>(initialB);
+  const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<IndexRow[] | null>(null);
   const [loading, setLoading] = useState(false);
   const inFlightRef = useRef(false);
 
   useEffect(() => {
     setP1(initialA);
+    setError(null);
   }, [initialA.code, initialA.label]);
 
   useEffect(() => {
     setP2(initialB);
+    setError(null);
   }, [initialB.code, initialB.label]);
 
   const loadIndex = useCallback(async () => {
@@ -251,61 +305,100 @@ export function ComparePicker({
     }
   }, [rows]);
 
+  const navigateWith = useCallback(
+    (next1: PickerValue, next2: PickerValue) => {
+      const params = new URLSearchParams();
+      if (seasonParam) params.set("season", seasonParam);
+      const code1 =
+        next1.code || (rows && next1.label.trim() ? rankMatches(rows, next1.label)[0]?.c ?? "" : "");
+      const code2 =
+        next2.code || (rows && next2.label.trim() ? rankMatches(rows, next2.label)[0]?.c ?? "" : "");
+      if (
+        (code1 && code2 && code1 === code2) ||
+        (!code1 && !code2 && next1.label.trim() && squeeze(next1.label) === squeeze(next2.label))
+      ) {
+        setError("Select two different players to compare.");
+        return;
+      }
+      setError(null);
+      if (code1) params.set("a", code1);
+      else if (next1.label.trim()) params.set("q1", next1.label.trim());
+      if (code2) params.set("b", code2);
+      else if (next2.label.trim()) params.set("q2", next2.label.trim());
+      router.push(`/compare${params.toString() ? `?${params.toString()}` : ""}`);
+    },
+    [rows, router, seasonParam],
+  );
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const params = new URLSearchParams();
-    if (seasonParam) params.set("season", seasonParam);
-    const code1 = p1.code || (rows && p1.label.trim() ? rankMatches(rows, p1.label)[0]?.c ?? "" : "");
-    const code2 = p2.code || (rows && p2.label.trim() ? rankMatches(rows, p2.label)[0]?.c ?? "" : "");
-    if (code1) params.set("a", code1);
-    else if (p1.label.trim()) params.set("q1", p1.label.trim());
-    if (code2) params.set("b", code2);
-    else if (p2.label.trim()) params.set("q2", p2.label.trim());
-    router.push(`/compare${params.toString() ? `?${params.toString()}` : ""}`);
+    navigateWith(p1, p2);
   };
 
   const swap = () => {
-    setP1(p2);
-    setP2(p1);
+    const next1 = p2;
+    const next2 = p1;
+    setP1(next1);
+    setP2(next2);
+    setError(null);
+    if (next1.code && next2.code && next1.code !== next2.code) {
+      navigateWith(next1, next2);
+    }
   };
 
   return (
-    <form onSubmit={submit} className="grid max-w-2xl gap-2 sm:grid-cols-[1fr_auto_1fr_auto]">
-      <PlayerAutocomplete
-        id="compare-p1"
-        placeholder="Player one (English or Korean)…"
-        ariaLabel="First player"
-        value={p1}
-        rows={rows}
-        loading={loading}
-        onFocusLoad={() => void loadIndex()}
-        onChange={setP1}
-      />
-      <button
-        type="button"
-        onClick={swap}
-        title="Swap players"
-        aria-label="Swap players"
-        className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
-      >
-        <ArrowLeftRight className="size-3.5" />
-      </button>
-      <PlayerAutocomplete
-        id="compare-p2"
-        placeholder="Player two (English or Korean)…"
-        ariaLabel="Second player"
-        value={p2}
-        rows={rows}
-        loading={loading}
-        onFocusLoad={() => void loadIndex()}
-        onChange={setP2}
-      />
-      <button
-        type="submit"
-        className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-      >
-        Compare
-      </button>
+    <form onSubmit={submit} className="max-w-2xl">
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto]">
+        <PlayerAutocomplete
+          id="compare-p1"
+          placeholder="Player one (English or Korean)…"
+          ariaLabel="First player"
+          value={p1}
+          excludeCode={p2.code || undefined}
+          rows={rows}
+          loading={loading}
+          onFocusLoad={() => void loadIndex()}
+          onChange={(next) => {
+            setP1(next);
+            setError(null);
+          }}
+        />
+        <button
+          type="button"
+          onClick={swap}
+          title="Swap players"
+          aria-label="Swap players"
+          className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-9 sm:w-9 sm:px-0"
+        >
+          <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+          <span className="sm:hidden">Swap players</span>
+        </button>
+        <PlayerAutocomplete
+          id="compare-p2"
+          placeholder="Player two (English or Korean)…"
+          ariaLabel="Second player"
+          value={p2}
+          excludeCode={p1.code || undefined}
+          rows={rows}
+          loading={loading}
+          onFocusLoad={() => void loadIndex()}
+          onChange={(next) => {
+            setP2(next);
+            setError(null);
+          }}
+        />
+        <button
+          type="submit"
+          className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 sm:h-9"
+        >
+          Compare
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

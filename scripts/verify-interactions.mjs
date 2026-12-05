@@ -208,8 +208,7 @@ const before = await waitFor(`
 `);
 const clicked = await evaluate(`
   (() => {
-    const other = [...document.querySelectorAll('table.stat-table th button[aria-pressed]')]
-      .find(chip => chip.getAttribute('aria-pressed') === 'false');
+    const other = document.querySelector('table.stat-table th[aria-sort="none"] button');
     if (!other) return false;
     other.click();
     return other.textContent.trim();
@@ -348,6 +347,7 @@ check("a fixture page renders one panel per bout", boutPanels >= 5, `${boutPanel
 await viewport(390, 844, true);
 for (const route of [
   "/",
+  "/live",
   "/players",
   "/rankings",
   "/teams",

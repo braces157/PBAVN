@@ -669,7 +669,7 @@ export async function translateArticleTitles(
   );
   return articles.map((article, i) => ({
     ...article,
-    title: translated[i],
+    title: polishPbaEnglish(translated[i]),
   }));
 }
 
@@ -725,11 +725,12 @@ export async function translateArticleFull(
     translateHtmlKoToEn(sanitizedBody),
   ]);
   return {
-    article: { ...article, title },
-    body,
+    article: { ...article, title: polishPbaEnglish(title) },
+    body: polishPbaEnglish(body),
   };
 }
 
 export async function translatePlainTitles(titles: string[]): Promise<string[]> {
-  return translateManyKoToEn(titles.map((title) => stripTags(title)));
+  const translated = await translateManyKoToEn(titles.map((title) => stripTags(title)));
+  return translated.map(polishPbaEnglish);
 }

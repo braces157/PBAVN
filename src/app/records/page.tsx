@@ -19,6 +19,7 @@ import {
   periodWindow,
   rankPeriod,
   seasonWindow,
+  tourSeasonWindow,
 } from "@/lib/period";
 import { cleanPlayerName, grouped, hasHangul, percent } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
@@ -32,6 +33,31 @@ export const metadata: Metadata = {
   title: "Stats & Records",
   description:
     "Season 3-cushion statistical leaders and the full roll of honour for the PBA and LPBA tours — averages, high runs, bank-shot rates and titles.",
+  alternates: { canonical: "/records" },
+  openGraph: {
+    title: "Stats & Records — PBA Hub",
+    description:
+      "Season 3-cushion statistical leaders and the full roll of honour for the PBA and LPBA tours — averages, high runs, bank-shot rates and titles.",
+    url: "/records",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Stats & Records — PBA Hub",
+    description:
+      "Season 3-cushion statistical leaders and the full roll of honour for the PBA and LPBA tours — averages, high runs, bank-shot rates and titles.",
+  },
+};
+
+const LEADER_TO_PERIOD_STAT: Record<string, string> = {
+  에버리지: "average",
+  하이런: "highRun",
+  최다승: "wins",
+  공격성공률: "attackRate",
+  초구성공률: "firstShotRate",
+  장타율: "longRunRate",
+  뱅크샷비율: "bankShotRate",
+  기대득점: "expectedPoints",
 };
 
 const CIRCUITS = [
@@ -54,25 +80,35 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     params.season && seasons.some((s) => s.SeasonCode === params.season) ? params.season : current.SeasonCode;
   const circuit = CIRCUITS.some((c) => c.value === params.circuit) ? params.circuit! : "PBA1";
   const category = periodCategory(params.stat);
-  const window = seasonWindow(seasonCode);
+  const isTopCircuit = circuit === "PBA1" || circuit === "LPBA1";
+  const perfectQRange = `2022-${Math.max(2026, (Number(current.SeasonCode) || 2026) + 1)}`;
 
-  const { leaders, tours, period, welcomeTop, perfectQ, failures } = await trackFailures(async () => {
-    const [leaders, tours, period, welcomeTop, perfectQ] = await Promise.all([
+  const { leaders, tours, period, window, welcomeTop, perfectQ, failures } = await trackFailures(async () => {
+    const toursPromise = getTourHistory();
+    const windowPromise = toursPromise.then(
+      (tourList) => tourSeasonWindow(tourList, seasonCode) ?? seasonWindow(seasonCode),
+    );
+    const [leaders, tours, window, period, welcomeTop, perfectQ] = await Promise.all([
       getSeasonLeaders({ seasonCode, pbaType: circuit }),
-      getTourHistory(),
-      getPeriodStats({ startDate: window.startDate, endDate: window.endDate, pbaType: circuit }),
-      circuit === "PBA1" || circuit === "LPBA1"
+      toursPromise,
+      windowPromise,
+      windowPromise.then((w) =>
+        getPeriodStats({ startDate: w.startDate, endDate: w.endDate, pbaType: circuit }),
+      ),
+      isTopCircuit
         ? getWelcomeTopRanking({ leagueCode: circuit, season: seasonCode })
         : Promise.resolve([]),
-      getAwards({ category: "퍼펙트큐", season: "2022-2026" }).catch(() => []),
+      isTopCircuit
+        ? getAwards({ category: "퍼펙트큐", season: perfectQRange }).catch(() => [])
+        : Promise.resolve([]),
     ]);
-    return { leaders, tours, period, welcomeTop, perfectQ, failures: getRequestFailures() };
+    return { leaders, tours, period, window, welcomeTop, perfectQ, failures: getRequestFailures() };
   });
 
   // Warm the previous season's stats & leaders in RAM so switching seasons is instant.
   const altSeason = seasons.find((s) => s.SeasonCode !== seasonCode)?.SeasonCode;
   if (altSeason) {
-    const altWindow = seasonWindow(altSeason);
+    const altWindow = tourSeasonWindow(tours, altSeason) ?? seasonWindow(altSeason);
     warmInBackground(`records:${circuit}:${altSeason}`, () =>
       Promise.all([
         getSeasonLeaders({ seasonCode: altSeason, pbaType: circuit }),
@@ -99,14 +135,19 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     rows: (byCategory.get(cat.key) ?? []).sort((a, b) => a.Rank - b.Rank).slice(0, 5),
   }));
 
+  const activeCircuitLabel = CIRCUITS.find((c) => c.value === circuit)?.label ?? circuit;
+  const matchesCircuit = (pbaType: string | null | undefined) =>
+    String(pbaType ?? "").trim().toUpperCase() === circuit;
+
   const seasonTours = tours
-    .filter((tour) => String(tour.시즌코드) === seasonCode)
+    .filter((tour) => String(tour.시즌코드) === seasonCode && matchesCircuit(tour.PBA타입))
     .sort((a, b) => (a.투어시작일자 < b.투어시작일자 ? 1 : -1));
 
-  const rollOfHonour = tours
-    .filter((tour) => tour.우승자)
-    .sort((a, b) => (a.투어종료일자 < b.투어종료일자 ? 1 : -1))
-    .slice(0, 40);
+  const allCircuitHonour = tours
+    .filter((tour) => tour.우승자 && matchesCircuit(tour.PBA타입))
+    .sort((a, b) => (a.투어종료일자 < b.투어종료일자 ? 1 : -1));
+  const rollOfHonour = allCircuitHonour.slice(0, 40);
+  const rollOfHonourCapped = allCircuitHonour.length > rollOfHonour.length;
 
   const seasonLabels = resolveTourLabels(
     seasonTours.map((tour) => ({ title: tour.투어명, champion: tour.우승자, code: tour.투어코드 })),
@@ -148,8 +189,11 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     })
     .filter((item) => item.winner && item.winner !== "—");
   const seasonPerfectQ = allPerfectQ.filter((item) => item.season === seasonTitleStr);
-  const visiblePerfectQ = (seasonPerfectQ.length > 0 ? seasonPerfectQ : allPerfectQ).slice(0, 16);
-  const perfectQLabel = seasonPerfectQ.length > 0 ? seasonTitleStr : "2022–2026 Archive";
+  const visiblePerfectQ = isTopCircuit
+    ? (seasonPerfectQ.length > 0 ? seasonPerfectQ : allPerfectQ).slice(0, 16)
+    : [];
+  const perfectQLabel =
+    seasonPerfectQ.length > 0 ? seasonTitleStr : `${perfectQRange.replace("-", "–")} Archive`;
 
   return (
     <>
@@ -184,6 +228,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
           eyebrow="Category leaders"
           title="Season Statistical Leaders"
           description="Top five in each recorded 3-cushion category."
+          action={<TextLink href="/about#rules">Rules &amp; Glossary</TextLink>}
         />
 
         {categories.length === 0 ? (
@@ -194,43 +239,56 @@ export default async function RecordsPage({ searchParams }: PageProps) {
           />
         ) : (
           <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {categories.map((cat) => (
-              <div key={cat.key} className="overflow-hidden rounded-xl border border-border bg-card">
-                <div className="flex items-baseline justify-between border-b border-border bg-secondary/40 px-4 py-2.5">
-                  <p className="text-sm font-semibold text-foreground">{cat.label}</p>
-                </div>
-                <ul className="divide-y divide-border/60">
-                  {cat.rows.map((row) => (
-                    <li key={`${cat.key}-${row.MemCode}-${row.Rank}`}>
+            {categories.map((cat) => {
+              const periodStat = LEADER_TO_PERIOD_STAT[cat.key];
+              return (
+                <div key={cat.key} className="overflow-hidden rounded-xl border border-border bg-card">
+                  <div className="flex items-baseline justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2.5">
+                    <p className="text-sm font-semibold text-foreground">
+                      {cat.key === "퍼펙트큐" ? "Perfect Q" : cat.label}
+                    </p>
+                    {periodStat && (
                       <Link
-                        href={`/players/${row.MemCode}`}
-                        className="group flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline"
+                        href={`/records?season=${encodeURIComponent(seasonCode)}&circuit=${encodeURIComponent(circuit)}&stat=${periodStat}#season-form`}
+                        className="shrink-0 font-mono text-[11px] font-medium text-[var(--pba)] hover:underline"
                       >
-                        <span
-                          className={cn(
-                            "grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold tabular-nums",
-                            row.Rank === 1
-                              ? "bg-foreground text-background"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {row.Rank}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground group-hover:underline">
-                          {(() => {
-                            const rawName = cleanPlayerName(row.MemNameEn || row.MemName);
-                            return hasHangul(rawName) ? resolveKoreanName(rawName, nameIndex) : rawName;
-                          })()}
-                        </span>
-                        <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">
-                          {formatValue(cat.unit, row.Value)}
-                        </span>
+                        Top 25 →
                       </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                    )}
+                  </div>
+                  <ul className="divide-y divide-border/60">
+                    {cat.rows.map((row) => (
+                      <li key={`${cat.key}-${row.MemCode}-${row.Rank}`}>
+                        <Link
+                          href={`/players/${row.MemCode}`}
+                          className="group flex min-h-10 items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
+                        >
+                          <span
+                            className={cn(
+                              "grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold tabular-nums",
+                              row.Rank === 1
+                                ? "bg-foreground text-background"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            {row.Rank}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground group-hover:underline">
+                            {(() => {
+                              const rawName = cleanPlayerName(row.MemNameEn || row.MemName);
+                              return hasHangul(rawName) ? resolveKoreanName(rawName, nameIndex) : rawName;
+                            })()}
+                          </span>
+                          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">
+                            {formatValue(cat.unit, row.Value)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -276,7 +334,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         <td className="!text-left">
                           <Link
                             href={`/players/${encodeURIComponent(row.MemCode)}`}
-                            className="text-[13px] font-medium text-foreground hover:underline"
+                            className="-my-2 inline-flex min-h-10 items-center text-[13px] font-medium text-foreground hover:underline sm:my-0 sm:min-h-0"
                           >
                             {display || row.MemCode}
                           </Link>
@@ -302,7 +360,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
           </section>
         )}
 
-        <section className="mt-10">
+        <section id="season-form" className="mt-10 scroll-mt-24">
           <SectionHeading
             eyebrow="Season form"
             title={`${category.label} Leaders`}
@@ -361,7 +419,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         {item.code ? (
                           <Link
                             href={`/players/${encodeURIComponent(item.code)}`}
-                            className="underline-offset-2 transition-colors hover:underline"
+                            className="-my-2 inline-flex min-h-10 items-center underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                           >
                             {item.winner}
                           </Link>
@@ -370,14 +428,14 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         )}
                       </td>
                       <td className="!text-left">
-                        <span className="block max-w-[260px] truncate text-[13px] text-muted-foreground">
+                        <span className="block max-w-[140px] truncate text-[13px] text-muted-foreground sm:max-w-[260px]">
                           {item.event}
                         </span>
                       </td>
                       <td className="hidden text-left text-xs text-muted-foreground sm:table-cell">
                         {item.round || "—"}
                       </td>
-                      <td className="hidden text-right font-mono text-xs text-amber-600 dark:text-amber-400 md:table-cell">
+                      <td className="hidden text-right font-mono text-xs text-amber-700 dark:text-amber-400 md:table-cell">
                         {item.detail || "Perfect Q"}
                       </td>
                     </tr>
@@ -393,6 +451,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
             <SectionHeading
               eyebrow="This season"
               title="Events & Champions"
+              description={`${activeCircuitLabel} · ${seasonTitleStr}`}
               action={<TextLink href={`/schedule?season=${seasonCode}`}>Schedule</TextLink>}
             />
             <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
@@ -410,7 +469,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                     {seasonTours.map((tour, index) => (
                       <tr key={tour.투어코드}>
                         <td className="!text-left">
-                          <span className="block max-w-[240px] truncate text-[13px] font-medium text-foreground">
+                          <span className="block max-w-[165px] truncate text-[13px] font-medium text-foreground sm:max-w-[240px]">
                             {seasonLabels[index]?.title ?? tour.투어명}
                           </span>
                         </td>
@@ -418,7 +477,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                           {seasonLabels[index]?.championCode ? (
                             <Link
                               href={`/players/${encodeURIComponent(seasonLabels[index].championCode!)}`}
-                              className="text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline"
+                              className="-my-2 inline-flex min-h-10 items-center text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                             >
                               {seasonLabels[index]?.champion || "—"}
                             </Link>
@@ -445,14 +504,22 @@ export default async function RecordsPage({ searchParams }: PageProps) {
           </section>
 
           <section className="min-w-0">
-            <SectionHeading eyebrow="All time" title="Roll of Honour" />
+            <SectionHeading
+              eyebrow={rollOfHonourCapped ? "Latest 40 titles" : "All time"}
+              title="Roll of Honour"
+              description={
+                rollOfHonourCapped
+                  ? `${activeCircuitLabel} · showing latest ${rollOfHonour.length} of ${allCircuitHonour.length} titles`
+                  : `${activeCircuitLabel} champions`
+              }
+            />
             <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
               {rollOfHonour.length > 0 ? (
                 <table className="stat-table">
                   <thead>
                     <tr>
                       <th className="!text-left">Circuit</th>
-                      <th className="!text-left">Tour</th>
+                      <th className="hidden !text-left sm:table-cell">Tour</th>
                       <th className="!text-left">Champion</th>
                     </tr>
                   </thead>
@@ -472,6 +539,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                       </tr>
                       {group.rows.map(({ tour, label }) => {
                         const short = leagueShort(tour.PBA타입);
+                        const tourTitle = label?.title ?? tour.투어명;
                         const dot =
                           tour.PBA타입.toUpperCase().startsWith("LPBA")
                             ? "bg-pink-500"
@@ -486,22 +554,27 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                                 {short}
                               </span>
                             </td>
-                            <td className="!text-left">
+                            <td className="hidden !text-left sm:table-cell">
                               <span className="block max-w-[230px] truncate text-[13px] text-muted-foreground">
-                                {label?.title ?? tour.투어명}
+                                {tourTitle}
                               </span>
                             </td>
                             <td className="!text-left text-[13px] font-semibold text-foreground">
-                              {label?.championCode ? (
-                                <Link
-                                  href={`/players/${encodeURIComponent(label.championCode)}`}
-                                  className="underline-offset-2 transition-colors hover:underline"
-                                >
-                                  {label?.champion || "—"}
-                                </Link>
-                              ) : (
-                                label?.champion || "—"
-                              )}
+                              <div className="min-w-0">
+                                {label?.championCode ? (
+                                  <Link
+                                    href={`/players/${encodeURIComponent(label.championCode)}`}
+                                    className="-my-1 inline-flex min-h-10 items-center underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
+                                  >
+                                    {label?.champion || "—"}
+                                  </Link>
+                                ) : (
+                                  <span>{label?.champion || "—"}</span>
+                                )}
+                                <span className="block max-w-[210px] truncate text-[11px] font-normal text-muted-foreground sm:hidden">
+                                  {tourTitle}
+                                </span>
+                              </div>
                             </td>
                           </tr>
                         );

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Play, X } from "lucide-react";
 import { splitNewsHeadline } from "@/lib/news";
+import { circuitTone } from "@/lib/circuit-tone";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/components/ui/primitives";
 
@@ -50,10 +51,12 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
           const { tag, headline } = splitNewsHeadline(video.title);
           const poster =
             video.thumb ??
-            (video.youtubeId ? `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg` : null);
+            (video.youtubeId ? `https://i.ytimg.com/vi/${video.youtubeId}/mqdefault.jpg` : null);
           const watchUrl = video.youtubeId
             ? `https://www.youtube.com/watch?v=${video.youtubeId}`
             : video.url;
+
+          const isInteractive = Boolean(video.youtubeId || watchUrl);
 
           const cardBody = (
             <>
@@ -62,7 +65,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                   src={poster}
                   alt={video.alt}
                   loading={index < 6 ? "eager" : "lazy"}
-                  className="h-full w-full object-cover object-[50%_25%] transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                   fallback={
                     <div className="grid h-full w-full place-items-center bg-secondary">
                       <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">PBA TV</span>
@@ -70,30 +73,50 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                   }
                 />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
-                <span className="absolute left-2.5 top-2.5">
-                  <span className={cn("tag", tag.cls)}>{tag.label}</span>
-                </span>
-                <span className="absolute inset-0 grid place-items-center">
-                  <span className="grid h-11 w-11 place-items-center rounded-full bg-zinc-950/80 text-white ring-1 ring-white/25 backdrop-blur-xs transition-transform duration-200 group-hover:scale-110">
-                    <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                <span className="absolute left-2.5 top-2.5 inline-flex rounded-md bg-card/95 shadow-xs backdrop-blur-xs">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                      circuitTone(tag.label).badge,
+                    )}
+                  >
+                    {tag.label}
                   </span>
                 </span>
+                {isInteractive && (
+                  <span className="absolute inset-0 grid place-items-center">
+                    <span className="grid h-11 w-11 place-items-center rounded-full bg-zinc-950/80 text-white ring-1 ring-white/25 backdrop-blur-xs transition-transform duration-200 group-hover:scale-110">
+                      <Play className="ml-0.5 h-4 w-4 fill-current" aria-hidden="true" />
+                    </span>
+                  </span>
+                )}
               </div>
               <div className="flex flex-1 flex-col justify-between gap-2 p-4">
-                <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:underline">
+                <p className={cn("line-clamp-2 text-sm font-semibold leading-snug text-foreground", isInteractive && "group-hover:underline")}>
                   {headline}
                 </p>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground group-hover:text-foreground">
-                  {video.youtubeId ? "Watch highlight" : "Open video"}
+                <span className={cn("inline-flex items-center gap-1 text-xs font-medium text-muted-foreground", isInteractive && "group-hover:text-foreground")}>
+                  {video.youtubeId ? "Watch highlight" : watchUrl ? "Open video" : "Video unavailable"}
                   {video.youtubeId ? (
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
+                  ) : watchUrl ? (
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
+                  ) : null}
                 </span>
               </div>
             </>
           );
+
+          if (!video.youtubeId && !watchUrl) {
+            return (
+              <div
+                key={video.seq}
+                className="flex flex-col overflow-hidden rounded-xl border border-border bg-card text-left"
+              >
+                {cardBody}
+              </div>
+            );
+          }
 
           if (!video.youtubeId && watchUrl) {
             return (
@@ -119,7 +142,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                   setActive(video);
                 }
               }}
-              className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-foreground/20"
+              className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card text-left transition-colors hover:border-foreground/20"
             >
               {cardBody}
             </button>
@@ -129,7 +152,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
 
       <dialog
         ref={dialogRef}
-        aria-label={active?.title ?? "Video player"}
+        aria-label={active ? splitNewsHeadline(active.title).headline : "Video player"}
         onClose={closeDialog}
         onClick={(e) => {
           if (e.target === dialogRef.current) setActive(null);
@@ -147,7 +170,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                   href={`https://www.youtube.com/watch?v=${active.youtubeId}`}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="inline-flex min-h-[40px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px]"
                 >
                   YouTube
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -158,7 +181,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                   onClick={() => setActive(null)}
                   aria-label="Close video"
                   title="Close video"
-                  className="grid h-7 w-7 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
+                  className="grid h-10 w-10 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:w-8"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -245,8 +268,15 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                     </div>
                   }
                 />
-                <span className="absolute left-2.5 top-2.5">
-                  <span className={cn("tag", tag.cls)}>{tag.label}</span>
+                <span className="absolute left-2.5 top-2.5 inline-flex rounded-md bg-card/95 shadow-xs backdrop-blur-xs">
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                      circuitTone(tag.label).badge,
+                    )}
+                  >
+                    {tag.label}
+                  </span>
                 </span>
               </div>
               <div className="flex flex-1 flex-col justify-between gap-1.5 p-4">
@@ -262,7 +292,9 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
 
       <dialog
         ref={dialogRef}
-        aria-label={active?.title ?? "Photo viewer"}
+        aria-label={
+          active ? splitNewsHeadline(active.title.replace(/_/g, " · ")).headline : "Photo viewer"
+        }
         onClose={closeDialog}
         onClick={(e) => {
           if (e.target === dialogRef.current) setActiveIndex(null);
@@ -288,7 +320,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                   }
                   aria-label="Previous photo"
                   title="Previous photo"
-                  className="grid h-7 w-7 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
+                  className="grid h-10 w-10 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:w-8"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -297,7 +329,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                   onClick={() => items.length > 0 && setActiveIndex((activeIndex + 1) % items.length)}
                   aria-label="Next photo"
                   title="Next photo"
-                  className="grid h-7 w-7 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
+                  className="grid h-10 w-10 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:w-8"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -306,7 +338,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                   onClick={() => setActiveIndex(null)}
                   aria-label="Close photo"
                   title="Close photo"
-                  className="ml-1 grid h-7 w-7 place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:text-foreground"
+                  className="ml-1 grid h-10 w-10 cursor-pointer place-items-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-8 sm:w-8"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>

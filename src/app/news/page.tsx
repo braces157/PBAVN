@@ -5,10 +5,11 @@ import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import { normalizeArticle } from "@/lib/normalize";
 import { translateArticleSummaries, translatePlainTitles } from "@/lib/translate";
 import { asset, isRealAsset } from "@/lib/pba/http";
-import { eventArtUrl } from "@/lib/event-art";
+import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
 import { fmtDate, grouped, safeHttpUrl, youtubeId } from "@/lib/format";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { splitNewsHeadline } from "@/lib/news";
+import { circuitTone } from "@/lib/circuit-tone";
 import {
   NewsGalleryGrid,
   NewsVideoGrid,
@@ -25,6 +26,13 @@ export const metadata: Metadata = {
   title: "Newsroom",
   description:
     "Press releases, video and photo galleries from the Professional Billiards Association, in one feed.",
+  alternates: { canonical: "/news" },
+  openGraph: {
+    title: "Newsroom — PBA Hub",
+    description:
+      "Press releases, video and photo galleries from the Professional Billiards Association, in one feed.",
+    type: "website",
+  },
 };
 
 type Tab = "news" | "videos" | "gallery";
@@ -39,6 +47,16 @@ function safeAlt(candidate: string | null | undefined, fallback: string): string
   return clean;
 }
 
+function displayKicker(kicker: string | null, tagLabel: string): string | null {
+  if (!kicker) return null;
+  const k = kicker.trim().toLowerCase();
+  const t = tagLabel.trim().toLowerCase();
+  if (!k || k === t) return null;
+  if (t === "team league" && /^(?:pba\s*)?team\s*league$/.test(k)) return null;
+  if (t === "dream tour" && /^(?:pba\s*)?dream(?:\s*tour)?$/.test(k)) return null;
+  return kicker.trim();
+}
+
 export default async function NewsPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const tab: Tab = params.tab === "videos" ? "videos" : params.tab === "gallery" ? "gallery" : "news";
@@ -47,17 +65,52 @@ export default async function NewsPage({ searchParams }: PageProps) {
   const pageSize = 12;
 
   const data = await trackFailures(async () => {
-    const [press, videos, galleries] = await Promise.all([
+    const [press, videosPage, nextVideos, galleriesPage, nextGalleries] = await Promise.all([
       tab === "news" ? getPressList(requestedPage, pageSize) : Promise.resolve({ list: [], total: 0 }),
-      tab === "videos" ? getVideos(1, 24) : Promise.resolve([]),
-      tab === "gallery" ? getGalleries(1, 24) : Promise.resolve([]),
+      tab === "videos" ? getVideos(requestedPage, pageSize) : Promise.resolve([]),
+      tab === "videos" ? getVideos(requestedPage + 1, pageSize) : Promise.resolve([]),
+      tab === "gallery" ? getGalleries(requestedPage, pageSize) : Promise.resolve([]),
+      tab === "gallery" ? getGalleries(requestedPage + 1, pageSize) : Promise.resolve([]),
     ]);
 
     const initialPageCount = Math.max(1, Math.ceil(press.total / pageSize));
-    const page = tab === "news" ? Math.min(requestedPage, initialPageCount) : 1;
+    const pressPage = tab === "news" ? Math.min(requestedPage, initialPageCount) : 1;
     const effectivePress =
-      tab === "news" && page !== requestedPage ? await getPressList(page, pageSize) : press;
-    const pageCount = Math.max(1, Math.ceil(effectivePress.total / pageSize));
+      tab === "news" && pressPage !== requestedPage ? await getPressList(pressPage, pageSize) : press;
+
+    let videos = videosPage;
+    let videosNext = nextVideos;
+    let videoPage = requestedPage;
+    if (tab === "videos" && requestedPage > 1 && videos.length === 0) {
+      videoPage = 1;
+      [videos, videosNext] = await Promise.all([
+        getVideos(1, pageSize),
+        getVideos(2, pageSize),
+      ]);
+    }
+
+    let galleries = galleriesPage;
+    let galleriesNext = nextGalleries;
+    let galleryPage = requestedPage;
+    if (tab === "gallery" && requestedPage > 1 && galleries.length === 0) {
+      galleryPage = 1;
+      [galleries, galleriesNext] = await Promise.all([
+        getGalleries(1, pageSize),
+        getGalleries(2, pageSize),
+      ]);
+    }
+
+    const page = tab === "news" ? pressPage : tab === "videos" ? videoPage : galleryPage;
+    const pageCount =
+      tab === "news"
+        ? Math.max(1, Math.ceil(effectivePress.total / pageSize))
+        : tab === "videos"
+          ? videos.length === pageSize && videosNext.length > 0
+            ? videoPage + 1
+            : videoPage
+          : galleries.length === pageSize && galleriesNext.length > 0
+            ? galleryPage + 1
+            : galleryPage;
 
     const [articles, videoTitles, galleryTitles] = await Promise.all([
       tab === "news" ? translateArticleSummaries(effectivePress.list.map(normalizeArticle), 160) : Promise.resolve([]),
@@ -83,6 +136,14 @@ export default async function NewsPage({ searchParams }: PageProps) {
   });
 
   const { press, videos, galleries, articles, videoTitles, galleryTitles, page, pageCount, failures } = data;
+
+  const rawImageBySeq = new Map<string, string>();
+  for (const item of press.list) {
+    if (isRealAsset(item.THUMBNAIL_FILE_PATH)) {
+      const url = asset(item.THUMBNAIL_FILE_PATH);
+      if (url) rawImageBySeq.set(item.SEQ, url);
+    }
+  }
 
   const videoItems: VideoCardItem[] = videos.map((video, index) => {
     const title = videoTitles[index] || video.TITLE || video.VIDEO_NAME_EN || video.VIDEO_NAME || "PBA TV";
@@ -141,13 +202,21 @@ export default async function NewsPage({ searchParams }: PageProps) {
             ) : (
               <div className="space-y-4">
                 {leadArticle && (
-                  <LeadPressCard article={leadArticle} />
+                  <LeadPressCard
+                    article={leadArticle}
+                    rawImage={rawImageBySeq.get(leadArticle.seq) ?? null}
+                  />
                 )}
 
                 {secondaryArticles.length > 0 && (
                   <div className="grid gap-4 md:grid-cols-2">
                     {secondaryArticles.map((article) => (
-                      <PressCard key={article.seq} article={article} variant="featured" />
+                      <PressCard
+                        key={article.seq}
+                        article={article}
+                        rawImage={rawImageBySeq.get(article.seq) ?? null}
+                        variant="featured"
+                      />
                     ))}
                   </div>
                 )}
@@ -155,7 +224,11 @@ export default async function NewsPage({ searchParams }: PageProps) {
                 {gridArticles.length > 0 && (
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {gridArticles.map((article) => (
-                      <PressCard key={article.seq} article={article} />
+                      <PressCard
+                        key={article.seq}
+                        article={article}
+                        rawImage={rawImageBySeq.get(article.seq) ?? null}
+                      />
                     ))}
                   </div>
                 )}
@@ -175,7 +248,16 @@ export default async function NewsPage({ searchParams }: PageProps) {
             {videoItems.length === 0 ? (
               <EmptyState title="No videos published" />
             ) : (
-              <NewsVideoGrid items={videoItems} />
+              <>
+                <NewsVideoGrid items={videoItems} />
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  buildHref={(nextPage) =>
+                    nextPage > 1 ? `/news?tab=videos&page=${nextPage}` : "/news?tab=videos"
+                  }
+                />
+              </>
             )}
           </>
         )}
@@ -185,7 +267,16 @@ export default async function NewsPage({ searchParams }: PageProps) {
             {galleryItems.length === 0 ? (
               <EmptyState title="No galleries published" />
             ) : (
-              <NewsGalleryGrid items={galleryItems} />
+              <>
+                <NewsGalleryGrid items={galleryItems} />
+                <Pagination
+                  page={page}
+                  pageCount={pageCount}
+                  buildHref={(nextPage) =>
+                    nextPage > 1 ? `/news?tab=gallery&page=${nextPage}` : "/news?tab=gallery"
+                  }
+                />
+              </>
             )}
           </>
         )}
@@ -196,9 +287,17 @@ export default async function NewsPage({ searchParams }: PageProps) {
 
 type SummarizedArticle = Awaited<ReturnType<typeof translateArticleSummaries>>[number];
 
-function LeadPressCard({ article }: { article: SummarizedArticle }) {
-  const { tag, headline } = splitNewsHeadline(article.title);
-  const imgSrc = article.image ? (eventArtUrl(article.image, 960) ?? article.image) : null;
+function LeadPressCard({
+  article,
+  rawImage,
+}: {
+  article: SummarizedArticle;
+  rawImage: string | null;
+}) {
+  const { tag, kicker, headline } = splitNewsHeadline(article.title);
+  const visibleKicker = displayKicker(kicker, tag.label);
+  const imgSrc = (rawImage ? eventArtUrl(rawImage, 768) : null) ?? article.image;
+  const imgSrcSet = eventArtSrcSet(rawImage, [1200, 1600]);
   return (
     <Link
       href={`/news/${article.seq}`}
@@ -207,6 +306,7 @@ function LeadPressCard({ article }: { article: SummarizedArticle }) {
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-secondary">
         <SafeImage
           src={imgSrc}
+          srcSet={imgSrcSet}
           alt={headline}
           loading="eager"
           className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
@@ -220,7 +320,19 @@ function LeadPressCard({ article }: { article: SummarizedArticle }) {
       <div className="flex flex-col justify-between gap-4 p-5 sm:p-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("tag", tag.cls)}>{tag.label}</span>
+            <span
+              className={cn(
+                "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                circuitTone(tag.label).badge,
+              )}
+            >
+              {tag.label}
+            </span>
+            {visibleKicker && (
+              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                {visibleKicker}
+              </span>
+            )}
             {article.featured && (
               <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
@@ -254,13 +366,17 @@ function LeadPressCard({ article }: { article: SummarizedArticle }) {
 
 function PressCard({
   article,
+  rawImage,
   variant = "standard",
 }: {
   article: SummarizedArticle;
+  rawImage: string | null;
   variant?: "featured" | "standard";
 }) {
-  const { tag, headline } = splitNewsHeadline(article.title);
-  const imgSrc = article.image ? (eventArtUrl(article.image, 640) ?? article.image) : null;
+  const { tag, kicker, headline } = splitNewsHeadline(article.title);
+  const visibleKicker = displayKicker(kicker, tag.label);
+  const imgSrc = (rawImage ? eventArtUrl(rawImage, 512) : null) ?? article.image;
+  const imgSrcSet = eventArtSrcSet(rawImage, [768, 1200]);
   return (
     <Link
       href={`/news/${article.seq}`}
@@ -269,6 +385,7 @@ function PressCard({
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-secondary">
         <SafeImage
           src={imgSrc}
+          srcSet={imgSrcSet}
           alt={headline}
           className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
           fallback={
@@ -281,7 +398,19 @@ function PressCard({
       <div className="flex flex-1 flex-col justify-between gap-3 p-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className={cn("tag", tag.cls)}>{tag.label}</span>
+            <span
+              className={cn(
+                "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                circuitTone(tag.label).badge,
+              )}
+            >
+              {tag.label}
+            </span>
+            {visibleKicker && (
+              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                {visibleKicker}
+              </span>
+            )}
             {article.featured && (
               <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured

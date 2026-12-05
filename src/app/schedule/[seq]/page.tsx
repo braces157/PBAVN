@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { getRanking, getTournamentDetail } from "@/lib/pba/api";
+import { getRanking, getTournamentDetail, trackFailures } from "@/lib/pba/api";
+import { getRequestFailures } from "@/lib/pba/failures";
 import { getEventMatches, type BracketMatch } from "@/lib/pba/bracket";
-import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName } from "@/lib/pba/service";
+import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "@/lib/pba/service";
 import type { TeamFixture } from "@/lib/pba/team-matches";
 import { calendarEvent, calendarEvents, type CalendarEvent } from "@/lib/pba/calendar";
 import { getLiveFeed, type LiveMatch } from "@/lib/pba/live";
 import { leagueByCode, normalizeEvent, type EventStatus } from "@/lib/normalize";
+import { circuitTone } from "@/lib/circuit-tone";
 import type { RawRankingRow, RawTournamentDetail } from "@/lib/pba/types";
 import {
   cleanDisplayText,
@@ -30,10 +32,17 @@ import { ArrowRight, ExternalLink, Radio, Trophy } from "lucide-react";
 import { EventCrest, NationPlate, TeamLogo } from "@/components/ui/media";
 import { EmptyState, LiveChip, Panel, RankBadge, TabStrip, TextLink, cn } from "@/components/ui/primitives";
 import { ShareButton } from "@/components/ui/share-button";
+import { DataStatus } from "@/components/site/data-status";
 import { BracketTree } from "@/components/domain/bracket-tree";
 import { FixtureBoard, type FixtureClub } from "@/components/domain/fixture-board";
 import { StandingsTable } from "@/components/domain/standings-table";
-import { NowNextStrip, LiveIdle, type NextFixture } from "@/components/domain/now-next";
+import {
+  CompletedEventSummary,
+  NowNextStrip,
+  LiveIdle,
+  type CompletedChampion,
+  type NextFixture,
+} from "@/components/domain/now-next";
 import { groupFixturesByMatchday } from "@/lib/team-fixtures";
 
 export const revalidate = 300;
@@ -84,10 +93,13 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   const [{ seq }, search] = await Promise.all([params, searchParams]);
 
   const calendarMatch = calendarEvent(seq);
-  const [detail, liveFeedMaybe] = await Promise.all([
-    loadDetail(seq),
-    calendarMatch?.status === "live" ? getLiveFeed() : Promise.resolve(null),
-  ]);
+  const { detail, liveFeedMaybe, initFailures } = await trackFailures(async () => {
+    const [detail, liveFeedMaybe] = await Promise.all([
+      loadDetail(seq),
+      calendarMatch?.status === "live" ? getLiveFeed() : Promise.resolve(null),
+    ]);
+    return { detail, liveFeedMaybe, initFailures: getRequestFailures() };
+  });
   const entry = calendarMatch ?? (detail ? detailCalendarEntry(detail, seq) : null);
   if (!entry) notFound();
 
@@ -105,38 +117,42 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
   const matchCode = detail && /^\d+$/.test(detail.MATCH_CODE ?? "") ? detail.MATCH_CODE : "";
 
-  const [teamEvent, matches, feed, eventRankings] = await Promise.all([
-    isTeamLeague && matchCode
-      ? getEventTeamFixtures({ matchCode, seasonCode: entry.season })
-      : Promise.resolve(null),
-    !isTeamLeague && matchCode
-      ? getEventMatches(matchCode, { settled: entry.status === "completed", league: entry.league })
-      : Promise.resolve([] as BracketMatch[]),
-    liveFeedMaybe
-      ? Promise.resolve(liveFeedMaybe)
-      : entry.status === "live"
-        ? getLiveFeed()
+  const { teamEvent, matches, feed, eventRankings, dataFailures } = await trackFailures(async () => {
+    const [teamEvent, matches, feed, eventRankings] = await Promise.all([
+      isTeamLeague && matchCode
+        ? getEventTeamFixtures({ matchCode, seasonCode: entry.season })
         : Promise.resolve(null),
-    !isTeamLeague && matchCode && tab === "standings"
-      ? getRanking({
-          kind: "prize",
-          leagueCode: entry.league,
-          season: entry.season,
-          tourCode: matchCode,
-        })
-          .then((rows) =>
-            rows.length > 0
-              ? rows
-              : getRanking({
-                  kind: "point",
-                  leagueCode: entry.league,
-                  season: entry.season,
-                  tourCode: matchCode,
-                }),
-          )
-          .catch(() => [] as RawRankingRow[])
-      : Promise.resolve([] as RawRankingRow[]),
-  ]);
+      !isTeamLeague && matchCode
+        ? getEventMatches(matchCode, { settled: entry.status === "completed", league: entry.league })
+        : Promise.resolve([] as BracketMatch[]),
+      liveFeedMaybe
+        ? Promise.resolve(liveFeedMaybe)
+        : entry.status === "live"
+          ? getLiveFeed()
+          : Promise.resolve(null),
+      !isTeamLeague && matchCode && tab === "standings"
+        ? getRanking({
+            kind: "prize",
+            leagueCode: entry.league,
+            season: entry.season,
+            tourCode: matchCode,
+          })
+            .then((rows) =>
+              rows.length > 0
+                ? rows
+                : getRanking({
+                    kind: "point",
+                    leagueCode: entry.league,
+                    season: entry.season,
+                    tourCode: matchCode,
+                  }),
+            )
+            .catch(() => [] as RawRankingRow[])
+        : Promise.resolve([] as RawRankingRow[]),
+    ]);
+    return { teamEvent, matches, feed, eventRankings, dataFailures: getRequestFailures() };
+  });
+  const failures = Array.from(new Set([...initFailures, ...dataFailures]));
 
   const liveMatch =
     feed?.matches.find((match) =>
@@ -172,6 +188,62 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   });
   const facts = buildFacts(detail);
 
+  let completedChampion: CompletedChampion | null = null;
+  if (entry.status === "completed") {
+    if (isTeamLeague) {
+      const leader = teamEvent?.standings[0];
+      if (leader && teamEvent) {
+        completedChampion = {
+          name: leader.name,
+          href: `/teams/${encodeURIComponent(leader.code)}?season=${encodeURIComponent(teamEvent.seasonCode)}&round=${encodeURIComponent(String(teamEvent.round.라운드코드))}`,
+          meta: `${leader.wins}W–${leader.losses}L · ${leader.points} pts`,
+          logo: leader.logo,
+          eyebrow: `Round ${teamEvent.round.라운드} winner`,
+        };
+      }
+    } else {
+      const finalMatch = matches.find((m) => m.bracketSize === 2);
+      const winner = finalMatch?.sides.find((s) => s.won) ?? null;
+      if (winner) {
+        const cleanWinner = cleanPlayerName(winner.name);
+        const code = winner.memCode || resolvePlayerCode(winner.name) || resolvePlayerCode(cleanWinner);
+        const runnerUp = finalMatch?.sides.find((s) => !s.won) ?? null;
+        const scorePart =
+          winner.sets !== null && runnerUp?.sets !== null && runnerUp?.sets !== undefined
+            ? `${winner.sets}–${runnerUp.sets} in sets`
+            : null;
+        const avgPart = winner.average !== null ? `Final AVG ${winner.average.toFixed(3)}` : null;
+        completedChampion = {
+          name: cleanWinner,
+          href: code ? `/players/${encodeURIComponent(code)}` : null,
+          meta: [scorePart, avgPart].filter(Boolean).join(" · ") || null,
+          eyebrow: "Tournament champion",
+        };
+      }
+    }
+  }
+
+  const maxBracket = matches.reduce((max, match) => Math.max(max, match.bracketSize), 0);
+  const completedDrawLabel = isTeamLeague
+    ? teamEvent
+      ? `${teamEvent.standings.length} clubs · Round ${teamEvent.round.라운드}`
+      : entry.entrants.teams
+        ? `${entry.entrants.teams} clubs`
+        : "Team League round"
+    : [
+        maxBracket ? `${maxBracket}-player knockout` : null,
+        entry.entrants.players ? `${grouped(entry.entrants.players)} entrants` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ") || "Official tour stop";
+
+  const standingsHref =
+    isTeamLeague && (teamEvent?.standings.length ?? 0) > 0
+      ? `/schedule/${seq}?tab=standings`
+      : !isTeamLeague && matchCode
+        ? `/schedule/${seq}?tab=standings`
+        : null;
+
   return (
     <>
       <EventHeader
@@ -188,23 +260,35 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       />
 
       <div className="wrap py-5">
-        <NowNextStrip
-          event={entry}
-          live={
-            liveMatch ? (
-              <LiveBlock match={liveMatch} />
-            ) : (
-              <LiveIdle
-                status={entry.status}
-                unavailable={entry.status === "live" && (!feed || !feed.reachable)}
-              />
-            )
-          }
-          next={next}
-        />
+        <DataStatus failures={failures} className="mb-4 mt-0" />
+
+        {entry.status === "completed" ? (
+          <CompletedEventSummary
+            event={entry}
+            champion={completedChampion}
+            matchCount={matches.length || fixtures.length}
+            drawLabel={completedDrawLabel}
+            standingsHref={tab === "standings" ? null : standingsHref}
+          />
+        ) : (
+          <NowNextStrip
+            event={entry}
+            live={
+              liveMatch ? (
+                <LiveBlock match={liveMatch} />
+              ) : (
+                <LiveIdle
+                  status={entry.status}
+                  unavailable={entry.status === "live" && (!feed || !feed.reachable)}
+                />
+              )
+            }
+            next={next}
+          />
+        )}
 
         {!isTeamLeague && tab === "bracket" && matches.length > 0 ? (
-          <div className="mt-5">
+          <div className="mt-5 space-y-6">
             <BracketTree
               matches={matches}
               tourCode={matchCode}
@@ -214,6 +298,10 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               livePstCodes={(feed?.matches ?? []).map((m) => m.pstCode).filter(Boolean)}
               initialShowAll={showAll}
             />
+            <div className="grid gap-5 lg:grid-cols-2">
+              <EventQuickFacts event={entry} days={days} />
+              <SiblingsPanel entry={entry} />
+            </div>
           </div>
         ) : (
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_308px]">
@@ -285,38 +373,37 @@ function EventHeader({
   const league = leagueByCode(entry.league);
   const days = dayCount(entry.start, entry.end);
   const dayNumber = keys.includes(today) ? keys.indexOf(today) + 1 : null;
-  const leagueDot =
-    entry.league.startsWith("LPBA")
-      ? "bg-pink-500"
-      : entry.league === "TLG"
-        ? "bg-zinc-400"
-        : entry.league === "PBA2" || entry.league === "PBA3"
-          ? "bg-amber-500"
-          : "bg-blue-500";
+  const leagueDot = circuitTone(entry.league).dot;
 
   return (
     <header className="border-b border-border bg-card">
       <div className="wrap">
-        <nav className="flex flex-wrap items-center gap-1.5 py-3 text-xs text-muted-foreground" aria-label="Breadcrumb">
-          <Link href="/tournaments" className="transition-colors hover:text-foreground">
+        <nav className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-3 text-xs text-muted-foreground" aria-label="Breadcrumb">
+          <Link href="/tournaments" className="inline-flex min-h-[38px] items-center transition-colors hover:text-foreground sm:min-h-0">
             Tournaments
           </Link>
-          <Separator />
-          <Link
-            href={`/tournaments?league=${entry.league}`}
-            className="transition-colors hover:text-foreground"
-          >
-            {league.name}
-          </Link>
-          <Separator />
-          <Link
-            href={`/tournaments?season=${entry.season}&league=${entry.league}`}
-            className="transition-colors hover:text-foreground"
-          >
-            {entry.season}–{Number(entry.season) + 1}
-          </Link>
-          <Separator />
-          <span className="max-w-[260px] truncate text-foreground">{entry.title}</span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Separator />
+            <Link
+              href={`/tournaments?league=${entry.league}`}
+              className="inline-flex min-h-[38px] items-center transition-colors hover:text-foreground sm:min-h-0"
+            >
+              {league.name}
+            </Link>
+          </span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Separator />
+            <Link
+              href={`/tournaments?season=${entry.season}&league=${entry.league}`}
+              className="inline-flex min-h-[38px] items-center transition-colors hover:text-foreground sm:min-h-0"
+            >
+              {entry.season}–{Number(entry.season) + 1}
+            </Link>
+          </span>
+          <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+            <Separator />
+            <span className="max-w-[240px] truncate text-foreground sm:max-w-[300px]">{entry.title}</span>
+          </span>
         </nav>
 
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3 pb-4 pt-1">
@@ -361,7 +448,7 @@ function EventHeader({
             {sisterEvent && (
               <Link
                 href={`/schedule/${sisterEvent.id}`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-secondary px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-secondary px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
               >
                 {sisterEvent.league === "LPBA1" ? "LPBA sister event" : "PBA sister event"}
                 <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -372,7 +459,7 @@ function EventHeader({
                 href={entry.guideUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline sm:min-h-[32px]"
               >
                 Event guide
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -383,7 +470,7 @@ function EventHeader({
               href="https://www.pbatour.org/en/tournament/schedule/index"
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
             >
               pbatour.org
               <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -464,9 +551,13 @@ function EventStandingsPanel({
   }
   const hasPrize = rows.some((r) => Number(r.Prize) > 0);
   const hasPoints = rows.some((r) => Number(r.RankingPoint) > 0);
+  const truncated = rows.length > 64;
 
   return (
-    <Panel title="Tournament Results" meta={`${rows.length} ranked finishers`}>
+    <Panel
+      title="Tournament Results"
+      meta={truncated ? `Top 64 of ${rows.length} ranked finishers` : `${rows.length} ranked finishers`}
+    >
       <div className="overflow-x-auto">
         <table className="stat-table">
           <thead>
@@ -517,6 +608,11 @@ function EventStandingsPanel({
           </tbody>
         </table>
       </div>
+      {truncated && (
+        <p className="border-t border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
+          Showing the top 64 finishers of {grouped(rows.length)} ranked entrants.
+        </p>
+      )}
     </Panel>
   );
 }
@@ -551,7 +647,7 @@ function TeamStandingsPanel({
       action={
         <Link
           href={`/teams?season=${encodeURIComponent(seasonCode)}&round=${encodeURIComponent(roundCode)}`}
-          className="text-[11.5px] font-semibold text-carom-300 transition-colors hover:text-carom-400"
+          className="inline-flex min-h-[38px] items-center text-xs font-semibold text-[var(--pba)] transition-colors hover:underline sm:min-h-[32px]"
         >
           Full Team League hub →
         </Link>
@@ -633,12 +729,13 @@ function TeamFixturesPanel({
 
   return (
     <Panel
+      className="overflow-clip"
       title={`Round ${round.라운드} Fixtures`}
       meta={`${fixtures.length} matches · ${played} final${fixtures.length - played > 0 ? ` · ${fixtures.length - played} upcoming` : ""}`}
       action={
         <Link
           href={`/teams/matches?season=${encodeURIComponent(seasonCode)}&round=${round.라운드코드}`}
-          className="text-[11.5px] font-semibold text-carom-300 transition-colors hover:text-carom-400"
+          className="inline-flex min-h-[38px] items-center text-xs font-semibold text-[var(--pba)] transition-colors hover:underline sm:min-h-[32px]"
         >
           Team League view →
         </Link>
@@ -705,28 +802,30 @@ function DaysPanel({
           const isToday = key === today;
           const matchCount = countByDay.get(key);
           return (
-            <li
-              key={key}
-              className={cn(
-                "flex items-center justify-between gap-2 px-4 py-2 text-xs",
-                isToday && "bg-secondary/70",
-              )}
-            >
-              <span className="flex items-center gap-2.5">
-                <span className="w-4 text-right font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
-                  {index}
+            <li key={key}>
+              <Link
+                href={`/schedule?season=${encodeURIComponent(entry.season)}&league=${encodeURIComponent(entry.league)}&day=${encodeURIComponent(key)}`}
+                className={cn(
+                  "flex min-h-[38px] items-center justify-between gap-2 px-4 py-2 text-xs transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0",
+                  isToday && "bg-secondary/70",
+                )}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="w-4 text-right font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+                    {index}
+                  </span>
+                  <span className={cn("font-mono tabular-nums", isToday ? "font-semibold text-foreground" : "text-muted-foreground")}>
+                    {keyLabel(key)}
+                  </span>
                 </span>
-                <span className={cn("font-mono tabular-nums", isToday ? "font-semibold text-foreground" : "text-muted-foreground")}>
-                  {keyLabel(key)}
-                </span>
-              </span>
-              {isToday ? (
-                <LiveChip label="Today" />
-              ) : matchCount ? (
-                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {matchCount}m
-                </span>
-              ) : null}
+                {isToday ? (
+                  <LiveChip label="Today" />
+                ) : matchCount ? (
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {matchCount}m
+                  </span>
+                ) : null}
+              </Link>
             </li>
           );
         })}
@@ -764,7 +863,7 @@ function SiblingsPanel({ entry }: { entry: CalendarEvent }) {
                     {sibling.title}
                   </span>
                   {sibling.status === "live" ? (
-                    <Radio className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" aria-label="Live" />
+                    <Radio className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700 dark:text-red-400" aria-label="Live" />
                   ) : null}
                 </span>
                 <span className="mt-0.5 block font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -821,7 +920,7 @@ function OverviewPanel({
 function LiveBlock({ match }: { match: LiveMatch }) {
   return (
     <div className="bg-card px-4 py-3.5">
-      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-rose-500">
+      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-red-700 dark:text-red-400">
         <Radio className="h-3.5 w-3.5" aria-hidden="true" />
         On table now
       </p>
@@ -829,7 +928,7 @@ function LiveBlock({ match }: { match: LiveMatch }) {
         {match.sides.map((side, index) => (
           <li key={`${side.name}-${index}`} className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-sm font-medium text-foreground">{side.name}</span>
-            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-rose-500">{side.points}</span>
+            <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-red-700 dark:text-red-400">{side.points}</span>
           </li>
         ))}
       </ol>

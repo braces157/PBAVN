@@ -21,6 +21,7 @@ import {
   resolvePlayerCode,
 } from "@/lib/pba/service";
 import { LEAGUES, leagueByCode, normalizeTeam } from "@/lib/normalize";
+import { circuitTone } from "@/lib/circuit-tone";
 import { daysUntil, fmtRange, grouped, isoDay, kstDay } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { EventCrest } from "@/components/ui/media";
@@ -33,17 +34,17 @@ export const metadata: Metadata = {
   title: "Tournaments",
   description:
     "Every PBA, LPBA, Dream Tour, and Team League tournament stop by season — live brackets, results, venues, dates, and champions.",
+  alternates: { canonical: "/tournaments" },
+  openGraph: {
+    title: "Tournaments — PBA Hub",
+    description:
+      "Every PBA, LPBA, Dream Tour, and Team League tournament stop by season — live brackets, results, venues, dates, and champions.",
+    type: "website",
+  },
 };
 
 interface PageProps {
   searchParams: Promise<{ season?: string; league?: string }>;
-}
-
-function circuitDotColor(code: string): string {
-  if (code.startsWith("LPBA")) return "bg-pink-500";
-  if (code === "TLG") return "bg-zinc-400";
-  if (code === "PBA2" || code === "PBA3") return "bg-amber-500";
-  return "bg-blue-500";
 }
 
 function normalizeTourLeague(raw: string | null | undefined): string {
@@ -95,6 +96,35 @@ function countdownTag(start: Date | null): string | null {
   if (d === 1) return "Starts tomorrow";
   if (d <= 14) return `In ${d} days`;
   return null;
+}
+
+function compactPrize(value: string): string | null {
+  const text = value.trim();
+  if (!text || text === "—") return null;
+  const prefix = /^final\s+winner\s*:/i.test(text) ? "1st " : "";
+  const million = /(\d+(?:\.\d+)?)\s*million/i.exec(text);
+  if (million) {
+    const n = Number(million[1]);
+    if (Number.isFinite(n)) {
+      const formatted = n >= 1000 ? `₩${+(n / 1000).toFixed(1)}B` : `₩${n}M`;
+      return `${prefix}${formatted}`;
+    }
+  }
+  const billion = /(\d+(?:\.\d+)?)\s*billion/i.exec(text);
+  if (billion) {
+    const n = Number(billion[1]);
+    if (Number.isFinite(n)) return `${prefix}₩${n}B`;
+  }
+  const eok = /(\d+(?:\.\d+)?)\s*억/.exec(text);
+  if (eok) {
+    const n = Number(eok[1]);
+    if (Number.isFinite(n)) {
+      const m = n * 100;
+      const formatted = m >= 1000 ? `₩${+(m / 1000).toFixed(1)}B` : `₩${m}M`;
+      return `${prefix}${formatted}`;
+    }
+  }
+  return text.length > 22 ? `${text.slice(0, 20)}…` : text;
 }
 
 export default async function TournamentsPage({ searchParams }: PageProps) {
@@ -191,6 +221,8 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
   }
 
   const spotlight = [...liveEvents, ...upcomingEvents].slice(0, 4);
+  const spotlightIds = new Set(spotlight.map((ev) => ev.id));
+  const remainingUpcoming = upcomingEvents.filter((ev) => !spotlightIds.has(ev.id));
 
   const circuitOptions = [
     { value: "", label: "All", count: seasonEvents.length },
@@ -207,7 +239,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
         failures={failures}
         eyebrow="Tour Stops"
         title={`${seasonCode}–${Number(seasonCode) + 1} Tournaments`}
-        description={`${scoped.length} official stops · ${liveEvents.length} live · ${upcomingEvents.length} upcoming · ${completedEvents.length} completed`}
+        description={`${scoped.length} stops · ${liveEvents.length} live · ${upcomingEvents.length} upcoming · ${completedEvents.length} done`}
       >
         <div className="flex flex-col gap-2">
           <FilterRow
@@ -239,7 +271,10 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
               eyebrow={liveEvents.length > 0 ? "In Play & Up Next" : "Up Next"}
               title={liveEvents.length > 0 ? "Active & Upcoming Stops" : "Next Scheduled Stops"}
               action={
-                <Link href="/schedule" className="text-xs font-medium text-[var(--pba)] hover:underline">
+                <Link
+                  href="/schedule"
+                  className="inline-flex min-h-[38px] items-center text-xs font-medium text-[var(--pba)] hover:underline sm:min-h-[32px]"
+                >
                   Day-by-day calendar →
                 </Link>
               }
@@ -268,12 +303,12 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                           <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-wider text-foreground">
-                            <span className={cn("h-2 w-2 rounded-full", circuitDotColor(ev.league))} aria-hidden="true" />
+                            <span className={cn("h-2 w-2 rounded-full", circuitTone(ev.league).dot)} aria-hidden="true" />
                             {l.name}
                           </span>
                           <span className="text-border">·</span>
                           {isLive ? (
-                            <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase text-red-600 dark:text-red-400">
+                            <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase text-red-700 dark:text-red-400">
                               <Radio className="size-3" aria-hidden="true" />
                               Live now
                             </span>
@@ -305,27 +340,47 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs">
-                      <span className="text-muted-foreground">
-                        {ev.entrants.players
-                          ? `${grouped(ev.entrants.players)} players`
-                          : ev.sponsor !== "—"
-                            ? ev.sponsor
-                            : "Official PBA Stop"}
+                      <span className="font-mono tabular-nums text-muted-foreground">
+                        {(() => {
+                          const prize = compactPrize(ev.prizePool);
+                          const parts = [
+                            ev.entrants.players
+                              ? `${grouped(ev.entrants.players)} players`
+                              : ev.entrants.teams
+                                ? `${grouped(ev.entrants.teams)} clubs`
+                                : null,
+                            prize ? `${prize} purse` : null,
+                          ].filter(Boolean);
+                          if (parts.length > 0) return parts.join(" · ");
+                          return ev.sponsor !== "—" ? ev.sponsor : "Official PBA Stop";
+                        })()}
                       </span>
                       <div className="flex items-center gap-3">
-                        <Link
-                          href={`/schedule/${ev.id}?tab=standings`}
-                          className="font-medium text-muted-foreground hover:text-foreground hover:underline"
-                        >
-                          {isTeam ? "Standings" : "Results"}
-                        </Link>
-                        <Link
-                          href={`/schedule/${ev.id}`}
-                          className="inline-flex items-center gap-1 font-semibold text-[var(--pba)] hover:underline"
-                        >
-                          {isTeam ? "Round fixtures" : "Open bracket"}
-                          <ArrowRight className="size-3.5" aria-hidden="true" />
-                        </Link>
+                        {isLive ? (
+                          <>
+                            <Link
+                              href={`/schedule/${ev.id}?tab=standings`}
+                              className="inline-flex min-h-[38px] items-center font-medium text-muted-foreground hover:text-foreground hover:underline sm:min-h-[32px]"
+                            >
+                              {isTeam ? "Standings" : "Results"}
+                            </Link>
+                            <Link
+                              href={`/schedule/${ev.id}`}
+                              className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-[var(--pba)] hover:underline sm:min-h-[32px]"
+                            >
+                              {isTeam ? "Round fixtures" : "Open bracket"}
+                              <ArrowRight className="size-3.5" aria-hidden="true" />
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            href={`/schedule/${ev.id}`}
+                            className="inline-flex min-h-[38px] items-center gap-1 font-semibold text-[var(--pba)] hover:underline sm:min-h-[32px]"
+                          >
+                            Event preview
+                            <ArrowRight className="size-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -384,7 +439,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                               className="group block hover:no-underline"
                             >
                               <div className="flex items-center gap-2">
-                                <span className={cn("h-2 w-2 shrink-0 rounded-full", circuitDotColor(ev.league))} aria-hidden="true" />
+                                <span className={cn("h-2 w-2 shrink-0 rounded-full", circuitTone(ev.league).dot)} aria-hidden="true" />
                                 <span className="font-medium text-foreground group-hover:text-[var(--pba)]">
                                   {ev.title}
                                 </span>
@@ -417,13 +472,13 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                             <div className="inline-flex items-center gap-2.5">
                               <Link
                                 href={`/schedule/${ev.id}?tab=standings`}
-                                className="font-medium text-muted-foreground hover:text-foreground hover:underline"
+                                className="inline-flex min-h-[38px] items-center font-medium text-muted-foreground hover:text-foreground hover:underline sm:min-h-[32px]"
                               >
                                 {isTeam ? "Standings" : "Results"}
                               </Link>
                               <Link
                                 href={`/schedule/${ev.id}`}
-                                className="font-semibold text-[var(--pba)] hover:underline"
+                                className="inline-flex min-h-[38px] items-center font-semibold text-[var(--pba)] hover:underline sm:min-h-[32px]"
                               >
                                 {isTeam ? "Fixtures →" : "Bracket →"}
                               </Link>
@@ -445,12 +500,12 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
           )}
         </section>
 
-        {upcomingEvents.length > spotlight.length && (
+        {remainingUpcoming.length > 0 && (
           <section aria-label="Remaining upcoming tournaments">
             <SectionHeading
               eyebrow="Later This Season"
               title="Remaining Schedule"
-              description={`${upcomingEvents.length} upcoming`}
+              description={`${remainingUpcoming.length} more upcoming`}
             />
             <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
               <table className="stat-table">
@@ -463,7 +518,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {upcomingEvents.map((ev) => {
+                  {remainingUpcoming.map((ev) => {
                     const l = leagueByCode(ev.league);
                     return (
                       <tr key={`up-${ev.id}`}>
@@ -473,7 +528,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                         <td className="!text-left">
                           <Link href={`/schedule/${ev.id}`} className="group block hover:no-underline">
                             <div className="flex items-center gap-2">
-                              <span className={cn("h-2 w-2 shrink-0 rounded-full", circuitDotColor(ev.league))} aria-hidden="true" />
+                              <span className={cn("h-2 w-2 shrink-0 rounded-full", circuitTone(ev.league).dot)} aria-hidden="true" />
                               <span className="font-medium text-foreground group-hover:text-[var(--pba)]">
                                 {ev.title}
                               </span>
@@ -489,7 +544,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                         <td className="!text-right whitespace-nowrap text-xs">
                           <Link
                             href={`/schedule/${ev.id}`}
-                            className="font-medium text-[var(--pba)] hover:underline"
+                            className="inline-flex min-h-[38px] items-center font-medium text-[var(--pba)] hover:underline sm:min-h-[32px]"
                           >
                             Preview →
                           </Link>

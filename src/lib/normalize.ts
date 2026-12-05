@@ -644,7 +644,7 @@ export function normalizeArticle(raw: RawPress): Article {
     seq: raw.SEQ,
     title: stripTags(raw.TITLE) || "Untitled release",
     body: raw.CONTENT ?? "",
-    image: rawImg ? (eventArtUrl(rawImg, 768) ?? rawImg) : null,
+    image: rawImg ? (eventArtUrl(rawImg, 1200) ?? rawImg) : null,
     views: int(raw.VIEW_CNT),
     featured: raw.TOP_YN === 1,
     date: toDate(raw.VIEW_DATE ?? raw.UPDATE_DATE),
