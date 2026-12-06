@@ -22,7 +22,7 @@ import { Panel, EmptyState, LiveChip, Stat, cn } from "@/components/ui/primitive
 import { boardSummary, TodayMatches } from "@/components/domain/today-matches";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
 
-export const revalidate = 900;
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Schedule",
