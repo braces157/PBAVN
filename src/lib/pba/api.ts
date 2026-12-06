@@ -44,6 +44,8 @@ const CACHE = {
   stats: 900,
   /** Schedules change rarely but matter when they do. */
   schedule: 1_800,
+  /** Event details carry MATCH_CODE as soon as a draw opens. */
+  detail: 300,
   /** Player directory is large and slow-moving. */
   directory: 3_600,
   /** Editorial content. */
@@ -114,10 +116,13 @@ export async function getTournaments(params: {
   return rows(data);
 }
 
-export async function getTournamentDetail(seq: string): Promise<RawTournamentDetail | null> {
+export async function getTournamentDetail(
+  seq: string,
+  options: { revalidate?: number } = {},
+): Promise<RawTournamentDetail | null> {
   const data = await fetchJson<PbaEnvelope<RawTournamentDetail>>(
     `/tournament/schedule/ajax/detail${qs({ seq })}`,
-    { revalidate: CACHE.schedule },
+    { revalidate: options.revalidate ?? CACHE.detail },
   );
   return data?.data ?? null;
 }

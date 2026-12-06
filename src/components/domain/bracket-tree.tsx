@@ -103,6 +103,9 @@ export function BracketTree({
     .filter((step) => step.bracketSize <= tree.drawSize)
     .reduce((sum, step) => sum + step.playedCount, 0);
   const decidedTotalCount = tree.progress.reduce((sum, step) => sum + step.playedCount, 0);
+  const scheduledTotalCount = matches.filter(
+    (m) => !m.pstCode && !m.live && m.sides.every((s) => !s.won),
+  ).length;
 
   const [sectionId, setSectionId] = useState<string>(tree.defaultSectionId);
   const [viewMode, setViewMode] = useState<"tree" | "list">(
@@ -293,8 +296,10 @@ export function BracketTree({
           ) : (
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {hasPrelimAny
-                ? `${decidedTotalCount} matches played`
-                : `${decidedMainCount} of ${tree.drawSize - 1} matches played`}
+                ? `${decidedTotalCount} matches played${scheduledTotalCount > 0 ? ` · ${scheduledTotalCount} scheduled` : ""}`
+                : decidedMainCount === 0 && scheduledTotalCount > 0
+                  ? `${scheduledTotalCount} scheduled · 0 of ${tree.drawSize - 1} played`
+                  : `${decidedMainCount} of ${tree.drawSize - 1} matches played${scheduledTotalCount > 0 ? ` · ${scheduledTotalCount} scheduled` : ""}`}
             </span>
           )}
         </div>
@@ -302,9 +307,12 @@ export function BracketTree({
         <div className="no-scrollbar flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
           {tree.progress.map((step) => {
             const isPrelim = step.bracketSize > tree.drawSize;
+            const roundNodes = tree.byRound[step.bracketSize] ?? [];
+            const publishedCount = roundNodes.filter((n) => n.match !== null).length;
             const pct = step.totalSlots > 0 ? Math.round((step.playedCount / step.totalSlots) * 100) : 0;
             const complete = !isPrelim && step.playedCount >= step.totalSlots && step.totalSlots > 0;
             const inProgress = step.playedCount > 0 && !complete;
+            const hasScheduledOnly = step.playedCount === 0 && publishedCount > 0;
             const isRoundActive = viewMode === "list" && listRound === step.bracketSize;
             return (
               <button
@@ -318,14 +326,20 @@ export function BracketTree({
                     setViewMode("list");
                   }
                 }}
-                title={`${step.round}${step.formatLabel ? ` · ${step.formatLabel}` : ""} (${isPrelim ? `${step.playedCount} played` : `${step.playedCount}/${step.totalSlots}`})`}
+                title={`${step.round}${step.formatLabel ? ` · ${step.formatLabel}` : ""} (${
+                  hasScheduledOnly
+                    ? `${publishedCount} scheduled`
+                    : isPrelim
+                      ? `${step.playedCount} played`
+                      : `${step.playedCount}/${step.totalSlots}`
+                })`}
                 className={cn(
                   "flex min-w-[92px] flex-1 cursor-pointer flex-col justify-between rounded-lg border px-2.5 py-2 text-left transition-colors",
                   isRoundActive
                     ? "border-foreground bg-secondary text-foreground"
                     : complete
                       ? "border-emerald-500/30 bg-emerald-500/8 text-foreground hover:bg-emerald-500/15"
-                      : inProgress
+                      : inProgress || hasScheduledOnly
                         ? "border-blue-500/35 bg-blue-500/8 text-foreground hover:bg-blue-500/15"
                         : "border-border bg-secondary/30 text-muted-foreground hover:bg-secondary/60",
                 )}
@@ -333,7 +347,11 @@ export function BracketTree({
                 <div className="flex items-baseline justify-between gap-1.5">
                   <span className="font-mono text-xs font-semibold">{step.shortLabel}</span>
                   <span className="mono text-[10.5px] tabular-nums text-muted-foreground">
-                    {isPrelim ? step.playedCount : `${step.playedCount}/${step.totalSlots}`}
+                    {hasScheduledOnly
+                      ? `${publishedCount} drawn`
+                      : isPrelim
+                        ? step.playedCount
+                        : `${step.playedCount}/${step.totalSlots}`}
                   </span>
                 </div>
                 {step.formatLabel && (
@@ -366,6 +384,12 @@ export function BracketTree({
           {viewMode === "tree" ? (
             tree.sections.map((section) => {
               const active = section.id === activeSection?.id;
+              const sectionPublished = section.rounds.reduce((acc, sz, idx) => {
+                const factor = 2 ** idx;
+                const start = Math.floor(section.startSlot / factor);
+                const count = Math.max(1, Math.floor(section.slotCount / factor));
+                return acc + (tree.byRound[sz] ?? []).slice(start, start + count).filter((n) => n.match !== null).length;
+              }, 0);
               return (
                 <button
                   key={section.id}
@@ -387,7 +411,7 @@ export function BracketTree({
                       active ? "bg-background/20 text-background" : "bg-secondary text-muted-foreground",
                     )}
                   >
-                    {section.playedCount}
+                    {section.playedCount > 0 ? section.playedCount : sectionPublished}
                   </span>
                 </button>
               );
@@ -718,7 +742,9 @@ export function BracketTree({
                             isHighlighted &&
                             Boolean(nextSize && tracedNodes.has(`${nextSize}-${Math.floor(node.slot / 2)}`));
                           const isDimmed = tracedNodes.size > 0 && !isHighlighted;
-                          const isLive = Boolean(node.match?.pstCode && liveSet.has(node.match.pstCode));
+                          const isLive = Boolean(
+                            node.match?.live || (node.match?.pstCode && liveSet.has(node.match.pstCode)),
+                          );
 
                           return (
                             <div
@@ -827,9 +853,15 @@ function BracketCard({
   fullWidth?: boolean;
   compact?: boolean;
 }) {
-  const href = node.match
-    ? `/matches/${node.match.pstCode}?tour=${encodeURIComponent(tourCode)}&seq=${encodeURIComponent(eventSeq)}&round=${encodeURIComponent(node.round)}${isLive ? "&live=1" : ""}`
-    : null;
+  const hasScorecard = Boolean(node.match?.pstCode);
+  const compareHref =
+    node.match && !hasScorecard && node.sides[0]?.memCode && node.sides[1]?.memCode
+      ? `/compare?a=${encodeURIComponent(node.sides[0].memCode)}&b=${encodeURIComponent(node.sides[1].memCode)}`
+      : null;
+  const href =
+    node.match && hasScorecard
+      ? `/matches/${node.match.pstCode}?tour=${encodeURIComponent(tourCode)}&seq=${encodeURIComponent(eventSeq)}&round=${encodeURIComponent(node.round)}${isLive ? "&live=1" : ""}`
+      : compareHref;
 
   const hasProjected = node.sides.some((s) => s.projected);
   const allPlaceholder = node.sides.every((s) => s.placeholder);
@@ -967,7 +999,9 @@ function BracketCard({
         <div className="flex items-center justify-between gap-2 border-t border-border/40 bg-secondary/20 px-2.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
           <span className="truncate">
             {node.match
-              ? node.match.table || "Match card"
+              ? hasScorecard
+                ? node.match.table || "Match card"
+                : "Scheduled"
               : hasProjected
                 ? "Awaiting schedule"
                 : "TBD"}
@@ -976,6 +1010,8 @@ function BracketCard({
             <span className="shrink-0">AVG {winnerAvg.toFixed(3)}</span>
           ) : isLive ? (
             <span className="shrink-0 text-red-700 dark:text-red-400">In progress</span>
+          ) : compareHref ? (
+            <span className="shrink-0">H2H →</span>
           ) : null}
         </div>
       )}
@@ -1053,7 +1089,11 @@ function RoundListPanel({
                 {format && <span className="text-xs text-muted-foreground">· {format}</span>}
               </div>
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {size > tree.drawSize ? `${decidedCount} played` : `${decidedCount}/${nodes.length} played`}
+                {decidedCount === 0 && published.length > 0
+                  ? `${published.length} scheduled`
+                  : size > tree.drawSize
+                    ? `${decidedCount} played`
+                    : `${decidedCount}/${nodes.length} played`}
               </span>
             </div>
 
@@ -1071,7 +1111,9 @@ function RoundListPanel({
                     eventSeq={eventSeq}
                     highlighted={tracedNodes.has(node.id)}
                     dimmed={tracedNodes.size > 0 && !tracedNodes.has(node.id)}
-                    isLive={Boolean(node.match?.pstCode && liveSet.has(node.match.pstCode))}
+                    isLive={Boolean(
+                      node.match?.live || (node.match?.pstCode && liveSet.has(node.match.pstCode)),
+                    )}
                     fullWidth
                   />
                 ))}

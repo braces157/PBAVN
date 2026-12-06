@@ -176,6 +176,12 @@ export default async function EventPage({ params, searchParams }: PageProps) {
       : null;
 
   const fixtures = teamEvent?.fixtures ?? [];
+  const livePstCodes = Array.from(
+    new Set([
+      ...(feed?.matches ?? []).map((m) => m.pstCode).filter(Boolean),
+      ...matches.filter((m) => m.live && m.pstCode).map((m) => m.pstCode),
+    ]),
+  );
   const days = dayCount(entry.start, entry.end);
   const keys = dayKeys(entry.start, entry.end);
   const today = kstDay();
@@ -295,7 +301,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               eventSeq={seq}
               league={entry.league}
               entrants={entry.entrants.players}
-              livePstCodes={(feed?.matches ?? []).map((m) => m.pstCode).filter(Boolean)}
+              livePstCodes={livePstCodes}
               initialShowAll={showAll}
             />
             <div className="grid gap-5 lg:grid-cols-2">
@@ -337,7 +343,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
 
             <aside className="space-y-4">
               <EventQuickFacts event={entry} days={days} />
-              <DaysPanel entry={entry} keys={keys} today={today} fixtures={fixtures} />
+              <DaysPanel entry={entry} keys={keys} today={today} fixtures={fixtures} matches={matches} />
               <SiblingsPanel entry={entry} />
             </aside>
           </div>
@@ -781,17 +787,24 @@ function DaysPanel({
   keys,
   today,
   fixtures = [],
+  matches = [],
 }: {
   entry: CalendarEvent;
   keys: string[];
   today: string;
   fixtures?: TeamFixture[];
+  matches?: BracketMatch[];
 }) {
   if (keys.length === 0) return null;
   const countByDay = new Map<string, number>();
   if (fixtures.length > 0) {
     for (const g of groupFixturesByMatchday(fixtures, { order: "asc" })) {
       if (g.key !== "tbd") countByDay.set(g.key, g.rows.length);
+    }
+  } else if (matches.length > 0) {
+    for (const match of matches) {
+      const day = stampDay(match.scheduledAt);
+      if (day) countByDay.set(day, (countByDay.get(day) ?? 0) + 1);
     }
   }
   return (
@@ -1001,17 +1014,45 @@ function nextUp({
     };
   }
 
-  const drawn = matches.find((match) =>
-    match.sides.every((side) => side.sets === null || side.sets === undefined),
-  );
-  if (!drawn) return null;
+  const pendingDrawn = matches
+    .filter(
+      (match) =>
+        !match.live &&
+        !match.pstCode &&
+        match.sides.every((side) => side.sets === null || side.sets === undefined),
+    )
+    .sort((a, b) => (a.scheduledAt ?? "9999").localeCompare(b.scheduledAt ?? "9999"));
+  if (pendingDrawn.length === 0) return null;
+  const nowKst = kstNowStamp();
+  const drawn =
+    pendingDrawn.find((match) => match.scheduledAt && match.scheduledAt >= nowKst) ?? pendingDrawn[0];
+  const homeCode = drawn.sides[0]?.memCode;
+  const awayCode = drawn.sides[1]?.memCode;
   return {
     home: drawn.sides[0]?.name ?? "TBD",
     away: drawn.sides[1]?.name ?? "TBD",
     at: drawn.scheduledAt,
     label: distanceLabel(drawn.scheduledAt),
-    href: null,
+    href:
+      homeCode && awayCode
+        ? `/compare?a=${encodeURIComponent(homeCode)}&b=${encodeURIComponent(awayCode)}`
+        : null,
   };
+}
+
+function kstNowStamp(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .formatToParts(new Date())
+    .reduce<Record<string, string>>((acc, part) => ((acc[part.type] = part.value), acc), {});
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
 function distanceLabel(stamp: string | null): string {

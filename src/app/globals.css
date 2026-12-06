@@ -334,6 +334,13 @@
     border-collapse: collapse;
   }
 
+  code,
+  kbd,
+  pre,
+  samp {
+    font-feature-settings: "ss09" 1;
+  }
+
   ::selection {
     background: #2563eb;
     color: #ffffff;
@@ -361,6 +368,7 @@
   .font-mono {
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "ss09" 1;
   }
 
   .n,
@@ -371,6 +379,7 @@
 
   .eyebrow {
     font: 600 10.5px/1.2 var(--mono);
+    font-feature-settings: "ss09" 1;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--ink-3);

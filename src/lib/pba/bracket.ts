@@ -15,11 +15,26 @@
  */
 
 import { fetchDatedHtmlFragment, fetchHtmlFragment } from "./http";
-import { mergeDatedBracketRows, parseBracketRows, type BracketMatch } from "./bracket-parse";
+import {
+  mergeDatedBracketRows,
+  mergeEventBracketMatches,
+  parseBracketRows,
+  parseRoundBracketSize,
+  parseScheduledBracketRows,
+  type BracketMatch,
+} from "./bracket-parse";
 import { parseDatedBracketRows } from "./bracket-dated-parse";
+import { parseLiveTourCards } from "./day-cards-parse";
 
 export type { BracketMatch, BracketSide } from "./bracket-parse";
-export { mergeDatedBracketRows, parseBracketRows, bracketRound } from "./bracket-parse";
+export {
+  mergeDatedBracketRows,
+  mergeEventBracketMatches,
+  parseBracketRows,
+  parseRoundBracketSize,
+  parseScheduledBracketRows,
+  bracketRound,
+} from "./bracket-parse";
 
 /** Deepest bracket the association has run (Dream Tour runs 512, LPBA qualifying uses 256). */
 export const BRACKET_SIZES = [512, 256, 128, 64, 32, 16, 8, 4, 2] as const;
@@ -36,8 +51,12 @@ const PAGE_SIZE = 20;
 /** How far to page within one bracket before giving up on a partial event. */
 const MAX_PAGES = 8;
 
-/** Finished events change rarely; a live one is re-read within minutes. */
-const REVALIDATE = 600;
+/** Finished events change rarely; active/upcoming draws refresh within minutes. */
+const REVALIDATE = 300;
+/** Scheduled draw (`contest_schedule.asp`) refreshes promptly as rounds open. */
+const REVALIDATE_SCHEDULE = 180;
+/** Live tables (`live_info.asp`) are short-lived and never serve stale past TTL. */
+const REVALIDATE_LIVE = 15;
 /** A settled tournament's draws never change again. */
 const REVALIDATE_FINAL = 86_400;
 
@@ -75,16 +94,58 @@ async function fetchBracket(
   return matches;
 }
 
+async function fetchScheduledMatches(tourCode: string): Promise<BracketMatch[]> {
+  const html = await fetchHtmlFragment(
+    `/mob/contest_new/code_behind/contest_schedule.asp?TourCode=${encodeURIComponent(tourCode)}&sel_GameType=&iPage=1&txt_Search=&LangCode=en`,
+    { revalidate: REVALIDATE_SCHEDULE, timeoutMs: 12_000, allowEmpty: true },
+  );
+  return parseScheduledBracketRows(html);
+}
+
+async function fetchLiveBracketMatches(tourCode: string, league?: string): Promise<BracketMatch[]> {
+  const html = await fetchHtmlFragment(
+    `/mob/contest_new/code_behind/live_info.asp?TourCode=${encodeURIComponent(tourCode)}&LangCode=en`,
+    { revalidate: REVALIDATE_LIVE, timeoutMs: 8_000, allowEmpty: true },
+  );
+  if (!html) return [];
+  const cards = parseLiveTourCards(html).filter((card) => !card.tourCode || card.tourCode === tourCode);
+  const out: BracketMatch[] = [];
+  for (const card of cards) {
+    const parsedRound = parseRoundBracketSize(card.round);
+    if (!parsedRound) continue;
+    const isPointsFormat = league === "LPBA1" && parsedRound.bracketSize >= 64;
+    out.push({
+      pstCode: card.pstCode,
+      matchNo: card.matchNo,
+      table: card.table,
+      scheduledAt: null,
+      round: parsedRound.round,
+      bracketSize: parsedRound.bracketSize,
+      ...(isPointsFormat ? { isPointsFormat: true } : {}),
+      live: true,
+      sides: card.sides.map((side) => ({
+        name: side.name,
+        memCode: side.memCode,
+        sets: side.sets,
+        average: side.average,
+        highRun: side.highRun,
+        won: false,
+      })),
+    });
+  }
+  return out;
+}
+
 /**
  * Every match of an event, final first.
  *
  * The final is the match people came for, so the deepest bracket is listed
  * last rather than first. A bracket that never ran answers with no rows, so
- * nothing has to be guessed about which depths an event used. One upstream
- * request per bracket page, all sizes fanned out together. The window follows
- * the event's state — ten minutes while it can still be played, a day once it
- * is settled (the transport keys its store on the window, so the two do not
- * evict each other).
+ * nothing has to be guessed about which depths an event used. For active and
+ * upcoming events (`settled = false`), the scoring terminal partitions matches
+ * across three disjoint surfaces — finished (`contest_result_sur.asp`), in play
+ * (`live_info.asp`), and scheduled (`contest_schedule.asp`) — so all three are
+ * read in parallel and merged with finished > live > scheduled precedence.
  */
 export async function getEventMatches(
   tourCode: string,
@@ -94,12 +155,11 @@ export async function getEventMatches(
 
   const revalidate = settled ? REVALIDATE_FINAL : REVALIDATE;
   const sizes = bracketSizesForLeague(league);
-  const bySize = await Promise.all(sizes.map((size) => fetchBracket(tourCode, size, revalidate)));
+  const [bySize, live, scheduled] = await Promise.all([
+    Promise.all(sizes.map((size) => fetchBracket(tourCode, size, revalidate))),
+    settled ? Promise.resolve([] as BracketMatch[]) : fetchLiveBracketMatches(tourCode, league),
+    settled ? Promise.resolve([] as BracketMatch[]) : fetchScheduledMatches(tourCode),
+  ]);
 
-  return bySize
-    .flat()
-    .sort((a, b) => {
-      if (a.bracketSize !== b.bracketSize) return a.bracketSize - b.bracketSize;
-      return a.matchNo.localeCompare(b.matchNo, "en", { numeric: true });
-    });
+  return mergeEventBracketMatches(bySize.flat(), live, scheduled);
 }
