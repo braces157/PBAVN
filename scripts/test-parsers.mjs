@@ -19,7 +19,14 @@ import {
   parseTotals,
   parseLiveBoard,
 } from "../src/lib/pba/scoreboard-parse.ts";
-import { bracketRound, mergeDatedBracketRows, parseBracketRows } from "../src/lib/pba/bracket-parse.ts";
+import {
+  bracketRound,
+  mergeDatedBracketRows,
+  mergeEventBracketMatches,
+  parseBracketRows,
+  parseRoundBracketSize,
+  parseScheduledBracketRows,
+} from "../src/lib/pba/bracket-parse.ts";
 import { normaliseStamp, parseDatedBracketRows, roundName } from "../src/lib/pba/bracket-dated-parse.ts";
 import { parseLiveTourCards, parseUpcomingTourCards } from "../src/lib/pba/day-cards-parse.ts";
 import { parseLiveTeamFixtures } from "../src/lib/pba/team-live-parse.ts";
@@ -1087,6 +1094,163 @@ check("LPBA qualifying (iBLCode=256) points-format rows parse with Qualifying ro
   assert.equal(tree.byRound[256]?.length, 1);
   assert.equal(tree.progress[0]?.shortLabel, "Q");
   assert.equal(tree.progress[0]?.playedCount, 1);
+});
+
+check("parseScheduledBracketRows parses PBA & LPBA contest_schedule.asp draws without misreading race format as sets", () => {
+  const html = `
+    <div class="set_box">
+      <div class="tit_round">
+        <strong class="t18 number0">Round 128</strong>
+        <span class="t14">(set match)</span>
+      </div>
+      <div class="content_block bg_col01 br5px">
+        <div class="proud_box">
+          <span class="no_order t15" style="">No <span class="number0 t18">2</span></span>
+          <a href="#" onclick="javascript:comGameResultSet('en', '276', 'PBA1', 'M0022319', 'M0017028');return false;" class="btn_compare_eng">H2H</a>
+          <div class="d_day">2026-12-07 <span class="icon_divi">|</span> 12:30</div>
+        </div>
+        <ul class="win_lost_block01">
+          <li><span class="t_name">Player</span><span class="t_nation">Nationality</span><span class="t_set">Set</span></li>
+          <li><span class="t_name">Jeong-geuk BANG</span><span class="t_nation">KOR</span><span class="t_set">4</span></li>
+          <li class="player_bg"><span class="t_name">Heung-sik PARK1</span><span class="t_nation">KOR</span><span class="t_set">4</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="set_box">
+      <div class="content_block bg_col01 br5px">
+        <div class="proud_box">
+          <span class="no_order t15">No <span class="number0 t18">41</span></span>
+          <div class="d_day">2026-12-06 <span class="icon_divi">|</span> 12:10</div>
+        </div>
+        <ul class="win_lost_block01">
+          <li><span class="t_name">Player</span><span class="t_nation">Nationality</span></li>
+          <!--<a href="#" onclick="javascript:comPlayerInfo('en', 'LPBA1', 'M0017224', 'Min-ju BAEK');return false;">-->
+          <li><span class="t_name">Min-ju BAEK</span><span class="t_nation">KOR</span></li>
+          <!--</a>-->
+          <!--<a href="#" onclick="javascript:comPlayerInfo('en', 'LPBA1', 'M0024076', 'Byeol KIM');return false;">-->
+          <li class="player_bg"><span class="t_name">Byeol KIM</span><span class="t_nation">KOR</span></li>
+          <!--</a>-->
+        </ul>
+      </div>
+    </div>
+    <div class="set_box">
+      <div class="tit_round"><strong class="t18 number0">Round 64</strong></div>
+      <div class="content_block bg_col01 br5px">
+        <div class="proud_box">
+          <span class="no_order t15">No <span class="number0 t18">65</span></span>
+          <div class="d_day">2026-12-06 <span class="icon_divi">|</span> 15:50</div>
+        </div>
+        <ul class="win_lost_block01">
+          <li><span class="t_name">Player</span></li>
+          <!--<a href="#" onclick="javascript:comPlayerInfo('en', 'LPBA1', 'M0022011', 'Su-bin CHUNG');return false;">-->
+          <li><span class="t_name">Su-bin CHUNG</span></li>
+          <!--<a href="#" onclick="javascript:comPlayerInfo('en', 'LPBA1', 'M0022051', 'Hye-won IM');return false;">-->
+          <li><span class="t_name">Hye-won IM</span></li>
+        </ul>
+      </div>
+    </div>`;
+
+  const rows = parseScheduledBracketRows(html);
+  assert.equal(rows.length, 3);
+
+  assert.equal(rows[0].bracketSize, 128);
+  assert.equal(rows[0].round, "Round of 128");
+  assert.equal(rows[0].matchNo, "2");
+  assert.equal(rows[0].pstCode, "");
+  assert.equal(rows[0].scheduledAt, "2026-12-07 12:30");
+  assert.deepEqual(rows[0].sides.map((s) => [s.name, s.memCode, s.sets, s.won]), [
+    ["Jeong-geuk BANG", "M0022319", null, false],
+    ["Heung-sik PARK1", "M0017028", null, false],
+  ]);
+
+  // Block 2 inherits Round 128 and reads MemCodes from commented comPlayerInfo.
+  assert.equal(rows[1].bracketSize, 128);
+  assert.equal(rows[1].matchNo, "41");
+  assert.deepEqual(rows[1].sides.map((s) => s.memCode), ["M0017224", "M0024076"]);
+
+  // Block 3 switches to Round 64.
+  assert.equal(rows[2].bracketSize, 64);
+  assert.equal(rows[2].round, "Round of 64");
+  assert.equal(rows[2].matchNo, "65");
+  assert.equal(rows[2].scheduledAt, "2026-12-06 15:50");
+});
+
+check("mergeEventBracketMatches keeps finished > live > scheduled precedence and slots into buildBracketTree", () => {
+  const mkSide = (name, memCode, sets, won) => ({ name, memCode, sets, average: null, highRun: null, won });
+  const finished = [
+    {
+      pstCode: "99701",
+      matchNo: "1",
+      table: "T1",
+      scheduledAt: "2026-12-06 11:00",
+      round: "Round of 128",
+      bracketSize: 128,
+      sides: [mkSide("A", "M1", 3, true), mkSide("B", "M2", 1, false)],
+    },
+  ];
+  const live = [
+    // Duplicate of finished match #1 must be dropped.
+    {
+      pstCode: "99701",
+      matchNo: "1",
+      table: "T1",
+      scheduledAt: null,
+      round: "Round of 128",
+      bracketSize: 128,
+      live: true,
+      sides: [mkSide("A", "M1", 2, false), mkSide("B", "M2", 1, false)],
+    },
+    {
+      pstCode: "99702",
+      matchNo: "2",
+      table: "T2",
+      scheduledAt: null,
+      round: "Round of 128",
+      bracketSize: 128,
+      live: true,
+      sides: [mkSide("C", "M3", 1, false), mkSide("D", "M4", 1, false)],
+    },
+  ];
+  const scheduled = [
+    // Duplicate of live match #2 must be dropped.
+    {
+      pstCode: "",
+      matchNo: "2",
+      table: null,
+      scheduledAt: "2026-12-06 12:30",
+      round: "Round of 128",
+      bracketSize: 128,
+      sides: [mkSide("C", "M3", null, false), mkSide("D", "M4", null, false)],
+    },
+    {
+      pstCode: "",
+      matchNo: "3",
+      table: null,
+      scheduledAt: "2026-12-07 12:30",
+      round: "Round of 128",
+      bracketSize: 128,
+      sides: [mkSide("E", "M5", null, false), mkSide("F", "M6", null, false)],
+    },
+  ];
+
+  const merged = mergeEventBracketMatches(finished, live, scheduled);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].pstCode, "99701");
+  assert.equal(merged[0].live, undefined);
+  assert.equal(merged[1].pstCode, "99702");
+  assert.equal(merged[1].live, true);
+  assert.equal(merged[2].pstCode, "");
+  assert.equal(merged[2].scheduledAt, "2026-12-07 12:30");
+
+  const upcomingOnly = buildBracketTree([scheduled[1]], { league: "PBA1", entrants: 128 });
+  assert.equal(upcomingOnly.drawSize, 128);
+  assert.equal(upcomingOnly.defaultSectionId, "q1");
+  assert.equal(upcomingOnly.byRound[128][2].match?.matchNo, "3");
+
+  assert.deepEqual(parseRoundBracketSize("Round 128"), { bracketSize: 128, round: "Round of 128" });
+  assert.deepEqual(parseRoundBracketSize("Quarter-final"), { bracketSize: 8, round: "Quarter-final" });
+  assert.deepEqual(parseRoundBracketSize("결승"), { bracketSize: 2, round: "Final" });
+  assert.deepEqual(parseRoundBracketSize("Q"), { bracketSize: 256, round: "Qualifying" });
 });
 
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);

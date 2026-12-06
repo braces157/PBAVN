@@ -169,7 +169,8 @@ async function teamLeagueMatches(
   day: string,
   now: string,
 ): Promise<EventMatches> {
-  const tour = await eventTourCode(event.id);
+  const today = now.slice(0, 10);
+  const tour = await eventTourCode(event.id, day >= today ? 120 : PAST_TTL);
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const roundCode = tour.code;
@@ -458,12 +459,12 @@ function matchPairKey(match: DayMatch): string {
 }
 
 async function tourMatches(event: CalendarEvent, day: string, now: string): Promise<EventMatches> {
-  const tour = await eventTourCode(event.id);
+  const today = now.slice(0, 10);
+  const tour = await eventTourCode(event.id, day >= today ? 120 : PAST_TTL);
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const tourCode = tour.code;
 
-  const today = now.slice(0, 10);
   const revalidate = ttlFor(day, today);
 
   // Read all three terminal surfaces in parallel:
@@ -546,12 +547,15 @@ async function tourMatches(event: CalendarEvent, day: string, now: string): Prom
  * The schedule feed publishes it as `MATCH_CODE` on the event's own row; the
  * committed calendar leaves it out because it is assigned when a draw is made.
  */
-async function eventTourCode(seq: string): Promise<{ code: string | null; failed: boolean }> {
-  const detail = await getTournamentDetail(seq);
+async function eventTourCode(
+  seq: string,
+  revalidate = 300,
+): Promise<{ code: string | null; failed: boolean }> {
+  const detail = await getTournamentDetail(seq, { revalidate });
   // A read that never answered is a failure worth warning about; an answer
   // without a match code just means the draw is not made yet.
   if (detail === null) return { code: null, failed: true };
-  const code = detail.MATCH_CODE ?? "";
+  const code = String(detail.MATCH_CODE ?? "").trim();
   return { code: /^\d+$/.test(code) ? code : null, failed: false };
 }
 

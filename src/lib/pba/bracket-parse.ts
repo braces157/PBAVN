@@ -21,12 +21,14 @@ export interface BracketMatch {
   matchNo: string;
   /** Table the match was assigned to. */
   table: string | null;
-  /** Published as `YY-MM-DD HH:MM`, in the association's local time. */
+  /** Published as `YYYY-MM-DD HH:MM` or `YY-MM-DD HH:MM`, in the association's local time. */
   scheduledAt: string | null;
   round: string;
   bracketSize: number;
   /** True when the upstream row published `points/innings` rather than set count. */
   isPointsFormat?: boolean;
+  /** True when the match came from the live-tables feed (`live_info.asp`). */
+  live?: boolean;
   sides: BracketSide[];
 }
 
@@ -45,6 +47,27 @@ const ROUNDS: Record<number, string> = {
 /** The round a bracket depth represents. */
 export function bracketRound(bracketSize: number): string {
   return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
+}
+
+/** Map an upstream round heading (`Round 128`, `Quarter-final`, `Q`, `128강`) to its bracket depth and canonical name. */
+export function parseRoundBracketSize(raw: string | null | undefined): { bracketSize: number; round: string } | null {
+  const s = (raw ?? "").trim();
+  if (!s) return null;
+  const upper = s.toUpperCase();
+  if (upper === "Q" || upper === "QUALIFYING") return { bracketSize: 256, round: "Qualifying" };
+  if (upper === "PQ" || upper === "PRELIM QUALIFYING") return { bracketSize: 256, round: "Prelim Qualifying" };
+  if (upper === "PPQ" || upper === "PRE-QUALIFYING") return { bracketSize: 256, round: "Pre-Qualifying" };
+  if (/^(?:결승|final)$/i.test(s)) return { bracketSize: 2, round: "Final" };
+  if (/^(?:준결승|4강|semi[- ]?final|sf)$/i.test(s)) return { bracketSize: 4, round: "Semi-final" };
+  if (/^(?:8강|quarter[- ]?final|qf)$/i.test(s)) return { bracketSize: 8, round: "Quarter-final" };
+  const m = /^(?:round\s*(?:of\s*)?(\d+)|(\d+)\s*강|r\s*(\d+))$/i.exec(s);
+  if (m) {
+    const n = Number(m[1] ?? m[2] ?? m[3]);
+    if (Number.isFinite(n) && n >= 2) {
+      return { bracketSize: n, round: bracketRound(n) };
+    }
+  }
+  return null;
 }
 
 function qualifyingHeading(block: string): string | null {
@@ -216,5 +239,148 @@ export function mergeDatedBracketRows(
       : row.sides;
 
     return { ...row, scheduledAt, table, sides };
+  });
+}
+
+/**
+ * Parse scheduled upcoming tournament matches from
+ * `/mob/contest_new/code_behind/contest_schedule.asp`.
+ *
+ * Unlike `contest_result_sur.asp`, this endpoint publishes drawn matches before
+ * they start — complete with full `YYYY-MM-DD | HH:MM` timestamps, full English
+ * player names, and official match numbers (`No 1..64`) — without a `PSTCode`.
+ * In LPBA draws, `comPlayerInfo` sits inside HTML comments, so `MemCode`s are
+ * harvested before comments are stripped.
+ */
+export function parseScheduledBracketRows(html: string | null): BracketMatch[] {
+  if (!html) return [];
+
+  const matches: BracketMatch[] = [];
+  let activeRound: { bracketSize: number; round: string } | null = null;
+
+  for (const rawBlock of html.split(/<div class="set_box">/i).slice(1)) {
+    // Harvest MemCodes before stripping comments (LPBA wraps comPlayerInfo in <!-- -->).
+    const h2hCall = rawBlock.match(
+      /comGameResultSet\(\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i,
+    );
+    const playerCalls = [
+      ...rawBlock.matchAll(/comPlayerInfo\(\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/gi),
+    ].map((m) => m[1]?.trim() || null);
+
+    const block = rawBlock
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<img\b[^>]*>/gi, " ");
+
+    const roundHeading = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
+    if (roundHeading) {
+      const parsed = parseRoundBracketSize(text(roundHeading));
+      if (parsed) activeRound = parsed;
+    }
+    if (!activeRound) continue;
+
+    // Nested `<span class="number0 t18">41</span>` sits inside `<span class="no_order ...">`.
+    const noBlock = block.match(/class="no_order[^"]*"[^>]*>([\s\S]*?)<\/span>(?:\s*<\/span>)?/i)?.[1] ?? "";
+    const matchNo = text(noBlock).replace(/^No\s*/i, "").trim();
+
+    const dDayRaw = text(block.match(/<div class="d_day"[^>]*>([\s\S]*?)<\/div>/i)?.[1] ?? "");
+    const dtMatch = /(\d{4}-\d{2}-\d{2})\s*\|\s*(\d{1,2}):(\d{2})/.exec(dDayRaw);
+    const dateOnlyMatch = !dtMatch ? /(\d{4}-\d{2}-\d{2})/.exec(dDayRaw) : null;
+    const scheduledAt = dtMatch
+      ? `${dtMatch[1]} ${dtMatch[2].padStart(2, "0")}:${dtMatch[3]}`
+      : dateOnlyMatch
+        ? dateOnlyMatch[1]
+        : null;
+
+    const listHtml = block.match(/<ul class="win_lost_block01[^"]*"[^>]*>([\s\S]*?)<\/ul>/i)?.[1] ?? block;
+    const sides: BracketSide[] = [];
+    for (const item of listHtml.split(/<li\b/i).slice(1)) {
+      if (!/class="t_name"/i.test(item)) continue;
+      const name = span(item, "t_name");
+      if (!name || /^player$/i.test(name)) continue;
+      // Note: `t_set` in `contest_schedule.asp` is the race format (e.g. 4), not sets won.
+      sides.push({
+        name,
+        memCode: null,
+        sets: null,
+        average: null,
+        highRun: null,
+        won: false,
+      });
+    }
+
+    if (sides.length < 2) continue;
+
+    const memCodes: (string | null)[] = h2hCall
+      ? [h2hCall[1]?.trim() || null, h2hCall[2]?.trim() || null]
+      : playerCalls;
+    for (let idx = 0; idx < 2; idx += 1) {
+      if (sides[idx] && memCodes[idx]) sides[idx].memCode = memCodes[idx];
+    }
+
+    matches.push({
+      pstCode: "",
+      matchNo: matchNo || "—",
+      table: null,
+      scheduledAt,
+      round: activeRound.round,
+      bracketSize: activeRound.bracketSize,
+      sides: sides.slice(0, 2),
+    });
+  }
+
+  return matches;
+}
+
+function bracketPairKey(match: BracketMatch): string {
+  const [a, b] = match.sides;
+  const keys =
+    a?.memCode && b?.memCode
+      ? [a.memCode.trim().toUpperCase(), b.memCode.trim().toUpperCase()]
+      : [(a?.name ?? "").trim().toLowerCase(), (b?.name ?? "").trim().toLowerCase()];
+  return `${match.bracketSize}:${keys.sort().join("::")}`;
+}
+
+function bracketMatchNoKey(match: BracketMatch): string | null {
+  const digits = match.matchNo.replace(/[^0-9]/g, "");
+  return digits ? `${match.bracketSize}:#${Number(digits)}` : null;
+}
+
+/**
+ * Combine finished (`contest_result_sur.asp`), live (`live_info.asp`), and
+ * scheduled (`contest_schedule.asp`) bracket rows with precedence
+ * finished > live > scheduled, deduplicated by `(bracketSize, matchNo)` and player pair.
+ */
+export function mergeEventBracketMatches(
+  finished: BracketMatch[],
+  live: BracketMatch[],
+  scheduled: BracketMatch[],
+): BracketMatch[] {
+  const out: BracketMatch[] = [];
+  const seenPst = new Set<string>();
+  const seenNo = new Set<string>();
+  const seenPair = new Set<string>();
+
+  const accept = (match: BracketMatch) => {
+    if (match.pstCode && seenPst.has(match.pstCode)) return;
+    const noKey = bracketMatchNoKey(match);
+    if (noKey && seenNo.has(noKey)) return;
+    const pairKey = bracketPairKey(match);
+    if (seenPair.has(pairKey)) return;
+
+    if (match.pstCode) seenPst.add(match.pstCode);
+    if (noKey) seenNo.add(noKey);
+    seenPair.add(pairKey);
+    out.push(match);
+  };
+
+  for (const m of finished) accept(m);
+  for (const m of live) accept(m);
+  for (const m of scheduled) accept(m);
+
+  return out.sort((a, b) => {
+    if (a.bracketSize !== b.bracketSize) return a.bracketSize - b.bracketSize;
+    return a.matchNo.localeCompare(b.matchNo, "en", { numeric: true });
   });
 }
