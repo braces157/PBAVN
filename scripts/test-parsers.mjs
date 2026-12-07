@@ -1253,6 +1253,57 @@ check("mergeEventBracketMatches keeps finished > live > scheduled precedence and
   assert.deepEqual(parseRoundBracketSize("Q"), { bracketSize: 256, round: "Qualifying" });
 });
 
+check("day-cards-parse and bracket-dated-parse extract ISO-2 country codes from flags_big/{iso2}.jpg", () => {
+  const upcomingHtml = `
+    <div class="set_game">
+      <div class="vers_box_set"><a href="#" onclick="javascript:comGameResultSet('en', '276', 'PBA1', 'M0017782', 'M0020080');return false;">Player Comparison</a></div>
+      <div class="tbl_info">No <strong>5</strong> <span class="pt5">|</span> <strong>Round 128</strong>
+        <span class="btn_box">12-07 <span class="pt5">|</span> 12:30</span>
+      </div>
+      <ul class="score_01">
+        <li><a href="#" onclick="javascript:comPlayerInfoTour('en', 'PBA1', 'M0017782', 'P. Nguyen','');return false;"><div class="name_lft"><span class="spbox w_80"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/vn.jpg' class='flag' alt='국기' />P. Nguyen</span><span class="set_point">0</span></div></a></li>
+        <li><a href="#" onclick="javascript:comPlayerInfoTour('en', 'PBA1', 'M0020080', 'TK Kim','');return false;"><div class="name_lft"><span class="spbox w_80"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/kr.jpg' class='flag' alt='국기' />TK Kim</span><span class="set_point">0</span></div></a></li>
+      </ul>
+    </div>`;
+  const upcoming = parseUpcomingTourCards(upcomingHtml);
+  assert.equal(upcoming.length, 1);
+  assert.equal(upcoming[0].sides[0].nation, "VN");
+  assert.equal(upcoming[0].sides[1].nation, "KR");
+
+  const liveHtml = `
+    <div class="set_game">
+      <div class="vers_box_set"><a href="#" onclick="javascript:comGameResultSet('en', '275', 'LPBA1', 'M0022435', 'M0017192');return false;">Player Comparison</a></div>
+      <div class="tbl_info">No <strong>72</strong> <span class="pt5">|</span> <strong>Round 64</strong> T1
+        <span class="btn_box"><a href="#" onclick="javascript:setview(99745);return false;">set</a></span>
+      </div>
+      <ul class="score_01">
+        <li><a href="#" onclick="javascript:comPlayerInfoTour('en', 'LPBA1', 'M0022435', 'TT Luong','');return false;"><div class="name_lft"><span class="spbox w_80"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/vn.jpg' />TT Luong</span><span class="set_point">0</span></div></a></li>
+        <li><a href="#" onclick="javascript:comPlayerInfoTour('en', 'LPBA1', 'M0017192', 'JY Oh','');return false;"><div class="name_lft"><span class="spbox w_80"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/kr.jpg' />JY Oh</span><span class="set_point">0</span></div></a></li>
+      </ul>
+    </div>`;
+  const live = parseLiveTourCards(liveHtml);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].sides[0].nation, "VN");
+  assert.equal(live[0].sides[1].nation, "KR");
+
+  const bracketHtml = `
+    <div class="set_box">
+      <span class="no_order t15">No 62</span>
+      <span class="t14">T1</span>
+      <span class="t14">26-12-06 15:24</span>
+      <a href="#" onclick="javascript:matchlayer('M0020007','M0017271');">H2H</a>
+      <a href="#" onclick="javascript:setview(99739);">set</a>
+      <ul class="win_lost_block01_set">
+        <li class="player_end"><span class="t_order"><span class="icon_win">W</span></span><span class="t_name"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/kh.jpg' />피아비</span><span class="t_set">2</span><span class="t_avg">1.100</span><span class="t_high">5</span></li>
+        <li class="player_end"><span class="t_order"><span class="icon_lost">L</span></span><span class="t_name"><img id='img_flag' src='https://app.pbatour.org/mob/images/flag/flags_big/kr.jpg' />박다솜</span><span class="t_set">0</span><span class="t_avg">0.700</span><span class="t_high">3</span></li>
+      </ul>
+    </div>`;
+  const dated = parseDatedBracketRows(bracketHtml, 128);
+  assert.equal(dated.length, 1);
+  assert.equal(dated[0].sides[0].nation, "KH");
+  assert.equal(dated[0].sides[1].nation, "KR");
+});
+
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);
 if (failures.length > 0) {
   console.log(`failing: ${failures.join(", ")}`);

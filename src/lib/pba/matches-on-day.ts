@@ -80,6 +80,8 @@ export interface DayMatch {
   away: string;
   homeMemCode: string | null;
   awayMemCode: string | null;
+  homeNation?: string | null;
+  awayNation?: string | null;
   homeSets: number | null;
   awaySets: number | null;
   homeWon: boolean;
@@ -329,6 +331,8 @@ function datedToDayMatch(
     away: away ?? "—",
     homeMemCode: a?.memCode ?? null,
     awayMemCode: b?.memCode ?? null,
+    ...(a?.nation ? { homeNation: a.nation } : {}),
+    ...(b?.nation ? { awayNation: b.nation } : {}),
     homeSets: state === "final" ? (a?.sets ?? null) : null,
     awaySets: state === "final" ? (b?.sets ?? null) : null,
     homeWon: state === "final" && Boolean(a?.won),
@@ -357,6 +361,8 @@ function liveCardToDayMatch(card: LiveTourCard, event: CalendarEvent, now: strin
     away: cleanPlayerName(b?.name) || "—",
     homeMemCode: a?.memCode ?? null,
     awayMemCode: b?.memCode ?? null,
+    ...(a?.nation ? { homeNation: a.nation } : {}),
+    ...(b?.nation ? { awayNation: b.nation } : {}),
     homeSets: a?.sets ?? null,
     awaySets: b?.sets ?? null,
     homeWon: false,
@@ -395,6 +401,8 @@ function upcomingCardToDayMatch(
     away: cleanPlayerName(b?.name) || "—",
     homeMemCode: homeMem,
     awayMemCode: awayMem,
+    ...(a?.nation ? { homeNation: a.nation } : {}),
+    ...(b?.nation ? { awayNation: b.nation } : {}),
     homeSets: null,
     awaySets: null,
     homeWon: false,
@@ -510,15 +518,35 @@ async function tourMatches(event: CalendarEvent, day: string, now: string): Prom
       .filter(Boolean),
   );
 
+  const scheduledClockByPair = new Map<string, { at: string | null; clock: string }>();
+  for (const candidate of [...upcomingResult.matches, ...bracketMatches]) {
+    if (!candidate.clock) continue;
+    const key = matchPairKey(candidate);
+    if (!scheduledClockByPair.has(key)) {
+      scheduledClockByPair.set(key, { at: candidate.at, clock: candidate.clock });
+    }
+  }
+
   const livePst = new Set<string>();
   const livePairs = new Set<string>();
-  const live = liveResult.matches.filter((match) => {
-    if (match.pstCode && finalPst.has(match.pstCode)) return false;
-    if (match.pstCode && livePst.has(match.pstCode)) return false;
-    if (match.pstCode) livePst.add(match.pstCode);
-    livePairs.add(matchPairKey(match));
-    return true;
-  });
+  const live = liveResult.matches
+    .filter((match) => {
+      if (match.pstCode && finalPst.has(match.pstCode)) return false;
+      if (match.pstCode && livePst.has(match.pstCode)) return false;
+      if (match.pstCode) livePst.add(match.pstCode);
+      livePairs.add(matchPairKey(match));
+      return true;
+    })
+    .map((match) => {
+      if (match.clock) return match;
+      const scheduled = scheduledClockByPair.get(matchPairKey(match));
+      if (!scheduled) return match;
+      return {
+        ...match,
+        clock: scheduled.clock,
+        at: scheduled.at ?? match.at,
+      };
+    });
 
   const ended = bracketMatches.filter((match) => {
     if (match.state === "final") return true;

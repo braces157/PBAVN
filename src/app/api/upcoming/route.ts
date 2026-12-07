@@ -10,14 +10,13 @@ export interface UpcomingLite {
   clock: string;
   round: string;
   href: string;
-  sides: { name: string; memCode: string | null }[];
+  sides: { name: string; memCode: string | null; nation?: string | null }[];
 }
 
-let cached: { json: string; freshUntil: number; staleUntil: number } | null = null;
-let inFlight: Promise<string> | null = null;
+let cached: { dayKey: string; json: string; freshUntil: number; staleUntil: number } | null = null;
+let inFlight: { dayKey: string; promise: Promise<string> } | null = null;
 
-async function buildUpcomingJson(): Promise<string> {
-  const today = kstDay();
+async function buildUpcomingJson(today: string): Promise<string> {
   const tomorrow = shiftIsoDay(today, 1);
   const [todayBoard, tomorrowBoard] = await Promise.all([
     getDayBoard(today),
@@ -42,8 +41,16 @@ async function buildUpcomingJson(): Promise<string> {
             ? `/matches/${encodeURIComponent(m.pstCode)}${m.state === "live" ? "?live=1" : ""}`
             : `/schedule?day=${iso}`),
         sides: [
-          { name: m.home, memCode: m.homeMemCode ?? null },
-          { name: m.away, memCode: m.awayMemCode ?? null },
+          {
+            name: m.home,
+            memCode: m.homeMemCode ?? null,
+            ...(m.homeNation ? { nation: m.homeNation } : {}),
+          },
+          {
+            name: m.away,
+            memCode: m.awayMemCode ?? null,
+            ...(m.awayNation ? { nation: m.awayNation } : {}),
+          },
         ],
       }));
 
@@ -53,17 +60,20 @@ async function buildUpcomingJson(): Promise<string> {
   ];
   const json = JSON.stringify({ today, tomorrow, matches });
   const now = Date.now();
-  cached = { json, freshUntil: now + 120_000, staleUntil: now + 3_600_000 };
+  cached = { dayKey: today, json, freshUntil: now + 120_000, staleUntil: now + 3_600_000 };
   return json;
 }
 
 export async function GET() {
   const now = Date.now();
-  if (cached && cached.staleUntil > now) {
-    if (cached.freshUntil <= now && !inFlight) {
-      inFlight = buildUpcomingJson().finally(() => {
-        inFlight = null;
+  const today = kstDay();
+
+  if (cached && cached.dayKey === today && cached.staleUntil > now) {
+    if (cached.freshUntil <= now && (!inFlight || inFlight.dayKey !== today)) {
+      const promise = buildUpcomingJson(today).finally(() => {
+        if (inFlight?.promise === promise) inFlight = null;
       });
+      inFlight = { dayKey: today, promise };
     }
     return new NextResponse(cached.json, {
       headers: {
@@ -72,12 +82,15 @@ export async function GET() {
       },
     });
   }
-  if (!inFlight) {
-    inFlight = buildUpcomingJson().finally(() => {
-      inFlight = null;
+
+  if (!inFlight || inFlight.dayKey !== today) {
+    const promise = buildUpcomingJson(today).finally(() => {
+      if (inFlight?.promise === promise) inFlight = null;
     });
+    inFlight = { dayKey: today, promise };
   }
-  const json = await inFlight;
+
+  const json = await inFlight.promise;
   return new NextResponse(json, {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

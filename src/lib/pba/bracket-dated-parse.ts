@@ -35,6 +35,7 @@ export interface DatedSide {
   /** Korean display name as the terminal publishes it ("몬테스", "조건휘"). */
   nameKo: string;
   memCode: string | null;
+  nation?: string | null;
   sets: number | null;
   average: number | null;
   highRun: number | null;
@@ -119,6 +120,11 @@ export function normaliseStamp(value: string | null | undefined): string | null 
   return `${year}-${month}-${day} ${hour.padStart(2, "0")}:${minute}`;
 }
 
+function extractFlagNation(fragment: string): string | null {
+  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
+  return match ? match[1].toUpperCase() : null;
+}
+
 /** Extract one span's text by class name, without matching a nested sibling. */
 function span(item: string, className: string): string | null {
   const match = item.match(new RegExp(`class="t_${className}"[^>]*>([\\s\\S]*?)</span>`, "i"));
@@ -161,6 +167,7 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
       // A real side row carries the result marker; the heading row does not.
       if (!/class="t_name"/i.test(item) || !/class="t_order"/i.test(item)) continue;
       const nameKo = span(item, "name");
+      const nation = extractFlagNation(item);
       // Set-format matches publish sets in `t_set`; LPBA early rounds (점수제 경기)
       // omit `t_set` and publish `points/innings` (e.g. `23/23`) in an unclassed span.
       const setVal = number(span(item, "set"));
@@ -171,6 +178,7 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
       sides.push({
         nameKo,
         memCode: null,
+        ...(nation ? { nation } : {}),
         sets,
         average: number(span(item, "avg")),
         highRun: number(span(item, "high")),

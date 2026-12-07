@@ -14,6 +14,7 @@
 export interface UpcomingTourSide {
   name: string;
   memCode: string | null;
+  nation?: string | null;
 }
 
 export interface UpcomingTourCard {
@@ -31,6 +32,7 @@ export interface UpcomingTourCard {
 export interface LiveTourSide {
   name: string;
   memCode: string | null;
+  nation?: string | null;
   sets: number | null;
   points: number | null;
   average: number | null;
@@ -69,8 +71,13 @@ function clean(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<img\b[^>]*>/gi, " ");
+    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+}
+
+/** Extract uppercase ISO-2 country code from `flags_big/{iso2}.jpg` before stripping tags. */
+function extractFlagNation(fragment: string): string | null {
+  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
+  return match ? match[1].toUpperCase() : null;
 }
 
 function toNumber(value: string | null | undefined): number | null {
@@ -124,15 +131,21 @@ function parseCardPlayerItems(block: string): string[] {
   return listHtml.split(/<li\b[^>]*>/i).slice(1);
 }
 
-function parseSideIdentity(item: string): { name: string; memCode: string | null } | null {
+function parseSideIdentity(item: string): {
+  name: string;
+  memCode: string | null;
+  nation?: string | null;
+} | null {
   const call = item.match(
     /comPlayerInfoTour\(\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/i,
   );
   const memCode = call?.[1]?.trim() || null;
-  const spanName = text(item.match(/<span class="spbox[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1]);
+  const spanHtml = item.match(/<span class="spbox[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1];
+  const nation = extractFlagNation(spanHtml ?? item);
+  const spanName = text(spanHtml);
   const name = spanName || text(call?.[2]);
   if (!name) return null;
-  return { name, memCode };
+  return { name, memCode, ...(nation ? { nation } : {}) };
 }
 
 /**
@@ -203,6 +216,7 @@ export function parseLiveTourCards(html: string | null): LiveTourCard[] {
       sides.push({
         name: id.name,
         memCode: id.memCode,
+        ...(id.nation ? { nation: id.nation } : {}),
         sets: sets ?? points,
         points,
         average: avgMatch ? toNumber(avgMatch[1]) : null,

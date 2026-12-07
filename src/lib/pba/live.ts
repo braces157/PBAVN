@@ -20,7 +20,8 @@
  */
 
 import { IN_PLAY, getLiveBoard, getScorecard } from "./scoreboard";
-import { fetchTeamFragment } from "./http";
+import { fetchHtmlFragment, fetchTeamFragment } from "./http";
+import { parseLiveTourCards } from "./day-cards-parse";
 import { parseLiveTeamFixtures, type LiveBout, type LiveTeamFixture } from "./team-live-parse";
 import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "./service";
 import { cleanPlayerName, hasHangul } from "../format";
@@ -30,6 +31,7 @@ import type { AnalysedSet } from "../match";
 export interface LiveSide {
   name: string;
   memCode?: string | null;
+  nation?: string | null;
   setsWon: number;
   /** Points in the latest set on the table. */
   points: number | null;
@@ -92,6 +94,7 @@ function toLiveMatch(
   pstCode: string,
   watchUrl: string | null,
   analysed: AnalysedSet[],
+  sideNations?: Array<string | null>,
 ): LiveMatch | null {
   if (analysed.length === 0) return null;
 
@@ -124,6 +127,7 @@ function toLiveMatch(
       return {
         name: displayName,
         memCode: resolvePlayerCode(displayName) ?? resolvePlayerCode(side.name),
+        ...(sideNations?.[index] ? { nation: sideNations[index] } : {}),
         setsWon: won[index] ?? 0,
         points: side.points,
         innings: side.innings,
@@ -338,6 +342,21 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
   const [board, team] = await Promise.all([getLiveBoard(tourCode, ttl), getTeamLive(ttl)]);
 
   const selected = board.refs.slice(0, MAX_MATCHES);
+  const nationsByPst = new Map<string, Array<string | null>>();
+  if (selected.length > 0) {
+    // Reuses the exact `live_info.asp` response just cached by `getLiveBoard` (0 extra upstream calls).
+    const liveHtml = await fetchHtmlFragment(
+      `/mob/contest_new/code_behind/live_info.asp?TourCode=${encodeURIComponent(tourCode)}&LangCode=en`,
+      { revalidate: ttl, timeoutMs: 7_000, allowEmpty: true },
+    );
+    for (const card of parseLiveTourCards(liveHtml)) {
+      nationsByPst.set(
+        card.pstCode,
+        card.sides.map((side) => side.nation ?? null),
+      );
+    }
+  }
+
   const tourMatches = (
     await Promise.all(
       selected.map(async (ref) => {
@@ -345,7 +364,12 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
         if (scorecard.sets.length === 0) return null;
         // Turn data is not fetched here: the list is polled every 20 seconds and
         // the scorecard already carries the set scores a live reader needs.
-        return toLiveMatch(ref.pstCode, ref.watchUrl, scorecard.sets.map((set) => analyseSet(set, null)));
+        return toLiveMatch(
+          ref.pstCode,
+          ref.watchUrl,
+          scorecard.sets.map((set) => analyseSet(set, null)),
+          nationsByPst.get(ref.pstCode),
+        );
       }),
     )
   ).filter((match): match is LiveMatch => match !== null);
