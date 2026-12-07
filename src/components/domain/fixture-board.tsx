@@ -250,6 +250,7 @@ export function FixtureBoard({
             </div>
             {hideClubFilter && clearClubHref ? (
               <Link
+                prefetch={false}
                 href={clearClubHref}
                 scroll={false}
                 onClick={() => setSelectedDay("all")}

@@ -9,6 +9,7 @@ import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib
 import { LogoLink } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { FollowingPopover } from "./following-popover";
+import { TimeModeToggle } from "./kickoff-time";
 
 interface NavItem {
   href: string;
@@ -24,6 +25,7 @@ const NAV: NavItem[] = [
   { href: "/players", label: "Players" },
   { href: "/rankings", label: "Rankings" },
   { href: "/teams", label: "Team League" },
+  { href: "/umb", label: "UMB" },
   { href: "/records", label: "Stats" },
   { href: "/news", label: "News" },
 ];
@@ -33,6 +35,7 @@ function isActive(pathname: string, href: string): boolean {
   if (href === "/tournaments") return pathname === "/tournaments" || pathname.startsWith("/schedule/");
   if (href === "/schedule") return pathname === "/schedule";
   if (href === "/teams") return pathname === "/teams" || pathname.startsWith("/teams/");
+  if (href === "/umb") return pathname === "/umb" || pathname.startsWith("/umb/");
   if (href === "/players") return pathname === "/players" || pathname.startsWith("/players/");
   if (href === "/records") return pathname === "/records" || pathname.startsWith("/records/");
   if (href === "/live") return pathname === "/live";
@@ -108,6 +111,7 @@ export function SiteHeader() {
         <div className="flex shrink-0 items-center gap-2">
           <CommandSearch />
           <FollowingPopover liveMatches={liveMatches} />
+          <TimeModeToggle compact />
           <ThemeToggle />
         </div>
       </div>

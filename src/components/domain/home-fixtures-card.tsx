@@ -6,7 +6,8 @@ import { ChevronDown, ChevronRight, Clock, Radio, Star } from "lucide-react";
 import { flagClass, normalizeNationCode } from "@/lib/flag";
 import { formatPlayerName, formatRoundLabel, isQualifyingRound } from "@/lib/format";
 import { useFollowing } from "@/lib/following";
-import { formatKickoffDisplay, useLocale, useTimeMode } from "@/lib/prefs";
+import { useLocale, useTimeMode } from "@/lib/prefs";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { circuitTone } from "@/lib/circuit-tone";
@@ -473,8 +474,9 @@ export function HomeFixturesCard({
                         return (
                           <Link
                             key={row.key}
+                            prefetch={false}
                             href={row.href}
-                            className="group flex flex-col gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-accent/40 sm:grid sm:grid-cols-[72px_minmax(0,1fr)_20px] sm:items-center sm:gap-3 md:px-4"
+                            className="group flex flex-col gap-1.5 px-3.5 py-2.5 transition-colors hover:bg-accent/40 sm:grid sm:grid-cols-[108px_minmax(0,1fr)_20px] sm:items-center sm:gap-3 md:px-4"
                           >
                             <div className="flex items-center justify-between gap-2 sm:block">
                               {isLive ? (
@@ -495,22 +497,11 @@ export function HomeFixturesCard({
                                   )}
                                 </span>
                               ) : (
-                                (() => {
-                                  const kickoff = formatKickoffDisplay(row.clock, {
-                                    isoDay: activeDay?.iso,
-                                    mode: timeMode,
-                                    hydrated: timeHydrated,
-                                  });
-                                  return (
-                                    <span
-                                      className="mono whitespace-nowrap text-xs font-medium text-muted-foreground"
-                                      title={kickoff.title}
-                                      suppressHydrationWarning
-                                    >
-                                      {kickoff.primary}
-                                    </span>
-                                  );
-                                })()
+                                <KickoffTime
+                                  clock={row.clock}
+                                  date={activeDay?.iso}
+                                  className="text-xs font-medium text-muted-foreground"
+                                />
                               )}
                               <span className="text-[11px] text-muted-foreground sm:hidden">
                                 {group.roundLabel}
@@ -676,7 +667,7 @@ export function HomeFixturesCard({
               ))}
               {alternateDays.length === 0 && (
                 <Button size="sm" variant="outline" asChild>
-                  <Link href="/schedule">Open full tour schedule →</Link>
+                  <Link prefetch={false} href="/schedule">Open full tour schedule →</Link>
                 </Button>
               )}
             </div>
@@ -689,6 +680,7 @@ export function HomeFixturesCard({
             {deduplicatedHeroCount > 0 ? ` · ${deduplicatedHeroCount} live above` : ""}
           </span>
           <Link
+            prefetch={false}
             href={`/schedule?day=${activeDay?.iso ?? ""}`}
             className="font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
@@ -707,6 +699,7 @@ export function HomeFixturesCard({
               </span>
             </span>
             <Link
+              prefetch={false}
               href="/teams/matches"
               className="font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
@@ -719,6 +712,7 @@ export function HomeFixturesCard({
               return (
                 <Link
                   key={row.key}
+                  prefetch={false}
                   href={row.href}
                   className="group flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs transition-colors hover:bg-accent/40"
                 >

@@ -1,0 +1,493 @@
+{
+  "game_title": "YANGGU World Cup 3-Cushion 2026",
+  "player_list": [
+    {
+      "player_no": 283,
+      "total_score": 42,
+      "total_run": 42,
+      "total_inning": 35,
+      "total_average": "1.200",
+      "highrun1": 6,
+      "highrun2": 5,
+      "result": "LOSE",
+      "nick": "M. ZANETTI",
+      "name_en": "Marco ZANETTI",
+      "photo": "https://d10vbuomtgnp40.cloudfront.net/players/2952/eK9lcl8UKHbhecaQpll2.png"
+    },
+    {
+      "player_no": 313,
+      "total_score": 50,
+      "total_run": 50,
+      "total_inning": 35,
+      "total_average": "1.428",
+      "highrun1": 9,
+      "highrun2": 6,
+      "result": "WIN",
+      "nick": "T. TASDEMIR",
+      "name_en": "Tayfun TASDEMIR",
+      "photo": "https://d10vbuomtgnp40.cloudfront.net/players/9/wXuty3XKZhNcPaLPxmdU.png"
+    }
+  ],
+  "set_list": [
+    {
+      "set_no": 1,
+      "innings": [
+        {
+          "no": 1,
+          "players": [
+            {
+              "add_score": 3,
+              "sum_score": 3
+            },
+            {
+              "add_score": 1,
+              "sum_score": 1
+            }
+          ]
+        },
+        {
+          "no": 2,
+          "players": [
+            {
+              "add_score": 4,
+              "sum_score": 7
+            },
+            {
+              "add_score": 0,
+              "sum_score": 1
+            }
+          ]
+        },
+        {
+          "no": 3,
+          "players": [
+            {
+              "add_score": 2,
+              "sum_score": 9
+            },
+            {
+              "add_score": 2,
+              "sum_score": 3
+            }
+          ]
+        },
+        {
+          "no": 4,
+          "players": [
+            {
+              "add_score": 2,
+              "sum_score": 11
+            },
+            {
+              "add_score": 9,
+              "sum_score": 12
+            }
+          ]
+        },
+        {
+          "no": 5,
+          "players": [
+            {
+              "add_score": 3,
+              "sum_score": 14
+            },
+            {
+              "add_score": 0,
+              "sum_score": 12
+            }
+          ]
+        },
+        {
+          "no": 6,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 14
+            },
+            {
+              "add_score": 0,
+              "sum_score": 12
+            }
+          ]
+        },
+        {
+          "no": 7,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 14
+            },
+            {
+              "add_score": 6,
+              "sum_score": 18
+            }
+          ]
+        },
+        {
+          "no": 8,
+          "players": [
+            {
+              "add_score": 4,
+              "sum_score": 18
+            },
+            {
+              "add_score": 1,
+              "sum_score": 19
+            }
+          ]
+        },
+        {
+          "no": 9,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 18
+            },
+            {
+              "add_score": 2,
+              "sum_score": 21
+            }
+          ]
+        },
+        {
+          "no": 10,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 18
+            },
+            {
+              "add_score": 0,
+              "sum_score": 21
+            }
+          ]
+        },
+        {
+          "no": 11,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 19
+            },
+            {
+              "add_score": 3,
+              "sum_score": 24
+            }
+          ]
+        },
+        {
+          "no": 12,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 19
+            },
+            {
+              "add_score": 1,
+              "sum_score": 25
+            }
+          ]
+        },
+        {
+          "no": 13,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 19
+            },
+            {
+              "add_score": 0,
+              "sum_score": 25
+            }
+          ]
+        },
+        {
+          "no": 14,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 19
+            },
+            {
+              "add_score": 0,
+              "sum_score": 25
+            }
+          ]
+        },
+        {
+          "no": 15,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 19
+            },
+            {
+              "add_score": 1,
+              "sum_score": 26
+            }
+          ]
+        },
+        {
+          "no": 16,
+          "players": [
+            {
+              "add_score": 6,
+              "sum_score": 25
+            },
+            {
+              "add_score": 0,
+              "sum_score": 26
+            }
+          ]
+        },
+        {
+          "no": 17,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 25
+            },
+            {
+              "add_score": 2,
+              "sum_score": 28
+            }
+          ]
+        },
+        {
+          "no": 18,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 26
+            },
+            {
+              "add_score": 1,
+              "sum_score": 29
+            }
+          ]
+        },
+        {
+          "no": 19,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 27
+            },
+            {
+              "add_score": 1,
+              "sum_score": 30
+            }
+          ]
+        },
+        {
+          "no": 20,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 27
+            },
+            {
+              "add_score": 1,
+              "sum_score": 31
+            }
+          ]
+        },
+        {
+          "no": 21,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 28
+            },
+            {
+              "add_score": 0,
+              "sum_score": 31
+            }
+          ]
+        },
+        {
+          "no": 22,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 28
+            },
+            {
+              "add_score": 3,
+              "sum_score": 34
+            }
+          ]
+        },
+        {
+          "no": 23,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 29
+            },
+            {
+              "add_score": 2,
+              "sum_score": 36
+            }
+          ]
+        },
+        {
+          "no": 24,
+          "players": [
+            {
+              "add_score": 2,
+              "sum_score": 31
+            },
+            {
+              "add_score": 2,
+              "sum_score": 38
+            }
+          ]
+        },
+        {
+          "no": 25,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 31
+            },
+            {
+              "add_score": 1,
+              "sum_score": 39
+            }
+          ]
+        },
+        {
+          "no": 26,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 31
+            },
+            {
+              "add_score": 1,
+              "sum_score": 40
+            }
+          ]
+        },
+        {
+          "no": 27,
+          "players": [
+            {
+              "add_score": 5,
+              "sum_score": 36
+            },
+            {
+              "add_score": 0,
+              "sum_score": 40
+            }
+          ]
+        },
+        {
+          "no": 28,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 37
+            },
+            {
+              "add_score": 0,
+              "sum_score": 40
+            }
+          ]
+        },
+        {
+          "no": 29,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 37
+            },
+            {
+              "add_score": 0,
+              "sum_score": 40
+            }
+          ]
+        },
+        {
+          "no": 30,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 38
+            },
+            {
+              "add_score": 3,
+              "sum_score": 43
+            }
+          ]
+        },
+        {
+          "no": 31,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 39
+            },
+            {
+              "add_score": 0,
+              "sum_score": 43
+            }
+          ]
+        },
+        {
+          "no": 32,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 40
+            },
+            {
+              "add_score": 0,
+              "sum_score": 43
+            }
+          ]
+        },
+        {
+          "no": 33,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 41
+            },
+            {
+              "add_score": 0,
+              "sum_score": 43
+            }
+          ]
+        },
+        {
+          "no": 34,
+          "players": [
+            {
+              "add_score": 1,
+              "sum_score": 42
+            },
+            {
+              "add_score": 6,
+              "sum_score": 49
+            }
+          ]
+        },
+        {
+          "no": 35,
+          "players": [
+            {
+              "add_score": 0,
+              "sum_score": 42
+            },
+            {
+              "add_score": 1,
+              "sum_score": 50
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

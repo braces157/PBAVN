@@ -186,7 +186,7 @@ export function relativeDay(value: DateLike): string {
 
 /** Inclusive list of day keys from start to end, capped so a long event cannot run away. */
 export function dayKeys(start: DateLike, end: DateLike, cap = 40): string[] {
-  const first = startOfToday(toDate(start) ?? new Date());
+  const first = startOfToday(toDate(start) ?? parseIsoDay(kstDay()) ?? new Date());
   const last = startOfToday(toDate(end) ?? first);
   const keys: string[] = [];
   const cursor = new Date(first.getTime());

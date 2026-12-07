@@ -1,0 +1,44 @@
+{
+  "game": {
+    "status": "playing",
+    "last_player": "40512",
+    "current_player": "40512",
+    "first_attack": "40512",
+    "player1": {
+      "id": "40512",
+      "current_score": "0",
+      "score": "0",
+      "current_score_ext": "0",
+      "score_ext": "0",
+      "innings": "1",
+      "innings_ext": "1",
+      "hr": "0",
+      "hr2": "0",
+      "used_timeouts": "0",
+      "current_attacker": "",
+      "player_change": "undefined"
+    },
+    "player2": {
+      "id": "40408",
+      "current_score": "0",
+      "score": "0",
+      "current_score_ext": "0",
+      "score_ext": "0",
+      "innings": "0",
+      "innings_ext": "0",
+      "hr": "0",
+      "hr2": "0",
+      "used_timeouts": "0",
+      "current_attacker": "",
+      "player_change": "undefined"
+    }
+  },
+  "system": {
+    "timeSmi": "1796475532195",
+    "inning": "0",
+    "extensionInning": "1",
+    "positionStatus": "false",
+    "extensionMode": "false",
+    "changeCnt": "0"
+  }
+}

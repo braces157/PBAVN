@@ -159,52 +159,272 @@ export function useLiveAlerts() {
   return { enabled, toggleAlerts };
 }
 
+export interface KickoffDisplay {
+  /** Backward-compatible display string (`"18:00 KST"` in KST/SSR, `"16:00"` in local mode). */
+  primary: string;
+  /** Bare `HH:MM` in the active timezone (or fallback label when unparseable). */
+  timeOnly: string;
+  /** Short timezone badge for the active display (`"KST"` or viewer local TZ like `"GMT+7"`). */
+  tzShort: string;
+  /** Clock with explicit timezone and optional day-rollover marker (`"22:30 -1d GMT+7"`). */
+  withZone: string;
+  /** Rich tooltip showing Local, KST, and optional Venue time. */
+  title: string;
+  /** Calendar date (`YYYY-MM-DD`) in the active display timezone, if known. */
+  displayDate: string | null;
+  /** Calendar date (`YYYY-MM-DD`) in KST, if known. */
+  kstDate: string | null;
+  /** Day offset of local display date relative to the source schedule day (`-1`, `0`, `+1`). */
+  dayDelta: number;
+  /** True when the displayed time is in KST (or pre-hydration SSR). */
+  isKst: boolean;
+  /** Canonical UTC ISO-8601 instant when resolved. */
+  iso: string | null;
+}
+
+/** Current calendar date in Korea (`Asia/Seoul`), never server/browser UTC. */
+export function kstTodayIso(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+function formatPartsInZone(
+  date: Date,
+  timeZone?: string,
+): { isoDate: string; hm: string; tzShort: string } {
+  const isoDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+  const rawHm = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).format(date);
+  const hm = rawHm.replace(/^24:/, "00:");
+  const tzPart =
+    new Intl.DateTimeFormat(timeZone ? "en-US" : undefined, {
+      timeZone,
+      timeZoneName: "short",
+    })
+      .formatToParts(date)
+      .find((part) => part.type === "timeZoneName")?.value ?? (timeZone === "Asia/Seoul" ? "KST" : "local");
+  const tzShort = timeZone === "Asia/Seoul" ? "KST" : tzPart;
+  return { isoDate, hm, tzShort };
+}
+
+function diffIsoDateDays(baseIso: string, targetIso: string): number {
+  const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseIso);
+  const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(targetIso);
+  if (!a || !b) return 0;
+  const utcA = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));
+  const utcB = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]));
+  return Math.round((utcB - utcA) / 86_400_000);
+}
+
+/** Short label for the viewer's local timezone (e.g. `GMT+7`, `EST`, `CET`). */
+export function getLocalTimeZoneShort(date = new Date()): string {
+  try {
+    return formatPartsInZone(date, undefined).tzShort;
+  } catch {
+    return "Local";
+  }
+}
+
+function parseKstClockToInstant(
+  clock: string | null | undefined,
+  isoDay?: string | null,
+): { instant: Date; kstDate: string; kstHm: string; explicitDay: boolean } | null {
+  const cleaned = (clock ?? "")
+    .trim()
+    .replace(/\s*KST$/i, "")
+    .trim();
+  if (!cleaned) return null;
+
+  const fullMatch = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[\sT]+(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(cleaned);
+  if (fullMatch) {
+    const kstDate = `${fullMatch[1]}-${fullMatch[2].padStart(2, "0")}-${fullMatch[3].padStart(2, "0")}`;
+    const kstHm = `${fullMatch[4].padStart(2, "0")}:${fullMatch[5]}`;
+    const instant = new Date(`${kstDate}T${kstHm}:00+09:00`);
+    if (Number.isNaN(instant.getTime())) return null;
+    return { instant, kstDate, kstHm, explicitDay: true };
+  }
+
+  const hmMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(cleaned);
+  if (hmMatch) {
+    const kstHm = `${hmMatch[1].padStart(2, "0")}:${hmMatch[2]}`;
+    const cleanDay = (isoDay ?? "").trim();
+    const explicitDay = /^\d{4}-\d{2}-\d{2}$/.test(cleanDay);
+    const kstDate = explicitDay ? cleanDay : kstTodayIso();
+    const instant = new Date(`${kstDate}T${kstHm}:00+09:00`);
+    if (Number.isNaN(instant.getTime())) return null;
+    return { instant, kstDate, kstHm, explicitDay };
+  }
+
+  return null;
+}
+
 /**
- * Convert a KST `HH:MM` kickoff string to the visitor's local time (or KST when selected).
+ * Convert a canonical UTC ISO instant or KST `HH:MM` kickoff string to the visitor's
+ * local time (or KST when selected), with optional venue-timezone tooltip context.
  * Safe during SSR: falls back cleanly to `HH:MM KST` before hydration.
  */
 export function formatKickoffDisplay(
-  clock: string | undefined,
-  options: { isoDay?: string; mode: TimeMode; hydrated: boolean },
-): { primary: string; title: string } {
-  const raw = (clock ?? "").trim();
-  const m = /^(\d{1,2}):(\d{2})$/.exec(raw);
-  if (!m) return { primary: raw || "Scheduled", title: raw || "Scheduled" };
-  const hh = m[1].padStart(2, "0");
-  const mm = m[2];
-  const kstLabel = `${hh}:${mm} KST`;
-  if (!options.hydrated) {
-    return { primary: kstLabel, title: kstLabel };
+  clock: string | null | undefined,
+  options: {
+    iso?: string | null;
+    isoDay?: string | null;
+    venueTimeZone?: string | null;
+    mode: TimeMode;
+    hydrated: boolean;
+  },
+): KickoffDisplay {
+  let instant: Date | null = null;
+  let kstDate: string | null = null;
+  let kstHm: string | null = null;
+  const cleanIsoDay = (options.isoDay ?? "").trim();
+  const validIsoDay = /^\d{4}-\d{2}-\d{2}$/.test(cleanIsoDay) ? cleanIsoDay : null;
+
+  if (options.iso) {
+    const parsed = new Date(options.iso);
+    if (!Number.isNaN(parsed.getTime())) {
+      instant = parsed;
+      const kstParts = formatPartsInZone(parsed, "Asia/Seoul");
+      kstDate = kstParts.isoDate;
+      kstHm = kstParts.hm;
+    }
   }
+
+  if (!instant) {
+    const parsedClock = parseKstClockToInstant(clock, validIsoDay);
+    if (parsedClock) {
+      instant = parsedClock.instant;
+      kstDate = parsedClock.kstDate;
+      kstHm = parsedClock.kstHm;
+    }
+  }
+
+  if (!instant || !kstDate || !kstHm) {
+    const fallback = (clock ?? "").trim() || "Scheduled";
+    return {
+      primary: fallback,
+      timeOnly: fallback,
+      tzShort: "",
+      withZone: fallback,
+      title: fallback,
+      displayDate: validIsoDay,
+      kstDate: validIsoDay,
+      dayDelta: 0,
+      isKst: true,
+      iso: null,
+    };
+  }
+
+  const kstLabel = `${kstHm} KST`;
+  const isoString = instant.toISOString();
+
+  let venueParts: { isoDate: string; hm: string; tzShort: string } | null = null;
+  if (options.venueTimeZone) {
+    try {
+      venueParts = formatPartsInZone(instant, options.venueTimeZone);
+    } catch {
+      venueParts = null;
+    }
+  }
+
+  if (!options.hydrated) {
+    const venueNote =
+      venueParts && (venueParts.hm !== kstHm || venueParts.isoDate !== kstDate)
+        ? ` · Venue ${venueParts.isoDate !== kstDate ? `${venueParts.isoDate} ` : ""}${venueParts.hm} ${venueParts.tzShort}`
+        : "";
+    return {
+      primary: kstLabel,
+      timeOnly: kstHm,
+      tzShort: "KST",
+      withZone: kstLabel,
+      title: `${kstLabel}${venueNote}`,
+      displayDate: kstDate,
+      kstDate,
+      dayDelta: 0,
+      isKst: true,
+      iso: isoString,
+    };
+  }
+
   try {
-    const datePart =
-      options.isoDay && /^\d{4}-\d{2}-\d{2}$/.test(options.isoDay)
-        ? options.isoDay
-        : new Date().toISOString().slice(0, 10);
-    const kstDate = new Date(`${datePart}T${hh}:${mm}:00+09:00`);
-    if (Number.isNaN(kstDate.getTime())) return { primary: kstLabel, title: kstLabel };
-    const localHm = new Intl.DateTimeFormat(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(kstDate);
-    const tzShort =
-      new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
-        .formatToParts(kstDate)
-        .find((p) => p.type === "timeZoneName")?.value ?? "local";
-    const isKst = localHm === `${hh}:${mm}` && /KST|GMT\+9|UTC\+9/i.test(tzShort);
+    const local = formatPartsInZone(instant, undefined);
+    const refDay = validIsoDay ?? kstDate;
+    const dayDelta = diffIsoDateDays(refDay, local.isoDate);
+    const isKst =
+      local.hm === kstHm &&
+      local.isoDate === kstDate &&
+      /KST|GMT\+9|UTC\+9/i.test(local.tzShort);
+
+    const kstCrossed = local.isoDate !== kstDate;
+    const localTitle = `${kstCrossed ? `${local.isoDate} ` : ""}${local.hm} ${local.tzShort}`;
+    const kstTitle = `${kstCrossed ? `${kstDate} ` : ""}${kstLabel}`;
+    const venueTitle =
+      venueParts && (venueParts.hm !== kstHm || venueParts.isoDate !== kstDate)
+        ? `Venue ${venueParts.isoDate !== local.isoDate ? `${venueParts.isoDate} ` : ""}${venueParts.hm} ${venueParts.tzShort}`
+        : null;
+
     if (options.mode === "kst" || isKst) {
+      const parts = [kstTitle];
+      if (!isKst) parts.push(localTitle);
+      if (venueTitle && !(venueParts && venueParts.hm === local.hm && venueParts.isoDate === local.isoDate && !isKst)) {
+        parts.push(venueTitle);
+      }
       return {
         primary: kstLabel,
-        title: isKst ? kstLabel : `${kstLabel} (${localHm} ${tzShort})`,
+        timeOnly: kstHm,
+        tzShort: "KST",
+        withZone: kstLabel,
+        title: parts.join(" · "),
+        displayDate: kstDate,
+        kstDate,
+        dayDelta: 0,
+        isKst: true,
+        iso: isoString,
       };
     }
+
+    const parts = [localTitle, kstTitle];
+    if (venueTitle) parts.push(venueTitle);
+    const deltaText = dayDelta !== 0 ? ` ${dayDelta > 0 ? `+${dayDelta}d` : `${dayDelta}d`}` : "";
+
     return {
-      primary: localHm,
-      title: `${localHm} ${tzShort} · ${kstLabel}`,
+      primary: local.hm,
+      timeOnly: local.hm,
+      tzShort: local.tzShort,
+      withZone: `${local.hm}${deltaText} ${local.tzShort}`,
+      title: parts.join(" · "),
+      displayDate: local.isoDate,
+      kstDate,
+      dayDelta,
+      isKst: false,
+      iso: isoString,
     };
   } catch {
-    return { primary: kstLabel, title: kstLabel };
+    return {
+      primary: kstLabel,
+      timeOnly: kstHm,
+      tzShort: "KST",
+      withZone: kstLabel,
+      title: kstLabel,
+      displayDate: kstDate,
+      kstDate,
+      dayDelta: 0,
+      isKst: true,
+      iso: isoString,
+    };
   }
 }
 

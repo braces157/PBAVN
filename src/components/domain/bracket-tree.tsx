@@ -913,10 +913,13 @@ function BracketCard({
         </div>
         {matchDate ? (
           matchDate.clock ? (
-            <span className="inline-flex min-w-0 items-center gap-1 truncate font-mono tabular-nums text-muted-foreground">
-              {matchDate.dateShort ? <span className="shrink-0">{matchDate.dateShort} ·</span> : null}
-              <KickoffTime clock={matchDate.clock} date={matchDate.isoDate} className="text-[10px]" />
-            </span>
+            <KickoffTime
+              clock={matchDate.clock}
+              date={matchDate.isoDate}
+              iso={matchDate.iso}
+              showDate={matchDate.dateShort ? "short" : false}
+              className="min-w-0 truncate text-[10px] text-muted-foreground"
+            />
           ) : (
             <time
               dateTime={matchDate.iso}

@@ -11,14 +11,16 @@
     "build": "next build",
     "start": "next start -p 3100",
     "lint": "tsc --noEmit -p tsconfig.lint.json",
-    "test": "npm run test:parsers && npm run test:match && npm run test:security && npm run test:arch",
+    "test": "npm run test:parsers && npm run test:match && npm run test:security && npm run test:arch && npm run test:umb",
     "test:parsers": "node --experimental-strip-types scripts/test-parsers.mjs",
     "test:match": "node --experimental-strip-types scripts/test-match.mjs",
     "test:security": "node --experimental-strip-types scripts/test-security.mjs",
     "test:arch": "node scripts/test-architecture.mjs",
+    "test:umb": "node --experimental-strip-types scripts/test-umb.mjs",
     "verify": "node scripts/verify-interactions.mjs",
     "refresh-data": "node --experimental-strip-types scripts/refresh-data.mjs && node --experimental-strip-types scripts/build-calendar.mjs",
-    "build-calendar": "node --experimental-strip-types scripts/build-calendar.mjs"
+    "build-calendar": "node --experimental-strip-types scripts/build-calendar.mjs",
+    "build-umb-players": "node --experimental-strip-types scripts/build-umb-players.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

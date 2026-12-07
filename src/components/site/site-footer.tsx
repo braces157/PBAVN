@@ -21,22 +21,22 @@ export function SiteFooter() {
           <p className="mb-3 text-xs font-semibold text-foreground">Circuits</p>
           <ul className="space-y-2 text-xs text-muted-foreground">
             <li>
-              <Link href="/rankings?league=PBA1" className="hover:text-foreground">
+              <Link prefetch={false} href="/rankings?league=PBA1" className="hover:text-foreground">
                 PBA Men&apos;s Tour
               </Link>
             </li>
             <li>
-              <Link href="/rankings?league=LPBA1" className="hover:text-foreground">
+              <Link prefetch={false} href="/rankings?league=LPBA1" className="hover:text-foreground">
                 LPBA Women&apos;s Tour
               </Link>
             </li>
             <li>
-              <Link href="/teams" className="hover:text-foreground">
+              <Link prefetch={false} href="/teams" className="hover:text-foreground">
                 PBA Team League
               </Link>
             </li>
             <li>
-              <Link href="/records" className="hover:text-foreground">
+              <Link prefetch={false} href="/records" className="hover:text-foreground">
                 Season Stat Leaders
               </Link>
             </li>
@@ -47,27 +47,27 @@ export function SiteFooter() {
           <p className="mb-3 text-xs font-semibold text-foreground">Match Day</p>
           <ul className="space-y-2 text-xs text-muted-foreground">
             <li>
-              <Link href="/live" className="hover:text-foreground">
+              <Link prefetch={false} href="/live" className="hover:text-foreground">
                 Live Arena Tables
               </Link>
             </li>
             <li>
-              <Link href="/tournaments" className="hover:text-foreground">
+              <Link prefetch={false} href="/tournaments" className="hover:text-foreground">
                 Tournaments &amp; Draws
               </Link>
             </li>
             <li>
-              <Link href="/schedule" className="hover:text-foreground">
+              <Link prefetch={false} href="/schedule" className="hover:text-foreground">
                 Daily Schedule
               </Link>
             </li>
             <li>
-              <Link href="/players" className="hover:text-foreground">
+              <Link prefetch={false} href="/players" className="hover:text-foreground">
                 Player Directory
               </Link>
             </li>
             <li>
-              <Link href="/compare" className="hover:text-foreground">
+              <Link prefetch={false} href="/compare" className="hover:text-foreground">
                 Head-to-Head Compare
               </Link>
             </li>
@@ -90,13 +90,13 @@ export function SiteFooter() {
             </a>
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-muted-foreground">
-            <Link href="/news" className="hover:text-foreground">
+            <Link prefetch={false} href="/news" className="hover:text-foreground">
               Newsroom
             </Link>
-            <Link href="/about#rules" className="hover:text-foreground">
+            <Link prefetch={false} href="/about#rules" className="hover:text-foreground">
               Fan Guide &amp; Rules
             </Link>
-            <Link href="/about" className="hover:text-foreground">
+            <Link prefetch={false} href="/about" className="hover:text-foreground">
               About
             </Link>
             <a
