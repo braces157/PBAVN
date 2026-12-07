@@ -7,12 +7,12 @@ import { Chip, KeyValue, SectionHeading, Stat } from "@/components/ui/primitives
 export const metadata: Metadata = {
   title: "About",
   description:
-    "What PBA Hub is, which 3-cushion circuits it covers, and where every score and statistic comes from.",
+    "What PBA Hub is, which PBA and UMB 3-cushion circuits it covers, and where every score and statistic comes from.",
   alternates: { canonical: "/about" },
   openGraph: {
     title: "About PBA Hub — 3-Cushion Rules, Circuits & Data Sources",
     description:
-      "What PBA Hub is, how PBA/LPBA/Team League 3-cushion scoring works, and where every score and statistic comes from.",
+      "What PBA Hub is, how PBA/LPBA/Team League and UMB 3-cushion scoring compare, and where every score and statistic comes from.",
     type: "website",
     url: "/about",
   },
@@ -24,6 +24,39 @@ const CIRCUITS = [
   { name: "Dream Tour", code: "PBA2", blurb: "The development tier, where players earn ranking points towards promotion." },
   { name: "Challenge Tour", code: "PBA3", blurb: "The entry tier for newly qualified professionals." },
   { name: "Team League", code: "TLG", blurb: "Franchise competition contesting singles, doubles and mixed-doubles 3-cushion sets across regular rounds plus postseason." },
+  {
+    name: "UMB 3-Cushion",
+    code: "UMB",
+    blurb: "Union Mondiale de Billard international circuit covering 3-Cushion World Cups, World Championships, and National Teams events.",
+  },
+];
+
+const UMB_VS_PBA_RULES = [
+  {
+    rule: "Carom scoring",
+    umb: "1 pt for every valid 3-cushion carom (no 2-point bank shots).",
+    pba: "1 pt standard carom; 2 pts for bank shots (cushion before first object ball), with no miss penalty.",
+  },
+  {
+    rule: "Match format",
+    umb: "Single 30/40-pt races in qualifiers & groups; 50-pt race in World Cup & World Championship knockouts.",
+    pba: "Multi-set play (Best of 4/5/7 to 15 or 11 pts; LPBA 11/9 pts after 25-pt opening rounds).",
+  },
+  {
+    rule: "Equalizing inning",
+    umb: "Equalizing inning applies in group & qualifier races (draws allowed; knockouts played to 50 pts).",
+    pba: "No equalizing inning — a set ends the instant either player reaches the target score.",
+  },
+  {
+    rule: "Tiebreaker",
+    umb: "Penalty shootout from the break formation when knockout matches finish tied (ext_score).",
+    pba: "Sudden-death Shootout (SO) from break formation on 2–2 ties in PBA R128/R64.",
+  },
+  {
+    rule: "Shot clock",
+    umb: "40 seconds per shot with 2 timeouts per match.",
+    pba: "35 seconds per shot with limited timeouts per set.",
+  },
 ];
 
 const ENDPOINTS = [
@@ -56,19 +89,32 @@ const ENDPOINTS = [
   { path: "team.pbatour.org/mob/code_behind/getPlanResultDetail.asp", what: "One bout's per-inning chain as JSON" },
 ];
 
+const UMB_ENDPOINTS = [
+  { path: "billiards.sooplive.com/api/games", what: "UMB tournament catalog (filtered by csc_no != null)" },
+  { path: "billiards.sooplive.com/api/game/{gameNo}/matches", what: "Full UMB tournament stages, match box scores & VOD IDs" },
+  { path: "billiards.sooplive.com/api/match/{matchNo}/record", what: "Per-inning carom breakdown (set_list) from Sept 2024 onward" },
+  { path: "billiards.sooplive.com/api/match/today", what: "Today's scheduled and live UMB matches" },
+  { path: "billiards.sooplive.com/api/match/live", what: "Active official SOOP billiards live broadcast streams" },
+  { path: "umb.cuesco.net/competition/liveScore?idx={cscNo}", what: "Live Cuesco table ID discovery for active UMB events (plain HTTP)" },
+  { path: "umbeu.cueuny.com/tournament/live/webtables/{cscNo}", what: "All-tables live UMB scoreboard grid (plain HTTP)" },
+  { path: "score.cuesco.net/board/getRedisLastData", what: "Real-time Cuesco Redis live table snapshot — current run, turn & timeouts" },
+  { path: "www.umb-carom.org/ranking", what: "Official UMB WorldPlayers ranking table and PDF archive link" },
+];
+
 export default function AboutPage() {
+  const totalEndpoints = ENDPOINTS.length + UMB_ENDPOINTS.length;
   return (
     <>
       <PageHeader
         eyebrow="About"
         title="About PBA Hub"
-        description="Independent scores, brackets, and statistics reader for the Professional Billiards Association."
+        description="Independent scores, brackets, and statistics reader for the Professional Billiards Association and UMB 3-cushion circuits."
       />
 
       <div className="wrap py-6">
         <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
           <div className="bg-card p-5">
-            <Stat label="Circuits covered" value="5" />
+            <Stat label="Circuits covered" value={String(CIRCUITS.length)} />
           </div>
           <div className="bg-card p-5">
             <Stat label="Seasons of history" value="8" />
@@ -77,7 +123,7 @@ export default function AboutPage() {
             <Stat label="Players indexed" value="1,700+" />
           </div>
           <div className="bg-card p-5">
-            <Stat label="Upstream endpoints" value={String(ENDPOINTS.length)} accent />
+            <Stat label="Upstream endpoints" value={String(totalEndpoints)} accent />
           </div>
         </div>
 
@@ -85,7 +131,7 @@ export default function AboutPage() {
           <SectionHeading
             eyebrow="Circuits"
             title="Tour Structure"
-            description="Five distinct 3-cushion competitions governed under the PBA ranking structure."
+            description="Five PBA professional competitions alongside the international UMB 3-cushion circuit."
           />
           <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             {CIRCUITS.map((circuit) => (
@@ -183,13 +229,52 @@ export default function AboutPage() {
               </dl>
             </div>
           </div>
+
+          <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/35 px-5 py-3.5">
+              <div>
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--pba)]">
+                  Cross-tour rules
+                </p>
+                <h3 className="mt-0.5 text-base font-semibold text-foreground">
+                  UMB vs PBA — Rules Comparison
+                </h3>
+              </div>
+              <Link
+                href="/umb"
+                className="inline-flex min-h-9 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline"
+              >
+                Explore UMB Hub →
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-secondary/20 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="w-[160px] px-5 py-2.5">Rule</th>
+                    <th className="px-5 py-2.5">UMB (World Cup / World Championship)</th>
+                    <th className="px-5 py-2.5">PBA / LPBA</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {UMB_VS_PBA_RULES.map((row) => (
+                    <tr key={row.rule} className="align-top">
+                      <td className="px-5 py-3 font-semibold text-foreground">{row.rule}</td>
+                      <td className="px-5 py-3 leading-relaxed text-muted-foreground">{row.umb}</td>
+                      <td className="px-5 py-3 leading-relaxed text-muted-foreground">{row.pba}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <section id="data" className="mt-10 scroll-mt-20">
           <SectionHeading
             eyebrow="Data provenance"
             title="Where the numbers come from"
-            description="All figures are fetched server-side from pbatour.org's public data feeds and scoring terminals."
+            description="All figures are fetched server-side from public PBA, SOOP Billiards, Cuesco, and UMB data feeds."
           />
 
           <div className="mt-4 grid gap-5 lg:grid-cols-[0.9fr_1.1fr] lg:gap-8">
@@ -198,10 +283,10 @@ export default function AboutPage() {
                 Architecture
               </p>
               <dl className="mt-2.5">
-                <KeyValue label="Source">pbatour.org (official)</KeyValue>
+                <KeyValue label="Sources">pbatour.org · SOOP · Cuesco · UMB</KeyValue>
                 <KeyValue label="Transport">Server-side JSON &amp; HTML</KeyValue>
-                <KeyValue label="Cache">30s – 24h per endpoint</KeyValue>
-                <KeyValue label="Normalisation">Season, circuit &amp; naming unified</KeyValue>
+                <KeyValue label="Cache">15s – 24h per endpoint</KeyValue>
+                <KeyValue label="Normalisation">Season, circuit, cross-tour &amp; naming unified</KeyValue>
                 <KeyValue label="Language">English labels, original Korean retained</KeyValue>
               </dl>
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
@@ -209,35 +294,67 @@ export default function AboutPage() {
               </p>
             </div>
 
-            <details className="group overflow-hidden rounded-xl border border-border bg-card">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between bg-secondary/40 px-4 py-3 text-xs font-semibold text-foreground group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
-                <span>Upstream endpoints consumed ({ENDPOINTS.length})</span>
-                <span className="inline-flex items-center gap-1.5 font-normal text-muted-foreground">
-                  <span className="group-open:hidden">Expand</span>
-                  <span className="hidden group-open:inline">Collapse</span>
-                  <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
-                </span>
-              </summary>
-              <div className="max-h-[400px] overflow-y-auto">
-                <table className="stat-table">
-                  <tbody>
-                    {ENDPOINTS.map((endpoint) => (
-                      <tr key={endpoint.path}>
-                        <td className="!text-left">
-                          <code
-                            title={endpoint.path}
-                            className="block max-w-full truncate font-mono text-xs font-medium text-foreground sm:max-w-[460px]"
-                          >
-                            {endpoint.path}
-                          </code>
-                          <span className="mt-0.5 block text-xs text-muted-foreground">{endpoint.what}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
+            <div className="space-y-3">
+              <details className="group overflow-hidden rounded-xl border border-border bg-card">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between bg-secondary/40 px-4 py-3 text-xs font-semibold text-foreground group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
+                  <span>PBA upstream endpoints ({ENDPOINTS.length})</span>
+                  <span className="inline-flex items-center gap-1.5 font-normal text-muted-foreground">
+                    <span className="group-open:hidden">Expand</span>
+                    <span className="hidden group-open:inline">Collapse</span>
+                    <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </span>
+                </summary>
+                <div className="max-h-[360px] overflow-y-auto">
+                  <table className="stat-table">
+                    <tbody>
+                      {ENDPOINTS.map((endpoint) => (
+                        <tr key={endpoint.path}>
+                          <td className="!text-left">
+                            <code
+                              title={endpoint.path}
+                              className="block max-w-full truncate font-mono text-xs font-medium text-foreground sm:max-w-[460px]"
+                            >
+                              {endpoint.path}
+                            </code>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{endpoint.what}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+
+              <details className="group overflow-hidden rounded-xl border border-border bg-card">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between bg-secondary/40 px-4 py-3 text-xs font-semibold text-foreground group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
+                  <span>UMB / SOOP / Cuesco endpoints ({UMB_ENDPOINTS.length})</span>
+                  <span className="inline-flex items-center gap-1.5 font-normal text-muted-foreground">
+                    <span className="group-open:hidden">Expand</span>
+                    <span className="hidden group-open:inline">Collapse</span>
+                    <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </span>
+                </summary>
+                <div className="max-h-[360px] overflow-y-auto">
+                  <table className="stat-table">
+                    <tbody>
+                      {UMB_ENDPOINTS.map((endpoint) => (
+                        <tr key={endpoint.path}>
+                          <td className="!text-left">
+                            <code
+                              title={endpoint.path}
+                              className="block max-w-full truncate font-mono text-xs font-medium text-foreground sm:max-w-[460px]"
+                            >
+                              {endpoint.path}
+                            </code>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">{endpoint.what}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
           </div>
         </section>
 
@@ -246,11 +363,11 @@ export default function AboutPage() {
           <div className="mt-3 max-w-3xl space-y-2.5 text-sm leading-relaxed text-muted-foreground">
             <p>
               PBA Hub is an unofficial, independent 3-cushion scores and statistics platform. The Professional
-              Billiards Association, PBA, LPBA, Dream Tour, Challenge Tour and PBA Team League marks belong to
-              their respective owners.
+              Billiards Association, PBA, LPBA, Dream Tour, Challenge Tour, PBA Team League, Union Mondiale de
+              Billard (UMB), SOOP Billiards, and Cuesco marks belong to their respective owners.
             </p>
             <p>
-              Statistics are reproduced directly from the association&apos;s public data feeds for informational
+              Statistics are reproduced directly from public association and scoring feeds for informational
               purposes.
             </p>
           </div>
@@ -259,12 +376,12 @@ export default function AboutPage() {
         <section className="mt-10">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card p-5">
             <div>
-              <h2 className="text-base font-semibold text-foreground">Official association portal</h2>
+              <h2 className="text-base font-semibold text-foreground">Official association portals</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                Visit pbatour.org for official entry forms, rule books and broadcast announcements.
+                Visit pbatour.org and umb-carom.org for official entry forms, rule books and broadcast announcements.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <a
                 href="https://www.pbatour.org/en/index"
                 target="_blank"
@@ -275,6 +392,22 @@ export default function AboutPage() {
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="sr-only"> (opens in new tab)</span>
               </a>
+              <a
+                href="https://www.umb-carom.org"
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-9"
+              >
+                umb-carom.org
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="sr-only"> (opens in new tab)</span>
+              </a>
+              <Link
+                href="/umb"
+                className="inline-flex min-h-10 items-center rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-9"
+              >
+                UMB Hub
+              </Link>
               <Link
                 href="/schedule"
                 className="inline-flex min-h-10 items-center rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-9"

@@ -19,8 +19,12 @@ import { ArrowRight } from "lucide-react";
 import { DateRail, DateStrip } from "@/components/domain/date-rail";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { Panel, EmptyState, LiveChip, Stat, cn } from "@/components/ui/primitives";
-import { boardSummary, TodayMatches } from "@/components/domain/today-matches";
-import { getDayBoard } from "@/lib/pba/matches-on-day";
+import { TodayMatches, type TodayMatchesBoard } from "@/components/domain/today-matches";
+import { TimeModeToggle } from "@/components/site/kickoff-time";
+import { flagClass } from "@/lib/flag";
+import { getDayBoard, type DayBoard, type MatchState } from "@/lib/pba/matches-on-day";
+import { getUmbTournaments } from "@/lib/umb/service";
+import type { UmbTournament } from "@/lib/umb/types";
 
 export const revalidate = 300;
 
@@ -162,6 +166,10 @@ export default async function SchedulePage({ searchParams }: PageProps) {
       </PageHeader>
 
       <div className="wrap pb-10 pt-5">
+        <Suspense fallback={null}>
+          <ActiveUmbBannerSection />
+        </Suspense>
+
         <div className="mb-3 lg:hidden">
           <DateStrip
             days={railDays}
@@ -192,6 +200,7 @@ export default async function SchedulePage({ searchParams }: PageProps) {
               action={
                 focusDay !== today || seasonCode !== season.SeasonCode ? (
                   <Link
+                    prefetch={false}
                     href={query({ season: season.SeasonCode, day: today })}
                     className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-[32px]"
                   >
@@ -291,6 +300,11 @@ export default async function SchedulePage({ searchParams }: PageProps) {
                     note: "Champions & brackets",
                   },
                   {
+                    href: "/umb/schedule",
+                    label: "UMB Player Schedule",
+                    note: "World Cup & country schedules",
+                  },
+                  {
                     href: "/live",
                     label: "Live match centre",
                     note: "Active scoring tables",
@@ -308,6 +322,7 @@ export default async function SchedulePage({ searchParams }: PageProps) {
                 ].map((item) => (
                   <li key={item.href}>
                     <Link
+                      prefetch={false}
                       href={item.href}
                       className="flex min-h-[40px] items-center justify-between gap-2 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
                     >
@@ -328,11 +343,149 @@ export default async function SchedulePage({ searchParams }: PageProps) {
   );
 }
 
+async function ActiveUmbBannerSection() {
+  const umbCatalog = await getUmbTournaments().catch(() => ({
+    reachable: false,
+    tournaments: [] as UmbTournament[],
+  }));
+  const activeUmbEvents = umbCatalog.tournaments.filter(
+    (tournament) => tournament.status.toUpperCase() === "PLAYING",
+  );
+  if (activeUmbEvents.length === 0) return null;
+  return <ActiveUmbBanner tournaments={activeUmbEvents} />;
+}
+
+function ActiveUmbBanner({ tournaments }: { tournaments: UmbTournament[] }) {
+  const lead = tournaments[0];
+  if (!lead) return null;
+  const title = lead.titleEn || lead.titleKo || `UMB Event #${lead.gameNo}`;
+  const location = [lead.cityEn || lead.cityKo, lead.countryCode].filter(Boolean).join(", ");
+  const range = fmtRange(lead.startDate, lead.endDate);
+  const scheduleHref = "/umb/schedule";
+  const vnHref = "/umb/schedule?country=VN";
+  const krHref = "/umb/schedule?country=KR";
+
+  return (
+    <section
+      aria-label="Active UMB World Tour event"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <LiveChip label="Live UMB" />
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            UMB World Tour
+          </span>
+          {tournaments.length > 1 && (
+            <span className="mono text-[11px] text-muted-foreground">
+              +{tournaments.length - 1} more
+            </span>
+          )}
+        </div>
+        <Link
+          prefetch={false}
+          href={`/umb/tournaments/${lead.gameNo}`}
+          className="mt-1 block truncate text-sm font-semibold text-foreground transition-colors hover:text-[var(--pba)] hover:no-underline sm:text-base"
+        >
+          {title}
+        </Link>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {range}
+          {location && (
+            <>
+              <span className="mx-1.5 text-border">·</span>
+              {location}
+            </>
+          )}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Link
+          prefetch={false}
+          href={vnHref}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
+        >
+          <i className={flagClass("VN")} aria-hidden="true" />
+          <span>VN</span>
+        </Link>
+        <Link
+          prefetch={false}
+          href={krHref}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
+        >
+          <i className={flagClass("KR")} aria-hidden="true" />
+          <span>KR</span>
+        </Link>
+        <Link
+          prefetch={false}
+          href={scheduleHref}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline sm:min-h-[32px]"
+        >
+          <span>UMB Schedule</span>
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function summarizeBoard(board: DayBoard): string {
+  if (board.matches.length === 0) return "0 matches";
+  const count = (value: MatchState) => board.matches.filter((match) => match.state === value).length;
+  const finals = count("final");
+  const live = count("live");
+  const next = count("next");
+  const parts = [
+    finals > 0 ? `${finals} final` : "",
+    live > 0 ? `${live} live` : "",
+    next > 0 ? `${next} scheduled` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function toClientBoard(board: DayBoard): TodayMatchesBoard {
+  return {
+    day: board.day,
+    partial: board.partial,
+    events: board.events.map((event) => ({
+      id: event.id,
+      title: event.title,
+      league: event.league,
+    })),
+    matches: board.matches.map((match) => ({
+      key: match.key,
+      state: match.state,
+      home: match.home,
+      away: match.away,
+      homeMemCode: match.homeMemCode,
+      awayMemCode: match.awayMemCode,
+      homeNation: match.homeNation ?? null,
+      awayNation: match.awayNation ?? null,
+      homeSets: match.homeSets,
+      awaySets: match.awaySets,
+      homeWon: match.homeWon,
+      awayWon: match.awayWon,
+      homeAverage: match.homeAverage,
+      awayAverage: match.awayAverage,
+      homeHighRun: match.homeHighRun,
+      awayHighRun: match.awayHighRun,
+      clock: match.clock,
+      round: match.round,
+      href: match.href,
+      isPointsFormat: match.isPointsFormat,
+      event: match.event
+        ? { id: match.event.id, title: match.event.title, league: match.event.league }
+        : null,
+    })),
+  };
+}
+
 async function DayMatchesPanel({ day, events }: { day: string; events: CalendarEvent[] }) {
   const board = await getDayBoard(day, events);
   return (
-    <Panel title="Matches on this day" meta={boardSummary(board)}>
-      <TodayMatches board={board} />
+    <Panel title="Matches on this day" meta={summarizeBoard(board)} action={<TimeModeToggle compact />}>
+      <TodayMatches board={toClientBoard(board)} />
       {board.partial && (
         <p className="border-t border-border bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300">
           Part of this day could not be read; the list may be incomplete.
@@ -353,6 +506,7 @@ function EventRow({ event, live = false }: { event: CalendarEvent; live?: boolea
 
   return (
     <Link
+      prefetch={false}
       href={`/schedule/${event.id}`}
       className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/50 hover:no-underline"
     >
