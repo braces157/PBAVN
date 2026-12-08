@@ -25,11 +25,13 @@ export function LiveArenaAnalytics({
   playerNames,
   refreshKey,
   freshTick = 0,
+  onBreakerDetected,
 }: {
   pstCode: string;
   playerNames: [string, string];
   refreshKey: string;
   freshTick?: number;
+  onBreakerDetected?: (breaker: number | null) => void;
 }) {
   const [tab, setTab] = useState<AnalyticsTab>("race");
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
@@ -72,6 +74,13 @@ export function LiveArenaAnalytics({
         if (!controller.signal.aborted && data) {
           setDetail(data);
           setError(false);
+          if (onBreakerDetected) {
+            const isLatestSet =
+              !data.latestSetNo ||
+              !data.displaySetNo ||
+              data.displaySetNo === data.latestSetNo;
+            onBreakerDetected(isLatestSet ? (data.innings?.breaker ?? null) : null);
+          }
         }
       })
       .catch((err) => {
@@ -109,6 +118,7 @@ export function LiveArenaAnalytics({
       tone: "text-zinc-900 dark:text-zinc-100",
       values: rows.map((r) => r.sides[0]?.total ?? 0),
       runs: rows.map((r) => (r.sides[0]?.onePoint ?? 0) + (r.sides[0]?.twoPoint ?? 0) * 2),
+      onePoints: rows.map((r) => r.sides[0]?.onePoint ?? 0),
       twoPoints: rows.map((r) => r.sides[0]?.twoPoint ?? 0),
     },
     {
@@ -116,6 +126,7 @@ export function LiveArenaAnalytics({
       tone: "text-red-700 dark:text-red-400",
       values: rows.map((r) => r.sides[1]?.total ?? 0),
       runs: rows.map((r) => (r.sides[1]?.onePoint ?? 0) + (r.sides[1]?.twoPoint ?? 0) * 2),
+      onePoints: rows.map((r) => r.sides[1]?.onePoint ?? 0),
       twoPoints: rows.map((r) => r.sides[1]?.twoPoint ?? 0),
     },
   ];

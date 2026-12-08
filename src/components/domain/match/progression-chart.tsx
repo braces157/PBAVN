@@ -51,9 +51,102 @@ export interface ProgressionSeries {
   values: number[];
   /** Optional points scored per inning (used for `+run` tooltip & high-run markers). */
   runs?: number[];
+  /** Optional 1-point shots per inning (derived from `runs - 2 * twoPoints` when omitted). */
+  onePoints?: number[];
   /** Optional 2-point bank shots per inning (used for `2P` badge & gold markers). */
   twoPoints?: number[];
   tone?: string;
+}
+
+interface InningShotDetail {
+  prev: number;
+  val: number;
+  run: number;
+  ones: number;
+  banks: number;
+  shots: Array<1 | 2>;
+}
+
+const MAX_SHOT_CHIPS = 10;
+
+function getInningShotDetail(line: ProgressionSeries, idx: number): InningShotDetail {
+  const val = line.values[idx] ?? line.values.at(-1) ?? 0;
+  const prev = idx > 0 ? (line.values[idx - 1] ?? 0) : 0;
+  const run = line.runs ? (line.runs[idx] ?? 0) : Math.max(0, val - prev);
+  const banks = Math.max(0, line.twoPoints?.[idx] ?? 0);
+  const ones =
+    line.onePoints !== undefined
+      ? Math.max(0, line.onePoints[idx] ?? 0)
+      : Math.max(0, run - banks * 2);
+  const shots: Array<1 | 2> = [
+    ...Array.from<1>({ length: ones }).fill(1),
+    ...Array.from<2>({ length: banks }).fill(2),
+  ];
+  return { prev, val, run, ones, banks, shots };
+}
+
+function ShotChips({
+  detail,
+  compact = false,
+}: {
+  detail: InningShotDetail;
+  compact?: boolean;
+}) {
+  if (detail.run <= 0) {
+    return (
+      <span className="mono text-[10px] text-muted-foreground/80">
+        Miss
+      </span>
+    );
+  }
+
+  const totalShots = detail.shots.length;
+  if (totalShots === 0) {
+    return (
+      <span className="mono text-[10px] font-medium text-muted-foreground">
+        +{detail.run} pts
+      </span>
+    );
+  }
+
+  const visible = detail.shots.slice(0, MAX_SHOT_CHIPS);
+  const overflow = totalShots - visible.length;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {visible.map((pts, i) =>
+        pts === 2 ? (
+          <span
+            key={i}
+            className={cn(
+              "mono inline-flex items-center justify-center rounded border border-amber-500/45 bg-amber-500/15 font-bold leading-none text-amber-800 dark:text-amber-300",
+              compact ? "px-1 py-0.5 text-[9.5px]" : "px-1.5 py-0.5 text-[10px]",
+            )}
+          >
+            2P
+          </span>
+        ) : (
+          <span
+            key={i}
+            className={cn(
+              "mono inline-flex items-center justify-center rounded border border-border bg-secondary/80 font-semibold leading-none text-foreground/90",
+              compact ? "px-1 py-0.5 text-[9.5px]" : "px-1.5 py-0.5 text-[10px]",
+            )}
+          >
+            1P
+          </span>
+        ),
+      )}
+      {overflow > 0 && (
+        <span className="mono text-[10px] font-medium text-muted-foreground">
+          +{overflow}
+        </span>
+      )}
+      <span className="mono ml-0.5 text-[10px] text-muted-foreground">
+        {totalShots === 1 ? "1 shot" : `${totalShots} shots`}
+      </span>
+    </div>
+  );
 }
 
 function diamondPoints(cx: number, cy: number, r: number): string {
@@ -166,6 +259,11 @@ export function ProgressionChart({
 
   const inspected = activeInning !== null ? activeInning : null;
   const inspectedIdx = inspected !== null ? inspected - 1 : null;
+  const inspectedDetails =
+    inspectedIdx !== null ? series.map((line) => getInningShotDetail(line, inspectedIdx)) : null;
+  const inspectedXPct = inspected !== null ? (x(inspected) / WIDTH) * 100 : 0;
+  const tooltipOnLeft = inspectedXPct > 55;
+  const highlightBandWidth = Math.max(14, Math.min(36, innerWidth / Math.max(totalInnings, 1)));
 
   return (
     <figure className="mt-1 rounded-lg border border-border bg-secondary/35 p-3">
@@ -180,19 +278,10 @@ export function ProgressionChart({
           </span>
           {series.map((line, index) => {
             const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
-            const val =
-              inspectedIdx !== null
-                ? (line.values[inspectedIdx] ?? line.values.at(-1) ?? 0)
-                : (line.values.at(-1) ?? 0);
-            const run =
-              inspectedIdx !== null
-                ? line.runs
-                  ? (line.runs[inspectedIdx] ?? 0)
-                  : inspectedIdx === 0
-                    ? val
-                    : Math.max(0, val - (line.values[inspectedIdx - 1] ?? 0))
-                : null;
-            const banks = inspectedIdx !== null ? (line.twoPoints?.[inspectedIdx] ?? 0) : 0;
+            const detail = inspectedDetails?.[index] ?? null;
+            const val = detail ? detail.val : (line.values.at(-1) ?? 0);
+            const run = detail ? detail.run : null;
+            const banks = detail ? detail.banks : 0;
             return (
               <span key={`${line.name}-${index}`} className="inline-flex items-center gap-1.5">
                 <span className={cn("inline-block size-2 shrink-0 rounded-full", visual.ballDot)} aria-hidden="true" />
@@ -220,6 +309,28 @@ export function ProgressionChart({
           </span>
         )}
       </div>
+
+      {/* Compact mobile shot breakdown strip (shown when tapping an inning on <sm screens) */}
+      {inspected !== null && inspectedDetails && (
+        <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/80 bg-card/85 px-2.5 py-2 sm:hidden">
+          {series.map((line, index) => {
+            const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+            const detail = inspectedDetails[index];
+            return (
+              <div key={`m-shot-${line.name}-${index}`} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 text-[11px]">
+                  <span className={cn("inline-block size-1.5 shrink-0 rounded-full", visual.ballDot)} aria-hidden="true" />
+                  <span className={cn("font-semibold", line.tone ?? visual.text)}>{line.name}</span>
+                  <span className="mono text-[10px] tabular-nums text-muted-foreground">
+                    {detail.prev}→{detail.val}
+                  </span>
+                </span>
+                <ShotChips detail={detail} compact />
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Plot container: crisp HTML Y-axis (>=11px on mobile) + interactive SVG step chart */}
       <div className="flex items-stretch gap-2">
@@ -252,6 +363,65 @@ export function ProgressionChart({
             >
               Target {target}
             </span>
+          )}
+
+          {/* Floating per-inning shot breakdown tooltip on desktop/tablet hover & focus */}
+          {inspected !== null && inspectedDetails && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1.5 z-20 hidden w-max min-w-[208px] max-w-[280px] rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg ring-1 ring-black/5 backdrop-blur-md sm:block dark:ring-white/10"
+              style={
+                tooltipOnLeft
+                  ? { right: `calc(${(100 - inspectedXPct).toFixed(2)}% + 12px)` }
+                  : { left: `calc(${inspectedXPct.toFixed(2)}% + 12px)` }
+              }
+            >
+              <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-border/70 pb-1">
+                <span className="mono text-[11px] font-bold text-foreground">
+                  Inning {inspected}
+                </span>
+                <span className="mono text-[10px] text-muted-foreground">
+                  {inspected} / {totalInnings}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {series.map((line, index) => {
+                  const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+                  const detail = inspectedDetails[index];
+                  return (
+                    <div key={`tip-${line.name}-${index}`} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <span
+                            className={cn("inline-block size-2 shrink-0 rounded-full", visual.ballDot)}
+                          />
+                          <span className={cn("truncate font-semibold", line.tone ?? visual.text)}>
+                            {line.name}
+                          </span>
+                        </span>
+                        <span className="mono inline-flex shrink-0 items-center gap-1.5 tabular-nums">
+                          <span className="text-[10px] text-muted-foreground">
+                            {detail.prev}→{detail.val}
+                          </span>
+                          <span
+                            className={
+                              detail.run > 0
+                                ? "font-bold text-foreground"
+                                : "text-muted-foreground"
+                            }
+                          >
+                            +{detail.run}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="pl-3.5">
+                        <ShotChips detail={detail} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           <svg
@@ -288,18 +458,31 @@ export function ProgressionChart({
               />
             )}
 
-            {/* Vertical hover/focus crosshair */}
+            {/* Vertical hover/focus highlight band & crosshair */}
             {inspected !== null && (
-              <line
-                x1={x(inspected)}
-                x2={x(inspected)}
-                y1={PAD.top - 4}
-                y2={HEIGHT - PAD.bottom}
-                stroke="currentColor"
-                className="text-foreground/35"
-                strokeWidth={1.25}
-                strokeDasharray="2 2"
-              />
+              <>
+                <rect
+                  x={Math.max(PAD.left, x(inspected) - highlightBandWidth / 2)}
+                  y={PAD.top - 4}
+                  width={Math.min(
+                    highlightBandWidth,
+                    WIDTH - PAD.right - Math.max(PAD.left, x(inspected) - highlightBandWidth / 2),
+                  )}
+                  height={HEIGHT - PAD.bottom - (PAD.top - 4)}
+                  rx={3}
+                  className="fill-foreground/[0.045] dark:fill-foreground/[0.06]"
+                />
+                <line
+                  x1={x(inspected)}
+                  x2={x(inspected)}
+                  y1={PAD.top - 4}
+                  y2={HEIGHT - PAD.bottom}
+                  stroke="currentColor"
+                  className="text-foreground/35"
+                  strokeWidth={1.25}
+                  strokeDasharray="2 2"
+                />
+              </>
             )}
 
             {/* Step paths: solid White Ball (P1) vs dashed Red Ball (P2) */}
@@ -376,12 +559,66 @@ export function ProgressionChart({
               );
             })}
 
+            {/* Highlighted vertical step & per-shot pips on inspected inning */}
+            {inspected !== null &&
+              inspectedDetails &&
+              series.map((line, index) => {
+                const detail = inspectedDetails[index];
+                if (detail.run <= 0 || detail.val <= detail.prev) return null;
+                const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+                const cx = x(inspected);
+                const yStart = y(detail.prev);
+                const yEnd = y(detail.val);
+                let running = detail.prev;
+                const showPips = detail.shots.length > 1 && detail.shots.length <= 15;
+                return (
+                  <g key={`step-shots-${index}`}>
+                    <line
+                      x1={cx}
+                      x2={cx}
+                      y1={yStart}
+                      y2={yEnd}
+                      strokeWidth={3.25}
+                      strokeLinecap="round"
+                      className={visual.stroke}
+                    />
+                    {showPips &&
+                      detail.shots.slice(0, -1).map((pts, shotIdx) => {
+                        running += pts;
+                        const py = y(running);
+                        return pts === 2 ? (
+                          <polygon
+                            key={`pip-${index}-${shotIdx}`}
+                            points={diamondPoints(cx, py, 3)}
+                            strokeWidth={1}
+                            className="fill-amber-500 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
+                          />
+                        ) : (
+                          <circle
+                            key={`pip-${index}-${shotIdx}`}
+                            cx={cx}
+                            cy={py}
+                            r={2.1}
+                            strokeWidth={1}
+                            className={visual.marker}
+                          />
+                        );
+                      })}
+                  </g>
+                );
+              })}
+
             {/* Highlighted crosshair markers on inspected inning */}
             {inspected !== null &&
               inspectedIdx !== null &&
               series.map((line, index) => {
                 const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
                 const val = line.values[inspectedIdx] ?? line.values.at(-1) ?? 0;
+                const banks = line.twoPoints?.[inspectedIdx] ?? 0;
+                const markerClass =
+                  banks > 0
+                    ? "fill-amber-500 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
+                    : visual.marker;
                 const cx = x(inspected);
                 const cy = y(val);
                 return index === 1 ? (
@@ -389,7 +626,7 @@ export function ProgressionChart({
                     key={`active-${index}`}
                     points={diamondPoints(cx, cy, 5.6)}
                     strokeWidth={1.75}
-                    className={visual.marker}
+                    className={markerClass}
                   />
                 ) : (
                   <circle
@@ -398,7 +635,7 @@ export function ProgressionChart({
                     cy={cy}
                     r={5}
                     strokeWidth={2}
-                    className={visual.marker}
+                    className={markerClass}
                   />
                 );
               })}
