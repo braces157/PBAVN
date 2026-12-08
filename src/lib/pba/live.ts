@@ -46,6 +46,8 @@ export interface LiveSide {
   logo?: string | null;
   /** True when this side broke first in the current set (`선공`). */
   broke?: boolean;
+  /** True when this side has already won the latest set. */
+  won?: boolean;
 }
 
 /** Which feed answered, so the page can say where the numbers come from. */
@@ -344,6 +346,7 @@ function toLiveMatch(
         ? { currentRun: cardSide.currentRun }
         : {}),
       ...(side.broke ? { broke: true } : {}),
+      ...(side.won ? { won: true } : {}),
     };
   });
 

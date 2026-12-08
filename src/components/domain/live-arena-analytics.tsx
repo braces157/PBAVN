@@ -31,7 +31,7 @@ export function LiveArenaAnalytics({
   playerNames: [string, string];
   refreshKey: string;
   freshTick?: number;
-  onBreakerDetected?: (breaker: number | null) => void;
+  onBreakerDetected?: (breaker: number | null, setNo: number) => void;
 }) {
   const [tab, setTab] = useState<AnalyticsTab>("race");
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
@@ -79,7 +79,10 @@ export function LiveArenaAnalytics({
               !data.latestSetNo ||
               !data.displaySetNo ||
               data.displaySetNo === data.latestSetNo;
-            onBreakerDetected(isLatestSet ? (data.innings?.breaker ?? null) : null);
+            if (isLatestSet) {
+              const setNo = data.displaySetNo || data.latestSetNo || 0;
+              onBreakerDetected(data.innings?.breaker ?? null, setNo);
+            }
           }
         }
       })

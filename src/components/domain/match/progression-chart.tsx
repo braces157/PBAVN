@@ -95,7 +95,7 @@ function ShotChips({
   if (detail.run <= 0) {
     return (
       <span className="mono text-[10px] text-muted-foreground/80">
-        Miss
+        No score
       </span>
     );
   }
@@ -295,6 +295,20 @@ export function ProgressionChart({
                       </span>
                     )}
                     <span className="text-muted-foreground">({val})</span>
+                    {detail && (
+                      <span className="sr-only">
+                        {detail.run <= 0
+                          ? ", no score"
+                          : detail.shots.length > 0
+                            ? `, ${detail.shots.length} ${detail.shots.length === 1 ? "shot" : "shots"} (${[
+                                detail.ones > 0 ? `${detail.ones} one-point` : "",
+                                detail.banks > 0 ? `${detail.banks} two-point bank` : "",
+                              ]
+                                .filter(Boolean)
+                                .join(", ")})`
+                            : ""}
+                      </span>
+                    )}
                   </span>
                 ) : (
                   <span className="mono font-semibold tabular-nums text-foreground">{val}</span>

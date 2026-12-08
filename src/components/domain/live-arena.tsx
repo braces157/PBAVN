@@ -161,7 +161,11 @@ export function LiveArena({
   const [followingOnly, setFollowingOnly] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [elapsedSec, setElapsedSec] = useState<number | null>(null);
-  const [detailBreaker, setDetailBreaker] = useState<{ pstCode: string; breaker: number | null } | null>(null);
+  const [detailBreaker, setDetailBreaker] = useState<{
+    pstCode: string;
+    setNo: number;
+    breaker: number | null;
+  } | null>(null);
   const lastSyncMsRef = useRef<number>(0);
   const prevScoresRef = useRef<Map<string, string>>(new Map());
 
@@ -334,14 +338,18 @@ export function LiveArena({
   const activeTablePlayers = activeIsTeam ? active?.players ?? [] : [];
   const liveSetColNo = active ? active.latestSet.setNo || active.completedSets.length + 1 : 1;
   const breakerForActive =
-    active?.pstCode && detailBreaker?.pstCode === active.pstCode ? detailBreaker.breaker : null;
+    active?.pstCode &&
+    detailBreaker?.pstCode === active.pstCode &&
+    detailBreaker.setNo === active.latestSet.setNo
+      ? detailBreaker.breaker
+      : null;
   const activePlayerSide: 0 | 1 | null = active
     ? active.activeSide ?? inferActiveLiveSide(active.sides, breakerForActive)
     : null;
   const handleBreakerDetected = useCallback(
-    (breaker: number | null) => {
+    (breaker: number | null, setNo: number) => {
       if (!active?.pstCode) return;
-      setDetailBreaker({ pstCode: active.pstCode, breaker });
+      setDetailBreaker({ pstCode: active.pstCode, setNo, breaker });
     },
     [active?.pstCode],
   );
