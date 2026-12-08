@@ -30,6 +30,7 @@ import { formatPlayerName } from "@/lib/format";
 import { useFollowing } from "@/lib/following";
 import { formatKickoffDisplay, playScoreChime, useLocale, useTimeMode } from "@/lib/prefs";
 import { RollingNumber } from "@/components/ui/rolling-number";
+import { PlayerAvatar, TeamLogo } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LiveArenaAnalytics } from "./live-arena-analytics";
@@ -145,12 +146,15 @@ export function LiveArena({
   }, []);
 
   useEffect(() => {
+    let active = true;
     setRefreshing(isLiveFeedRefreshing());
     const cached = getCachedLiveFeed();
+    const initialTs = parseLiveTimestamp(initial.fetchedAt);
     if (
       cached &&
       cached.reachable !== false &&
-      parseLiveTimestamp(cached.fetchedAt) >= parseLiveTimestamp(initial.fetchedAt)
+      (parseLiveTimestamp(cached.fetchedAt) >= initialTs ||
+        (initial.matches.length === 0 && cached.matches.length > 0))
     ) {
       setFeed(cached);
     } else {
@@ -167,9 +171,18 @@ export function LiveArena({
       });
     });
     const unsubRefreshing = subscribeLiveRefreshing(setRefreshing);
-    void fetchSharedLiveFeed();
+    void fetchSharedLiveFeed({ force: true }).then((data) => {
+      if (!active || !data || data.reachable === false) return;
+      if (
+        parseLiveTimestamp(data.fetchedAt) >= initialTs ||
+        (initial.matches.length === 0 && data.matches.length > 0)
+      ) {
+        setFeed(data);
+      }
+    });
 
     return () => {
+      active = false;
       unsubFeed();
       unsubRefreshing();
     };
@@ -496,18 +509,50 @@ export function LiveArena({
                       <span className="mono">{m.latestSet.setNo > 0 ? `Set ${m.latestSet.setNo}` : "In Play"}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-medium">
-                        {displaySideName(a?.name, isTeam, "Player 1")}
+                      <span className="flex min-w-0 items-center gap-2">
+                        {isTeam ? (
+                          <TeamLogo
+                            src={a?.logo}
+                            name={displaySideName(a?.name, isTeam, "Player 1")}
+                            size="xs"
+                          />
+                        ) : (
+                          <PlayerAvatar
+                            src={a?.photo}
+                            name={displaySideName(a?.name, isTeam, "Player 1")}
+                            size="xs"
+                            className="border-zinc-700 bg-zinc-800 text-zinc-300"
+                          />
+                        )}
+                        <span className="truncate font-medium">
+                          {displaySideName(a?.name, isTeam, "Player 1")}
+                        </span>
                       </span>
-                      <span className="mono font-semibold text-white">
+                      <span className="mono shrink-0 font-semibold text-white">
                         {pA} <span className="text-xs font-normal text-zinc-400">({sA})</span>
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate font-medium">
-                        {displaySideName(b?.name, isTeam, "Player 2")}
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-sm">
+                      <span className="flex min-w-0 items-center gap-2">
+                        {isTeam ? (
+                          <TeamLogo
+                            src={b?.logo}
+                            name={displaySideName(b?.name, isTeam, "Player 2")}
+                            size="xs"
+                          />
+                        ) : (
+                          <PlayerAvatar
+                            src={b?.photo}
+                            name={displaySideName(b?.name, isTeam, "Player 2")}
+                            size="xs"
+                            className="border-zinc-700 bg-zinc-800 text-zinc-300"
+                          />
+                        )}
+                        <span className="truncate font-medium">
+                          {displaySideName(b?.name, isTeam, "Player 2")}
+                        </span>
                       </span>
-                      <span className="mono font-semibold text-white">
+                      <span className="mono shrink-0 font-semibold text-white">
                         {pB} <span className="text-xs font-normal text-zinc-400">({sB})</span>
                       </span>
                     </div>
@@ -615,27 +660,42 @@ export function LiveArena({
                     </div>
                   </div>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-5">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                        <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
-                        <span className="truncate">{displaySideName(sA?.name, isTeam, "Player 1")}</span>
-                      </div>
-                      {isTeam && m.players?.[0] && (
-                        <div className="truncate text-[11px] font-medium text-muted-foreground">
-                          {formatBoutPlayers(m.players[0])}
-                        </div>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {isTeam ? (
+                        <TeamLogo
+                          src={sA?.logo}
+                          name={displaySideName(sA?.name, isTeam, "Player 1")}
+                          size="sm"
+                        />
+                      ) : (
+                        <PlayerAvatar
+                          src={sA?.photo}
+                          name={displaySideName(sA?.name, isTeam, "Player 1")}
+                          size="sm"
+                        />
                       )}
-                      <div className="mono mt-0.5 text-[11px] text-muted-foreground">
-                        Sets {setA}
-                        {sA?.innings != null && (
-                          <>
-                            {" · "}
-                            {sA.innings}{" "}
-                            <abbr title="Innings" className="cursor-help no-underline">
-                              inn
-                            </abbr>
-                          </>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                          <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
+                          <span className="truncate">{displaySideName(sA?.name, isTeam, "Player 1")}</span>
+                        </div>
+                        {isTeam && m.players?.[0] && (
+                          <div className="truncate text-[11px] font-medium text-muted-foreground">
+                            {formatBoutPlayers(m.players[0])}
+                          </div>
                         )}
+                        <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                          Sets {setA}
+                          {sA?.innings != null && (
+                            <>
+                              {" · "}
+                              {sA.innings}{" "}
+                              <abbr title="Innings" className="cursor-help no-underline">
+                                inn
+                              </abbr>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <div className="mono inline-flex items-center gap-2 text-2xl font-bold">
@@ -658,28 +718,43 @@ export function LiveArena({
                         <RollingNumber value={pB} />
                       </span>
                     </div>
-                    <div className="min-w-0 text-right">
-                      <div className="flex items-center justify-end gap-1.5 text-base font-semibold text-red-700 dark:text-red-400">
-                        <span className="truncate">{displaySideName(sB?.name, isTeam, "Player 2")}</span>
-                        <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
-                      </div>
-                      {isTeam && m.players?.[1] && (
-                        <div className="truncate text-[11px] font-medium text-muted-foreground">
-                          {formatBoutPlayers(m.players[1])}
+                    <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
+                      <div className="min-w-0">
+                        <div className="flex items-center justify-end gap-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+                          <span className="truncate">{displaySideName(sB?.name, isTeam, "Player 2")}</span>
+                          <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
                         </div>
-                      )}
-                      <div className="mono mt-0.5 text-[11px] text-muted-foreground">
-                        Sets {setB}
-                        {sB?.innings != null && (
-                          <>
-                            {" · "}
-                            {sB.innings}{" "}
-                            <abbr title="Innings" className="cursor-help no-underline">
-                              inn
-                            </abbr>
-                          </>
+                        {isTeam && m.players?.[1] && (
+                          <div className="truncate text-[11px] font-medium text-muted-foreground">
+                            {formatBoutPlayers(m.players[1])}
+                          </div>
                         )}
+                        <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                          Sets {setB}
+                          {sB?.innings != null && (
+                            <>
+                              {" · "}
+                              {sB.innings}{" "}
+                              <abbr title="Innings" className="cursor-help no-underline">
+                                inn
+                              </abbr>
+                            </>
+                          )}
+                        </div>
                       </div>
+                      {isTeam ? (
+                        <TeamLogo
+                          src={sB?.logo}
+                          name={displaySideName(sB?.name, isTeam, "Player 2")}
+                          size="sm"
+                        />
+                      ) : (
+                        <PlayerAvatar
+                          src={sB?.photo}
+                          name={displaySideName(sB?.name, isTeam, "Player 2")}
+                          size="sm"
+                        />
+                      )}
                     </div>
                   </div>
                 </Card>
@@ -727,55 +802,71 @@ export function LiveArena({
             </div>
 
             <div className="grid grid-cols-1 items-center gap-5 border-b border-border px-6 py-7 text-center sm:grid-cols-[1fr_auto_1fr] sm:text-left">
-              <div className="flex min-w-0 flex-col items-center gap-1 sm:items-start">
-                <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-100">
-                  <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
-                  {sideA?.memCode ? (
-                    <Link
-                      href={`/players/${encodeURIComponent(sideA.memCode)}`}
-                      className="truncate transition-colors hover:text-[var(--pba)] hover:underline"
-                    >
-                      {activeNameA}
-                    </Link>
-                  ) : (
-                    <span className="truncate">{activeNameA}</span>
-                  )}
-                </h2>
-                {activeTablePlayers[0] && (
-                  <span className="text-xs font-medium text-foreground/85">
-                    On table: {formatBoutPlayers(activeTablePlayers[0])}
-                  </span>
+              <div className="flex min-w-0 items-center justify-center gap-3.5 sm:justify-start">
+                {activeIsTeam ? (
+                  <TeamLogo src={sideA?.logo} name={activeNameA} size="lg" />
+                ) : sideA?.memCode ? (
+                  <Link
+                    href={`/players/${encodeURIComponent(sideA.memCode)}`}
+                    aria-label={activeNameA}
+                    tabIndex={-1}
+                    className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
+                  >
+                    <PlayerAvatar src={sideA.photo} name={activeNameA} size="lg" />
+                  </Link>
+                ) : (
+                  <PlayerAvatar src={sideA?.photo} name={activeNameA} size="lg" />
                 )}
-                <span className="mono text-xs text-muted-foreground">
-                  Sets won: <strong className="text-foreground">{setsA}</strong>
-                  {sideA?.innings != null && (
-                    <>
-                      {" · "}
-                      {sideA.innings}{" "}
-                      <abbr title="Innings" className="cursor-help no-underline">
-                        inn
-                      </abbr>
-                    </>
+                <div className="flex min-w-0 flex-col items-start gap-1">
+                  <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-100">
+                    <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
+                    {sideA?.memCode ? (
+                      <Link
+                        href={`/players/${encodeURIComponent(sideA.memCode)}`}
+                        className="truncate transition-colors hover:text-[var(--pba)] hover:underline"
+                      >
+                        {activeNameA}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{activeNameA}</span>
+                    )}
+                  </h2>
+                  {activeTablePlayers[0] && (
+                    <span className="text-xs font-medium text-foreground/85">
+                      On table: {formatBoutPlayers(activeTablePlayers[0])}
+                    </span>
                   )}
-                  {sideA?.average != null && (
-                    <>
-                      {" · "}
-                      <abbr title="Points per inning (Average)" className="cursor-help no-underline">
-                        AVG
-                      </abbr>{" "}
-                      {sideA.average.toFixed(3)}
-                    </>
-                  )}
-                  {sideA?.highRun != null && (
-                    <>
-                      {" · "}
-                      <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
-                        HR
-                      </abbr>{" "}
-                      {sideA.highRun}
-                    </>
-                  )}
-                </span>
+                  <span className="mono text-xs text-muted-foreground">
+                    Sets won: <strong className="text-foreground">{setsA}</strong>
+                    {sideA?.innings != null && (
+                      <>
+                        {" · "}
+                        {sideA.innings}{" "}
+                        <abbr title="Innings" className="cursor-help no-underline">
+                          inn
+                        </abbr>
+                      </>
+                    )}
+                    {sideA?.average != null && (
+                      <>
+                        {" · "}
+                        <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+                          AVG
+                        </abbr>{" "}
+                        {sideA.average.toFixed(3)}
+                      </>
+                    )}
+                    {sideA?.highRun != null && (
+                      <>
+                        {" · "}
+                        <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
+                          HR
+                        </abbr>{" "}
+                        {sideA.highRun}
+                      </>
+                    )}
+                  </span>
+                </div>
               </div>
 
               <div className="flex flex-col items-center gap-1.5">
@@ -805,55 +896,71 @@ export function LiveArena({
                 </span>
               </div>
 
-              <div className="flex min-w-0 flex-col items-center gap-1 sm:items-end sm:text-right">
-                <h2 className="flex max-w-full items-center justify-end gap-2 text-xl font-semibold tracking-tight text-red-700 sm:text-2xl dark:text-red-400">
-                  {sideB?.memCode ? (
-                    <Link
-                      href={`/players/${encodeURIComponent(sideB.memCode)}`}
-                      className="truncate transition-colors hover:underline"
-                    >
-                      {activeNameB}
-                    </Link>
-                  ) : (
-                    <span className="truncate">{activeNameB}</span>
-                  )}
-                  <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
-                </h2>
-                {activeTablePlayers[1] && (
-                  <span className="text-xs font-medium text-foreground/85">
-                    On table: {formatBoutPlayers(activeTablePlayers[1])}
-                  </span>
+              <div className="flex min-w-0 items-center justify-center gap-3.5 sm:flex-row-reverse sm:justify-start">
+                {activeIsTeam ? (
+                  <TeamLogo src={sideB?.logo} name={activeNameB} size="lg" />
+                ) : sideB?.memCode ? (
+                  <Link
+                    href={`/players/${encodeURIComponent(sideB.memCode)}`}
+                    aria-label={activeNameB}
+                    tabIndex={-1}
+                    className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
+                  >
+                    <PlayerAvatar src={sideB.photo} name={activeNameB} size="lg" />
+                  </Link>
+                ) : (
+                  <PlayerAvatar src={sideB?.photo} name={activeNameB} size="lg" />
                 )}
-                <span className="mono text-xs text-muted-foreground">
-                  Sets won: <strong className="text-foreground">{setsB}</strong>
-                  {sideB?.innings != null && (
-                    <>
-                      {" · "}
-                      {sideB.innings}{" "}
-                      <abbr title="Innings" className="cursor-help no-underline">
-                        inn
-                      </abbr>
-                    </>
+                <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end sm:text-right">
+                  <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-red-700 sm:justify-end sm:text-2xl dark:text-red-400">
+                    {sideB?.memCode ? (
+                      <Link
+                        href={`/players/${encodeURIComponent(sideB.memCode)}`}
+                        className="truncate transition-colors hover:underline"
+                      >
+                        {activeNameB}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{activeNameB}</span>
+                    )}
+                    <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
+                  </h2>
+                  {activeTablePlayers[1] && (
+                    <span className="text-xs font-medium text-foreground/85">
+                      On table: {formatBoutPlayers(activeTablePlayers[1])}
+                    </span>
                   )}
-                  {sideB?.average != null && (
-                    <>
-                      {" · "}
-                      <abbr title="Points per inning (Average)" className="cursor-help no-underline">
-                        AVG
-                      </abbr>{" "}
-                      {sideB.average.toFixed(3)}
-                    </>
-                  )}
-                  {sideB?.highRun != null && (
-                    <>
-                      {" · "}
-                      <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
-                        HR
-                      </abbr>{" "}
-                      {sideB.highRun}
-                    </>
-                  )}
-                </span>
+                  <span className="mono text-xs text-muted-foreground">
+                    Sets won: <strong className="text-foreground">{setsB}</strong>
+                    {sideB?.innings != null && (
+                      <>
+                        {" · "}
+                        {sideB.innings}{" "}
+                        <abbr title="Innings" className="cursor-help no-underline">
+                          inn
+                        </abbr>
+                      </>
+                    )}
+                    {sideB?.average != null && (
+                      <>
+                        {" · "}
+                        <abbr title="Points per inning (Average)" className="cursor-help no-underline">
+                          AVG
+                        </abbr>{" "}
+                        {sideB.average.toFixed(3)}
+                      </>
+                    )}
+                    {sideB?.highRun != null && (
+                      <>
+                        {" · "}
+                        <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
+                          HR
+                        </abbr>{" "}
+                        {sideB.highRun}
+                      </>
+                    )}
+                  </span>
+                </div>
               </div>
             </div>
 

@@ -58,8 +58,9 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
       return {
         name: formatPlayerName(s.name),
         memCode: s.memCode ?? prevSide?.memCode ?? null,
-        nation: normalizeNationCode(prevSide?.nation),
-        photo: prevSide?.photo ?? null,
+        nation: normalizeNationCode(s.nation) ?? normalizeNationCode(prevSide?.nation),
+        photo: isTeam ? null : s.photo ?? prevSide?.photo ?? null,
+        ...(isTeam ? { logo: s.logo ?? prevSide?.logo ?? null } : {}),
         setsWon: m.fixtureScore ? m.fixtureScore[si] ?? s.setsWon : s.setsWon,
         points: s.points,
         innings: s.innings,
@@ -161,25 +162,36 @@ export function HomeArenaHub({
   }, []);
 
   useEffect(() => {
+    let active = true;
     setRefreshing(isLiveFeedRefreshing());
     const cached = getCachedLiveFeed();
+    const initialTs = parseLiveTimestamp(initialFetchedAt);
+    const cachedMatchesLive = Boolean(cached && cached.matches.length > 0);
     if (
       cached &&
       cached.reachable !== false &&
-      parseLiveTimestamp(cached.fetchedAt) >= parseLiveTimestamp(initialFetchedAt)
+      (parseLiveTimestamp(cached.fetchedAt) >= initialTs ||
+        (initialLive.length === 0 && cachedMatchesLive))
     ) {
       applyFeed(cached);
     }
 
     const unsubFeed = subscribeLiveFeed(applyFeed);
     const unsubRefreshing = subscribeLiveRefreshing(setRefreshing);
-    void fetchSharedLiveFeed();
+    void fetchSharedLiveFeed({ force: true }).then((data) => {
+      if (!active || !data || data.reachable === false) return;
+      const incomingTs = parseLiveTimestamp(data.fetchedAt);
+      if (incomingTs >= initialTs || (initialLive.length === 0 && data.matches.length > 0)) {
+        applyFeed(data);
+      }
+    });
 
     return () => {
+      active = false;
       unsubFeed();
       unsubRefreshing();
     };
-  }, [applyFeed, initialFetchedAt]);
+  }, [applyFeed, initialFetchedAt, initialLive.length]);
 
   const featured = useMemo(
     () => liveCards.find((c) => c.key === focusedKey) ?? liveCards[0] ?? null,

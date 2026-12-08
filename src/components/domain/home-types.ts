@@ -5,6 +5,7 @@ export interface HomeLiveSide {
   memCode: string | null;
   nation: string | null;
   photo: string | null;
+  logo?: string | null;
   setsWon: number;
   points: number | null;
   innings: number | null;
