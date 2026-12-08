@@ -48,6 +48,7 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
     raceTarget: m.latestSet.target,
     completedSets: m.completedSets,
     isTeam,
+    activeSide: m.activeSide ?? null,
     sides: m.sides.map((s, si) => {
       const normName = s.name.trim().toLowerCase();
       const prevSide = prev
@@ -66,6 +67,7 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
         innings: s.innings,
         average: s.average ?? prevSide?.average ?? null,
         highRun: s.highRun ?? prevSide?.highRun ?? null,
+        ...(s.currentRun != null && s.currentRun > 0 ? { currentRun: s.currentRun } : {}),
       };
     }),
   };

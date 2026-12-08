@@ -37,6 +37,10 @@ export interface LiveTourSide {
   points: number | null;
   average: number | null;
   highRun: number | null;
+  /** True when the live terminal renders `icon_turn` on this player's row. */
+  isTurn?: boolean;
+  /** Active points scored in the current visit (`r_col`), when published. */
+  currentRun?: number | null;
 }
 
 export interface LiveTourCard {
@@ -210,6 +214,11 @@ export function parseLiveTourCards(html: string | null): LiveTourCard[] {
       const itemText = text(item);
       const avgMatch = /\bAVG\s+([0-9]+(?:\.[0-9]+)?)/i.exec(itemText);
       const hrMatch = /\bHR\s+(\d+)/i.exec(itemText);
+      const isTurn = /class="[^"]*\bicon_turn\b/i.test(item);
+      const runText = text(
+        item.match(/<span class="[^"]*\br_col\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1],
+      );
+      const currentRun = toNumber(runText);
 
       const sets = toNumber(setText);
       const points = toNumber(ptsText);
@@ -221,6 +230,8 @@ export function parseLiveTourCards(html: string | null): LiveTourCard[] {
         points,
         average: avgMatch ? toNumber(avgMatch[1]) : null,
         highRun: hrMatch ? toNumber(hrMatch[1]) : null,
+        ...(isTurn ? { isTurn: true } : {}),
+        ...(currentRun != null && currentRun > 0 ? { currentRun } : {}),
       });
     }
     if (sides.length < 2) continue;

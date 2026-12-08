@@ -50,6 +50,8 @@ function StageAvatar({
   memCode,
   isTeam,
   leading,
+  atTable = false,
+  ballTone = "white",
 }: {
   name: string;
   photo: string | null | undefined;
@@ -57,24 +59,35 @@ function StageAvatar({
   memCode?: string | null;
   isTeam: boolean;
   leading: boolean;
+  atTable?: boolean;
+  ballTone?: "white" | "yellow";
 }) {
+  const activeRing =
+    ballTone === "yellow"
+      ? "border border-[#fbbf24] ring-2 ring-[#fbbf24]/45 shadow-[0_0_20px_rgba(251,191,36,0.32)]"
+      : "border border-[#fbfaf6] ring-2 ring-white/40 shadow-[0_0_20px_rgba(255,255,255,0.28)]";
+
   if (isTeam) {
     return (
       <TeamLogo
         src={logo}
         name={name}
         size="lg"
-        className="size-12 border-white/15 bg-zinc-900/90 shadow-[0_10px_24px_rgba(0,0,0,0.6)] sm:size-14"
+        className={`size-12 bg-zinc-900/90 shadow-[0_10px_24px_rgba(0,0,0,0.6)] sm:size-14 ${
+          atTable ? activeRing : "border-white/15"
+        }`}
       />
     );
   }
 
   const badge = (
     <span
-      className={`relative inline-grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-900/95 font-sans text-xs font-semibold text-zinc-200 shadow-[0_10px_24px_rgba(0,0,0,0.65)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:size-14 sm:text-sm ${
-        leading
-          ? "border border-red-400/60 ring-2 ring-red-500/35"
-          : "border border-white/20 ring-1 ring-black/40"
+      className={`relative inline-grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-900/95 font-sans text-xs font-semibold text-zinc-200 shadow-[0_10px_24px_rgba(0,0,0,0.65)] transition-[transform,border-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:size-14 sm:text-sm ${
+        atTable
+          ? activeRing
+          : leading
+            ? "border border-red-400/50 ring-1 ring-red-500/25"
+            : "border border-white/15 ring-1 ring-black/40"
       } ${memCode ? "group-hover/avatar:scale-105 group-hover/avatar:border-white/40" : ""}`}
     >
       <span aria-hidden="true">{initials(name)}</span>
@@ -365,13 +378,13 @@ export function HomeFeaturedLive({
                 memCode={fA?.memCode}
                 isTeam={featured.isTeam}
                 leading={fScoreA > fScoreB}
+                atTable={featured.activeSide === 0}
+                ballTone="white"
               />
               <div className="min-w-0 text-left sm:text-right">
-                {nameA.given && (
-                  <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
-                    {nameA.given}
-                  </span>
-                )}
+                <span className="block min-h-[16px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                  {nameA.given || "\u00A0"}
+                </span>
                 {fA?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(fA.memCode)}`}
@@ -384,7 +397,7 @@ export function HomeFeaturedLive({
                     {nameA.surname}
                   </span>
                 )}
-                <div className="mono mt-1 flex items-center justify-start gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                <div className="mono mt-1 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
                   <span
                     className="inline-block size-2 rounded-full bg-[#fbfaf6] shadow-[0_0_5px_rgba(255,255,255,0.6)] ring-1 ring-black/40"
                     title="White cue ball"
@@ -397,15 +410,15 @@ export function HomeFeaturedLive({
                   )}
                 </div>
                 {(fAvgA || fA?.highRun != null) && (
-                  <div className="mono mt-1 flex items-center justify-start gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                  <div className="mono mt-1 flex items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
                     {fAvgA && (
-                      <span>
+                      <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
                         <span className="font-medium text-zinc-100">{fAvgA}</span>
                       </span>
                     )}
                     {fA?.highRun != null && (
-                      <span>
+                      <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
                         <span className="font-medium text-zinc-100">{fA.highRun}</span>
                       </span>
@@ -417,9 +430,29 @@ export function HomeFeaturedLive({
 
             <div className="flex flex-col items-center">
               <div
-                className="mono flex items-center justify-center gap-2.5 drop-shadow-[0_3px_20px_rgba(0,0,0,0.72)] sm:gap-3"
+                className="mono flex items-center justify-center gap-2 drop-shadow-[0_3px_20px_rgba(0,0,0,0.72)] sm:gap-2.5"
                 aria-live="polite"
               >
+                <span
+                  className={`flex w-5 flex-col items-center justify-center ${
+                    featured.activeSide === 0 ? "opacity-100" : "opacity-0"
+                  }`}
+                  title={
+                    featured.activeSide === 0
+                      ? `${fA?.name ?? "Player 1"} at table (Inn ${fA?.innings || 1}${fA?.currentRun ? ` · +${fA.currentRun}` : ""})`
+                      : undefined
+                  }
+                  aria-hidden={featured.activeSide !== 0}
+                >
+                  <svg viewBox="0 0 10 12" className="h-3 w-2.5 fill-[#fbfaf6] drop-shadow-[0_0_8px_rgba(255,255,255,0.65)]">
+                    <polygon points="10,0 0,6 10,12" />
+                  </svg>
+                  {featured.activeSide === 0 && fA?.currentRun ? (
+                    <span className="mt-1 text-[10px] font-bold leading-none text-[#fbfaf6]">
+                      +{fA.currentRun}
+                    </span>
+                  ) : null}
+                </span>
                 <span
                   className={`text-5xl font-bold leading-none tracking-[-0.04em] sm:text-[62px] ${
                     fScoreA > fScoreB ? "text-[#e53935]" : "text-white"
@@ -435,9 +468,29 @@ export function HomeFeaturedLive({
                 >
                   <RollingNumber value={fScoreB} />
                 </span>
+                <span
+                  className={`flex w-5 flex-col items-center justify-center ${
+                    featured.activeSide === 1 ? "opacity-100" : "opacity-0"
+                  }`}
+                  title={
+                    featured.activeSide === 1
+                      ? `${fB?.name ?? "Player 2"} at table (Inn ${fB?.innings || 1}${fB?.currentRun ? ` · +${fB.currentRun}` : ""})`
+                      : undefined
+                  }
+                  aria-hidden={featured.activeSide !== 1}
+                >
+                  <svg viewBox="0 0 10 12" className="h-3 w-2.5 fill-[#fbbf24] drop-shadow-[0_0_8px_rgba(251,191,36,0.7)]">
+                    <polygon points="0,0 10,6 0,12" />
+                  </svg>
+                  {featured.activeSide === 1 && fB?.currentRun ? (
+                    <span className="mt-1 text-[10px] font-bold leading-none text-[#fbbf24]">
+                      +{fB.currentRun}
+                    </span>
+                  ) : null}
+                </span>
               </div>
 
-              <div className="mono mt-2 flex flex-wrap items-center justify-center gap-2 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+              <div className="mono mt-2 flex flex-wrap items-center justify-center gap-2 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
                 <span className="font-medium tracking-[0.14em] text-zinc-100">
                   SETS {fSetsA} – {fSetsB}
                 </span>
@@ -447,12 +500,6 @@ export function HomeFeaturedLive({
                   {(fA?.innings ?? fB?.innings) != null && ` · ${fA?.innings ?? fB?.innings} inn`}
                 </span>
               </div>
-
-              {featured.completedSets.length > 0 && (
-                <div className="mono mt-1 hidden text-xs font-normal text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:block">
-                  {featured.completedSets.map((p, i) => `S${i + 1} ${p[0]}–${p[1]}`).join(" · ")}
-                </div>
-              )}
             </div>
 
             <div className="flex min-w-0 items-center justify-center gap-3 sm:flex-row-reverse sm:justify-end">
@@ -463,13 +510,13 @@ export function HomeFeaturedLive({
                 memCode={fB?.memCode}
                 isTeam={featured.isTeam}
                 leading={fScoreB > fScoreA}
+                atTable={featured.activeSide === 1}
+                ballTone="yellow"
               />
               <div className="min-w-0 text-left">
-                {nameB.given && (
-                  <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
-                    {nameB.given}
-                  </span>
-                )}
+                <span className="block min-h-[16px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                  {nameB.given || "\u00A0"}
+                </span>
                 {fB?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(fB.memCode)}`}
@@ -482,7 +529,7 @@ export function HomeFeaturedLive({
                     {nameB.surname}
                   </span>
                 )}
-                <div className="mono mt-1 flex items-center justify-start gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                <div className="mono mt-1 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
                   <span
                     className="inline-block size-2 rounded-full bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.6)] ring-1 ring-black/40"
                     title="Yellow cue ball"
@@ -495,15 +542,15 @@ export function HomeFeaturedLive({
                   )}
                 </div>
                 {(fAvgB || fB?.highRun != null) && (
-                  <div className="mono mt-1 flex items-center justify-start gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                  <div className="mono mt-1 flex items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
                     {fAvgB && (
-                      <span>
+                      <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
                         <span className="font-medium text-zinc-100">{fAvgB}</span>
                       </span>
                     )}
                     {fB?.highRun != null && (
-                      <span>
+                      <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
                         <span className="font-medium text-zinc-100">{fB.highRun}</span>
                       </span>
@@ -513,6 +560,11 @@ export function HomeFeaturedLive({
               </div>
             </div>
           </div>
+          {featured.completedSets.length > 0 && (
+            <div className="mono mt-2 hidden text-center text-xs font-normal text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:block">
+              {featured.completedSets.map((p, i) => `S${i + 1} ${p[0]}–${p[1]}`).join(" · ")}
+            </div>
+          )}
         </div>
 
         {hasMultipleTables && (

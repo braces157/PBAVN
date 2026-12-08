@@ -131,6 +131,7 @@ export function SetPanel({ set }: { set: AnalysedSet }) {
               name: side.name || `Player ${index + 1}`,
               values: side.turns.map((turn) => turn.total),
               runs: side.turns.map((turn) => turn.scored),
+              onePoints: side.turns.map((turn) => turn.onePoint),
               twoPoints: side.turns.map((turn) => turn.twoPoint),
               tone: TONES[index] ?? "text-foreground",
             }))}

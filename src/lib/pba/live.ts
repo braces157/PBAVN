@@ -21,13 +21,13 @@
 
 import { IN_PLAY, getLiveBoard, getScorecard } from "./scoreboard";
 import { fetchHtmlFragment, fetchTeamFragment } from "./http";
-import { parseLiveTourCards } from "./day-cards-parse";
+import { parseLiveTourCards, type LiveTourCard, type LiveTourSide } from "./day-cards-parse";
 import { parseLiveTeamFixtures, type LiveBout, type LiveTeamFixture } from "./team-live-parse";
 import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "./service";
 import { cleanPlayerName, hasHangul } from "../format";
 import { normalizeNationCode } from "../flag";
 import { photoUrl } from "../photo";
-import { analyseSet } from "../match";
+import { analyseSet, inferActiveLiveSide, inferLatestSetBreaker } from "../match";
 import type { AnalysedSet } from "../match";
 
 export interface LiveSide {
@@ -41,7 +41,13 @@ export interface LiveSide {
   innings: number | null;
   average?: number | null;
   highRun?: number | null;
+  /** Active points scored in the current visit, when published by the live board. */
+  currentRun?: number | null;
   logo?: string | null;
+  /** True when this side broke first in the current set (`선공`). */
+  broke?: boolean;
+  /** True when this side has already won the latest set. */
+  won?: boolean;
 }
 
 /** Which feed answered, so the page can say where the numbers come from. */
@@ -54,6 +60,8 @@ export interface LiveMatch {
   pstCode: string;
   watchUrl: string | null;
   sides: LiveSide[];
+  /** Index (`0` or `1`) of the side currently in its inning at the table, when determinable. */
+  activeSide?: 0 | 1 | null;
   /** The set being played, when the feed says which one. */
   latestSet: { setNo: number; gameType: string | null; target: number | null };
   /** Completed sets, oldest first, as points per side. */
@@ -261,11 +269,30 @@ function pickLivePlayerMeta(
   return null;
 }
 
+function matchLiveTourSide(
+  card: LiveTourCard | undefined,
+  memCode: string | null,
+  displayName: string,
+  rawName: string,
+): LiveTourSide | null {
+  if (!card || card.sides.length === 0) return null;
+  if (memCode) {
+    const byCode = card.sides.find((s) => s.memCode && s.memCode === memCode);
+    if (byCode) return byCode;
+  }
+  const keys = [normLookupKey(displayName), normLookupKey(rawName)].filter(Boolean);
+  for (const key of keys) {
+    const byName = card.sides.find((s) => normLookupKey(s.name) === key);
+    if (byName) return byName;
+  }
+  return null;
+}
+
 function toLiveMatch(
   pstCode: string,
   watchUrl: string | null,
   analysed: AnalysedSet[],
-  sideNations?: Array<string | null>,
+  liveCard?: LiveTourCard,
   playerDir?: LivePlayerDirectory | null,
 ): LiveMatch | null {
   if (analysed.length === 0) return null;
@@ -294,26 +321,45 @@ function toLiveMatch(
       ? "LPBA1"
       : undefined;
 
+  let terminalTurnSide: 0 | 1 | null = null;
+  const mappedSides: LiveSide[] = latest.sides.map((side, index) => {
+    const displayName = cleanPlayerName(side.name) || side.name;
+    const directCode = resolvePlayerCode(displayName) ?? resolvePlayerCode(side.name);
+    const meta = pickLivePlayerMeta(playerDir ?? null, directCode, displayName, side.name, circuit);
+    const resolvedCode = directCode ?? meta?.memCode ?? null;
+    const cardSide = matchLiveTourSide(liveCard, resolvedCode, displayName, side.name);
+    if (cardSide?.isTurn && (index === 0 || index === 1)) {
+      terminalTurnSide = index;
+    }
+    const nation = meta?.nation ?? cardSide?.nation ?? null;
+    return {
+      name: displayName,
+      memCode: resolvedCode ?? cardSide?.memCode ?? null,
+      ...(nation ? { nation } : {}),
+      ...(meta?.photo ? { photo: meta.photo } : {}),
+      setsWon: won[index] ?? 0,
+      points: side.points,
+      innings: side.innings,
+      ...(side.average != null ? { average: side.average } : {}),
+      ...(side.highRun != null ? { highRun: side.highRun } : {}),
+      ...(cardSide?.currentRun != null && cardSide.currentRun > 0
+        ? { currentRun: cardSide.currentRun }
+        : {}),
+      ...(side.broke ? { broke: true } : {}),
+      ...(side.won ? { won: true } : {}),
+    };
+  });
+
+  const activeSide =
+    terminalTurnSide ?? inferActiveLiveSide(latest.sides, inferLatestSetBreaker(analysed));
+
   return {
     key: `match-${pstCode}`,
     pstCode,
     watchUrl,
     circuit,
-    sides: latest.sides.map((side, index) => {
-      const displayName = cleanPlayerName(side.name) || side.name;
-      const directCode = resolvePlayerCode(displayName) ?? resolvePlayerCode(side.name);
-      const meta = pickLivePlayerMeta(playerDir ?? null, directCode, displayName, side.name, circuit);
-      const nation = meta?.nation ?? sideNations?.[index] ?? null;
-      return {
-        name: displayName,
-        memCode: directCode ?? meta?.memCode ?? null,
-        ...(nation ? { nation } : {}),
-        ...(meta?.photo ? { photo: meta.photo } : {}),
-        setsWon: won[index] ?? 0,
-        points: side.points,
-        innings: side.innings,
-      };
-    }),
+    activeSide,
+    sides: mappedSides,
     latestSet: { setNo: latest.setNo, gameType: latest.gameType, target: latest.target },
     completedSets: analysed.slice(0, -1).map((set) => set.sides.map((side) => side.points)),
   };
@@ -523,7 +569,7 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
   const [board, team] = await Promise.all([getLiveBoard(tourCode, ttl), getTeamLive(ttl)]);
 
   const selected = board.refs.slice(0, MAX_MATCHES);
-  const nationsByPst = new Map<string, Array<string | null>>();
+  const cardsByPst = new Map<string, LiveTourCard>();
   let playerDir: LivePlayerDirectory | null = null;
   if (selected.length > 0) {
     // Reuses the exact `live_info.asp` response just cached by `getLiveBoard` (0 extra upstream calls).
@@ -547,10 +593,7 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
     ]);
     playerDir = dir;
     for (const card of parseLiveTourCards(liveHtml)) {
-      nationsByPst.set(
-        card.pstCode,
-        card.sides.map((side) => side.nation ?? null),
-      );
+      cardsByPst.set(card.pstCode, card);
     }
   }
 
@@ -565,7 +608,7 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
           ref.pstCode,
           ref.watchUrl,
           scorecard.sets.map((set) => analyseSet(set, null)),
-          nationsByPst.get(ref.pstCode),
+          cardsByPst.get(ref.pstCode),
           playerDir,
         );
       }),

@@ -235,7 +235,16 @@ function LiveTableCard({
                       </span>
                     </>
                   )}
-                  {active && <span className="sr-only">Currently at the table</span>}
+                  {active && (
+                    <svg
+                      viewBox="0 0 8 10"
+                      className="h-2.5 w-2 shrink-0 fill-amber-400"
+                      aria-label="Currently at the table"
+                    >
+                      <title>{`Currently at the table (Inning ${table.innings || 1})`}</title>
+                      <polygon points="8,0 0,5 8,10" />
+                    </svg>
+                  )}
                   {!isScheduled && player.currentRun > 0 && (
                     <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-300">
                       +{player.currentRun}

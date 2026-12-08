@@ -11,6 +11,7 @@ export interface HomeLiveSide {
   innings: number | null;
   average: number | null;
   highRun: number | null;
+  currentRun?: number | null;
 }
 
 export interface HomeLiveCard {
@@ -24,6 +25,7 @@ export interface HomeLiveCard {
   raceTarget: number | null;
   completedSets: number[][];
   isTeam: boolean;
+  activeSide?: 0 | 1 | null;
   sides: HomeLiveSide[];
 }
 
