@@ -100,6 +100,12 @@ export function HomeFixturesCard({
   const activeNations = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of activeDay?.rows ?? []) {
+      if (liveOnly && row.state !== "live") continue;
+      if (circuit === "FOLLOWING") {
+        if (!matchesFollowed(row)) continue;
+      } else if (circuit !== "ALL" && row.circuit !== circuit) {
+        continue;
+      }
       const seen = new Set<string>();
       for (const n of [row.homeNation, row.awayNation]) {
         const code = normalizeNationCode(n);
@@ -115,14 +121,18 @@ export function HomeFixturesCard({
         return b[1] - a[1] || a[0].localeCompare(b[0]);
       })
       .slice(0, 7);
-  }, [activeDay]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDay, circuit, liveOnly, followedCodes, followedNames]);
+
+  const effectiveNation =
+    nation === "ALL" || activeNations.some(([code]) => code === nation) ? nation : "ALL";
 
   const filteredFixtures = useMemo(() => {
     const source = activeDay?.rows ?? [];
     return source.filter((row) => {
       if (liveOnly && row.state !== "live") return false;
       // Avoid repeating the live tables already featured on the Arena stage above unless Live-only or a specific filter is active.
-      if (!liveOnly && effectiveDayKey === "today" && nation === "ALL" && circuit === "ALL" && isShownInHero(row)) {
+      if (!liveOnly && effectiveDayKey === "today" && effectiveNation === "ALL" && circuit === "ALL" && isShownInHero(row)) {
         return false;
       }
       if (circuit === "FOLLOWING") {
@@ -130,15 +140,15 @@ export function HomeFixturesCard({
       } else if (circuit !== "ALL" && row.circuit !== circuit) {
         return false;
       }
-      if (nation !== "ALL") {
+      if (effectiveNation !== "ALL") {
         const h = normalizeNationCode(row.homeNation);
         const a = normalizeNationCode(row.awayNation);
-        if (h !== nation && a !== nation) return false;
+        if (h !== effectiveNation && a !== effectiveNation) return false;
       }
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDay, circuit, liveOnly, nation, effectiveDayKey, heroLiveKeys, followedCodes, followedNames]);
+  }, [activeDay, circuit, liveOnly, effectiveNation, effectiveDayKey, heroLiveKeys, followedCodes, followedNames]);
 
   const circuitCounts = useMemo(() => {
     const counts = { PBA: 0, LPBA: 0, TEAM: 0, FOLLOWING: 0 };
@@ -223,7 +233,7 @@ export function HomeFixturesCard({
 
   const hasMainDrawGroup = groupedFixtures.some((g) => !g.isQualifying);
   const deduplicatedHeroCount =
-    !liveOnly && effectiveDayKey === "today" && nation === "ALL" && circuit === "ALL" && heroLiveCount > 0
+    !liveOnly && effectiveDayKey === "today" && effectiveNation === "ALL" && circuit === "ALL" && heroLiveCount > 0
       ? (activeDay?.rows ?? []).filter((r) => isShownInHero(r)).length
       : 0;
 
@@ -282,6 +292,7 @@ export function HomeFixturesCard({
           value={circuit}
           onValueChange={(v) => {
             setCircuit(v as CircuitFilter);
+            setNation("ALL");
             setExpandedGroups({});
           }}
           className="max-w-full"
@@ -366,9 +377,9 @@ export function HomeFixturesCard({
               setNation("ALL");
               setExpandedGroups({});
             }}
-            aria-pressed={nation === "ALL"}
+            aria-pressed={effectiveNation === "ALL"}
             className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
-              nation === "ALL"
+              effectiveNation === "ALL"
                 ? "bg-foreground text-background"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
             }`}
@@ -383,9 +394,9 @@ export function HomeFixturesCard({
                 setNation((prev) => (prev === code ? "ALL" : code));
                 setExpandedGroups({});
               }}
-              aria-pressed={nation === code}
+              aria-pressed={effectiveNation === code}
               className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
-                nation === code
+                effectiveNation === code
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
               }`}
@@ -394,7 +405,7 @@ export function HomeFixturesCard({
               <span className="mono">{code}</span>
               <span
                 className={`mono text-[10.5px] ${
-                  nation === code ? "text-background/90" : "text-muted-foreground"
+                  effectiveNation === code ? "text-background/90" : "text-muted-foreground"
                 }`}
               >
                 {count}
@@ -640,7 +651,7 @@ export function HomeFixturesCard({
                 : "Tour play resumes on the next scheduled stop."}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {(circuit !== "ALL" || nation !== "ALL" || liveOnly) && (activeDay?.rows.length ?? 0) > 0 && (
+              {(circuit !== "ALL" || effectiveNation !== "ALL" || liveOnly) && (activeDay?.rows.length ?? 0) > 0 && (
                 <Button
                   type="button"
                   variant="default"
