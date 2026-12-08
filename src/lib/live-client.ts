@@ -3,9 +3,11 @@
 import type { LiveFeed } from "@/lib/pba/live";
 
 const LIVE_ACTIVE_MS = 15_000;
+const LIVE_SURFACE_IDLE_MS = 30_000;
 const LIVE_IDLE_MS = 60_000;
-const BACKOFF_STEPS_MS = [15_000, 30_000, 60_000] as const;
+const BACKOFF_STEPS_MS = [5_000, 15_000, 30_000] as const;
 const DEFAULT_MAX_AGE_MS = 4_000;
+const FETCH_TIMEOUT_MS = 18_000;
 
 type FeedListener = (feed: LiveFeed) => void;
 type RefreshListener = (refreshing: boolean) => void;
@@ -15,6 +17,8 @@ let lastSyncedAt = 0;
 let refreshing = false;
 let inFlight: Promise<LiveFeed | null> | null = null;
 let inFlightFresh = false;
+let inFlightStartedAt = 0;
+let inFlightController: AbortController | null = null;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let listenersAttached = false;
 let consecutiveFailures = 0;
@@ -62,11 +66,12 @@ function isOnLiveSurface(): boolean {
 
 function nextPollDelayMs(): number {
   if (consecutiveFailures > 0) {
-    const idx = Math.min(consecutiveFailures, BACKOFF_STEPS_MS.length - 1);
+    const idx = Math.min(consecutiveFailures - 1, BACKOFF_STEPS_MS.length - 1);
     return BACKOFF_STEPS_MS[idx];
   }
   const hasLive = (currentFeed?.matches.length ?? 0) > 0;
-  return isOnLiveSurface() && hasLive ? LIVE_ACTIVE_MS : LIVE_IDLE_MS;
+  if (!isOnLiveSurface()) return LIVE_IDLE_MS;
+  return hasLive ? LIVE_ACTIVE_MS : LIVE_SURFACE_IDLE_MS;
 }
 
 function clearPollTimer(): void {
@@ -110,9 +115,11 @@ export async function fetchSharedLiveFeed(options?: {
   force?: boolean;
   fresh?: boolean;
   maxAgeMs?: number;
+  abortStale?: boolean;
 }): Promise<LiveFeed | null> {
   const force = Boolean(options?.force);
   const fresh = Boolean(options?.fresh);
+  const abortStale = Boolean(options?.abortStale);
   const maxAgeMs = options?.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
 
   if (!force && !fresh && typeof document !== "undefined" && document.hidden) {
@@ -127,17 +134,45 @@ export async function fetchSharedLiveFeed(options?: {
     return currentFeed;
   }
 
-  if (inFlight && (!fresh || inFlightFresh)) {
+  const inFlightTimedOut = inFlight !== null && Date.now() - inFlightStartedAt >= FETCH_TIMEOUT_MS;
+  const shouldSupersede =
+    inFlight !== null && (inFlightTimedOut || abortStale || (fresh && !inFlightFresh));
+
+  if (inFlight && !shouldSupersede) {
     return inFlight;
   }
 
+  if (shouldSupersede && inFlightController) {
+    try {
+      inFlightController.abort();
+    } catch {}
+    inFlightController = null;
+  }
+
   const url = fresh ? "/api/live?fresh=1" : "/api/live";
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
   inFlightFresh = fresh;
+  inFlightStartedAt = Date.now();
+  inFlightController = controller;
   setRefreshingState(true);
 
-  const request = (async (): Promise<LiveFeed | null> => {
+  const timeoutId =
+    controller !== null
+      ? setTimeout(() => {
+          try {
+            controller.abort();
+          } catch {}
+        }, FETCH_TIMEOUT_MS)
+      : null;
+
+  let request!: Promise<LiveFeed | null>;
+  request = (async (): Promise<LiveFeed | null> => {
     try {
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, {
+        cache: "no-store",
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+      if (inFlight !== request) return currentFeed;
       if (!res.ok) {
         consecutiveFailures += 1;
         const fallback: LiveFeed = {
@@ -154,6 +189,7 @@ export async function fetchSharedLiveFeed(options?: {
       }
 
       const data = (await res.json()) as LiveFeed;
+      if (inFlight !== request) return currentFeed;
       if (!data || !Array.isArray(data.matches)) return null;
 
       if (data.reachable === false) {
@@ -169,13 +205,15 @@ export async function fetchSharedLiveFeed(options?: {
       lastSyncedAt = Date.now();
       const incomingTs = parseLiveTimestamp(data.fetchedAt);
       const existingTs = parseLiveTimestamp(currentFeed?.fetchedAt);
+      const gainedLive = (currentFeed?.matches.length ?? 0) === 0 && data.matches.length > 0;
 
-      if (fresh || !currentFeed || incomingTs >= existingTs) {
+      if (fresh || !currentFeed || incomingTs >= existingTs || gainedLive) {
         currentFeed = data;
         notifyFeed(data);
       }
       return currentFeed;
     } catch {
+      if (inFlight !== request) return currentFeed;
       consecutiveFailures += 1;
       const fallback: LiveFeed = {
         available: currentFeed?.available ?? false,
@@ -188,6 +226,8 @@ export async function fetchSharedLiveFeed(options?: {
       };
       notifyFeed(fallback);
       return null;
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
   })();
 
@@ -196,6 +236,8 @@ export async function fetchSharedLiveFeed(options?: {
     if (inFlight === request) {
       inFlight = null;
       inFlightFresh = false;
+      inFlightStartedAt = 0;
+      inFlightController = null;
       setRefreshingState(false);
       if (feedListeners.size > 0) {
         scheduleNextPoll();
@@ -213,7 +255,17 @@ function handleVisibilityChange(): void {
     return;
   }
   if (!isBrowserOffline()) {
-    void fetchSharedLiveFeed({ force: isOnLiveSurface() });
+    const onLive = isOnLiveSurface();
+    void fetchSharedLiveFeed({ force: true, fresh: onLive, abortStale: true });
+  }
+  scheduleNextPoll();
+}
+
+function handleFocus(): void {
+  if (typeof document !== "undefined" && document.hidden) return;
+  if (isBrowserOffline() || !isOnLiveSurface()) return;
+  if (Date.now() - lastSyncedAt >= DEFAULT_MAX_AGE_MS || !currentFeed) {
+    void fetchSharedLiveFeed({ force: true, abortStale: true });
   }
   scheduleNextPoll();
 }
@@ -221,7 +273,7 @@ function handleVisibilityChange(): void {
 function handleOnline(): void {
   consecutiveFailures = 0;
   if (typeof document === "undefined" || !document.hidden) {
-    void fetchSharedLiveFeed({ force: true });
+    void fetchSharedLiveFeed({ force: true, fresh: isOnLiveSurface(), abortStale: true });
   }
   scheduleNextPoll();
 }
@@ -231,8 +283,11 @@ function handleOffline(): void {
 }
 
 function handlePageShow(event: PageTransitionEvent): void {
-  if (event.persisted && !isBrowserOffline()) {
-    void fetchSharedLiveFeed({ force: true, fresh: true });
+  if (isBrowserOffline()) return;
+  if (event.persisted) {
+    void fetchSharedLiveFeed({ force: true, fresh: true, abortStale: true });
+  } else if (isOnLiveSurface() && Date.now() - lastSyncedAt >= DEFAULT_MAX_AGE_MS) {
+    void fetchSharedLiveFeed({ force: true, abortStale: true });
   }
 }
 
@@ -240,6 +295,7 @@ function startPollingIfNeeded(): void {
   if (typeof window === "undefined") return;
   if (!listenersAttached) {
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
     window.addEventListener("pageshow", handlePageShow);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -255,6 +311,7 @@ function stopPollingIfIdle(): void {
   clearPollTimer();
   if (listenersAttached && typeof window !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
+    window.removeEventListener("focus", handleFocus);
     window.removeEventListener("pageshow", handlePageShow);
     window.removeEventListener("online", handleOnline);
     window.removeEventListener("offline", handleOffline);

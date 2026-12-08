@@ -25,6 +25,8 @@ import { parseLiveTourCards } from "./day-cards-parse";
 import { parseLiveTeamFixtures, type LiveBout, type LiveTeamFixture } from "./team-live-parse";
 import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "./service";
 import { cleanPlayerName, hasHangul } from "../format";
+import { normalizeNationCode } from "../flag";
+import { photoUrl } from "../photo";
 import { analyseSet } from "../match";
 import type { AnalysedSet } from "../match";
 
@@ -32,6 +34,7 @@ export interface LiveSide {
   name: string;
   memCode?: string | null;
   nation?: string | null;
+  photo?: string | null;
   setsWon: number;
   /** Points in the latest set on the table. */
   points: number | null;
@@ -90,11 +93,180 @@ export interface LiveFeed {
 /** Enough to cover a full 8-table stadium session without dropping live tables. */
 const MAX_MATCHES = 8;
 
+interface LivePlayerMeta {
+  memCode: string;
+  nation: string | null;
+  photo: string | null;
+  leagueCode: string;
+  rankScore: number;
+}
+
+interface LivePlayerDirectory {
+  byCode: Map<string, LivePlayerMeta>;
+  byName: Map<string, LivePlayerMeta[]>;
+  byInitials: Map<string, LivePlayerMeta[]>;
+}
+
+let cachedPlayerDir: { dir: LivePlayerDirectory; expires: number } | null = null;
+let playerDirFlight: Promise<LivePlayerDirectory | null> | null = null;
+const cachedPlayerProfile = new Map<
+  string,
+  { meta: { photo: string | null; nation: string | null }; expires: number }
+>();
+
+async function getLivePlayerProfileMeta(
+  memCode: string,
+): Promise<{ photo: string | null; nation: string | null } | null> {
+  const now = Date.now();
+  const hit = cachedPlayerProfile.get(memCode);
+  if (hit && hit.expires > now) return hit.meta;
+  try {
+    const api = await import("./api");
+    const row = await api.getPlayer(memCode);
+    if (!row) return null;
+    const meta = {
+      photo: photoUrl(row.ImgURLBig, 160) ?? photoUrl(row.ImgURL, 160),
+      nation: normalizeNationCode(row.NationCode),
+    };
+    cachedPlayerProfile.set(memCode, { meta, expires: now + 30 * 60 * 1000 });
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+const TIER_WEIGHT: Record<string, number> = {
+  PBA1: 100,
+  LPBA1: 95,
+  PBA2: 40,
+  PBA3: 20,
+};
+
+function normLookupKey(value: string | null | undefined): string {
+  return cleanPlayerName(value ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function initialsAliasOf(enName: string): string | null {
+  const parts = enName.split(" ").filter(Boolean);
+  if (parts.length < 2) return null;
+  const surname = parts[parts.length - 1];
+  const given = parts
+    .slice(0, -1)
+    .flatMap((part) => part.split("-"))
+    .filter(Boolean);
+  if (given.length < 2) return null;
+  const initials = given.map((part) => part[0]).join("");
+  if (initials.length < 2 || initials.length > 4) return null;
+  return `${initials} ${surname}`;
+}
+
+async function getLivePlayerDirectory(): Promise<LivePlayerDirectory | null> {
+  const now = Date.now();
+  if (cachedPlayerDir && cachedPlayerDir.expires > now) {
+    return cachedPlayerDir.dir;
+  }
+  if (!playerDirFlight) {
+    playerDirFlight = import("./api")
+      .then((api) => api.getPlayers({ page: 1, pageSize: 2000 }))
+      .then(({ list }) => {
+        const byCode = new Map<string, LivePlayerMeta>();
+        const byName = new Map<string, LivePlayerMeta[]>();
+        const byInitials = new Map<string, LivePlayerMeta[]>();
+        const push = (map: Map<string, LivePlayerMeta[]>, key: string, meta: LivePlayerMeta) => {
+          if (!key) return;
+          const bucket = map.get(key);
+          if (bucket) {
+            if (!bucket.some((entry) => entry.memCode === meta.memCode)) bucket.push(meta);
+          } else {
+            map.set(key, [meta]);
+          }
+        };
+
+        for (const row of list) {
+          const code = (row.MemCode ?? "").trim();
+          if (!code) continue;
+          const tier = TIER_WEIGHT[row.LeagueCode] ?? 0;
+          const merit =
+            (Number(row.Prize) > 0 ? Math.log10(Number(row.Prize) + 1) * 5 : 0) +
+            (Number(row.Win) || 0) * 0.25;
+          const meta: LivePlayerMeta = {
+            memCode: code,
+            nation: normalizeNationCode(row.NationCode),
+            photo: photoUrl(row.ImgURLBig, 160) ?? photoUrl(row.ImgURL, 160),
+            leagueCode: row.LeagueCode || "",
+            rankScore: tier + merit,
+          };
+          byCode.set(code, meta);
+          const en = normLookupKey(row.PlayerNameEN);
+          const enShort = normLookupKey(row.PlayerNameENShort);
+          const ko = normLookupKey(row.PlayerNameKO);
+          push(byName, en, meta);
+          push(byName, enShort, meta);
+          push(byName, ko, meta);
+          const alias = initialsAliasOf(en);
+          if (alias) push(byInitials, alias, meta);
+        }
+
+        const dir: LivePlayerDirectory = { byCode, byName, byInitials };
+        if (byCode.size > 0) {
+          cachedPlayerDir = { dir, expires: Date.now() + 30 * 60 * 1000 };
+        }
+        return dir;
+      })
+      .catch(() => null)
+      .finally(() => {
+        playerDirFlight = null;
+      });
+  }
+  return playerDirFlight;
+}
+
+function pickLivePlayerMeta(
+  dir: LivePlayerDirectory | null,
+  memCode: string | null,
+  displayName: string,
+  rawName: string,
+  circuit?: "PBA1" | "LPBA1" | "TLG",
+): LivePlayerMeta | null {
+  if (!dir) return null;
+  if (memCode) {
+    const direct = dir.byCode.get(memCode);
+    if (direct) return direct;
+  }
+
+  const pickBest = (candidates: LivePlayerMeta[] | undefined): LivePlayerMeta | null => {
+    if (!candidates || candidates.length === 0) return null;
+    const scoped =
+      circuit && circuit !== "TLG"
+        ? candidates.filter((c) => c.leagueCode === circuit)
+        : candidates;
+    const pool = scoped.length > 0 ? scoped : candidates;
+    let best = pool[0];
+    for (let i = 1; i < pool.length; i++) {
+      if (pool[i].rankScore > best.rankScore) best = pool[i];
+    }
+    return best;
+  };
+
+  for (const name of [displayName, rawName]) {
+    const key = normLookupKey(name);
+    if (!key) continue;
+    const byExact = pickBest(dir.byName.get(key));
+    if (byExact) return byExact;
+    const byInit = pickBest(dir.byInitials.get(key));
+    if (byInit) return byInit;
+  }
+  return null;
+}
+
 function toLiveMatch(
   pstCode: string,
   watchUrl: string | null,
   analysed: AnalysedSet[],
   sideNations?: Array<string | null>,
+  playerDir?: LivePlayerDirectory | null,
 ): LiveMatch | null {
   if (analysed.length === 0) return null;
 
@@ -116,18 +288,27 @@ function toLiveMatch(
         set.target === 25 ||
         /^(?:GP11|GP9|GP25)$/i.test(set.gameType ?? ""),
     );
+  const circuit: "PBA1" | "LPBA1" | undefined = hasPbaTarget
+    ? "PBA1"
+    : hasLpbaTarget
+      ? "LPBA1"
+      : undefined;
 
   return {
     key: `match-${pstCode}`,
     pstCode,
     watchUrl,
-    circuit: hasPbaTarget ? "PBA1" : hasLpbaTarget ? "LPBA1" : undefined,
+    circuit,
     sides: latest.sides.map((side, index) => {
       const displayName = cleanPlayerName(side.name) || side.name;
+      const directCode = resolvePlayerCode(displayName) ?? resolvePlayerCode(side.name);
+      const meta = pickLivePlayerMeta(playerDir ?? null, directCode, displayName, side.name, circuit);
+      const nation = meta?.nation ?? sideNations?.[index] ?? null;
       return {
         name: displayName,
-        memCode: resolvePlayerCode(displayName) ?? resolvePlayerCode(side.name),
-        ...(sideNations?.[index] ? { nation: sideNations[index] } : {}),
+        memCode: directCode ?? meta?.memCode ?? null,
+        ...(nation ? { nation } : {}),
+        ...(meta?.photo ? { photo: meta.photo } : {}),
         setsWon: won[index] ?? 0,
         points: side.points,
         innings: side.innings,
@@ -343,12 +524,28 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
 
   const selected = board.refs.slice(0, MAX_MATCHES);
   const nationsByPst = new Map<string, Array<string | null>>();
+  let playerDir: LivePlayerDirectory | null = null;
   if (selected.length > 0) {
     // Reuses the exact `live_info.asp` response just cached by `getLiveBoard` (0 extra upstream calls).
-    const liveHtml = await fetchHtmlFragment(
-      `/mob/contest_new/code_behind/live_info.asp?TourCode=${encodeURIComponent(tourCode)}&LangCode=en`,
-      { revalidate: ttl, timeoutMs: 7_000, allowEmpty: true },
-    );
+    // Never let a cold 2000-player directory fetch (~8s upstream) stall live scores; race with a short budget
+    // while letting the background flight finish warming `cachedPlayerDir` for the next poll.
+    let dirTimer: ReturnType<typeof setTimeout> | undefined;
+    const dirWithBudget = Promise.race([
+      getLivePlayerDirectory(),
+      new Promise<null>((resolve) => {
+        dirTimer = setTimeout(() => resolve(null), 1_500);
+      }),
+    ]).finally(() => {
+      if (dirTimer) clearTimeout(dirTimer);
+    });
+    const [liveHtml, dir] = await Promise.all([
+      fetchHtmlFragment(
+        `/mob/contest_new/code_behind/live_info.asp?TourCode=${encodeURIComponent(tourCode)}&LangCode=en`,
+        { revalidate: ttl, timeoutMs: 7_000, allowEmpty: true },
+      ),
+      dirWithBudget,
+    ]);
+    playerDir = dir;
     for (const card of parseLiveTourCards(liveHtml)) {
       nationsByPst.set(
         card.pstCode,
@@ -369,10 +566,46 @@ async function readLiveFeed(tourCode = "", fresh = false): Promise<LiveFeed> {
           ref.watchUrl,
           scorecard.sets.map((set) => analyseSet(set, null)),
           nationsByPst.get(ref.pstCode),
+          playerDir,
         );
       }),
     )
   ).filter((match): match is LiveMatch => match !== null);
+
+  // Directory `indexList` can omit players (e.g., past page cap or inactive tier);
+  // backfill missing photos/nations from the cached individual player profile endpoint.
+  const missingCodes = new Set<string>();
+  for (const match of tourMatches) {
+    for (const side of match.sides) {
+      if (side.memCode && !side.photo) missingCodes.add(side.memCode);
+    }
+  }
+  if (missingCodes.size > 0) {
+    const profileMap = new Map<string, { photo: string | null; nation: string | null }>();
+    let profileTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all(
+        [...missingCodes].map(async (code) => {
+          const meta = await getLivePlayerProfileMeta(code);
+          if (meta) profileMap.set(code, meta);
+        }),
+      ),
+      new Promise<void>((resolve) => {
+        profileTimer = setTimeout(resolve, 1_500);
+      }),
+    ]).finally(() => {
+      if (profileTimer) clearTimeout(profileTimer);
+    });
+    for (const match of tourMatches) {
+      for (const side of match.sides) {
+        if (!side.memCode) continue;
+        const meta = profileMap.get(side.memCode);
+        if (!meta) continue;
+        if (!side.photo && meta.photo) side.photo = meta.photo;
+        if (meta.nation) side.nation = meta.nation;
+      }
+    }
+  }
 
   const origin: LiveSource =
     tourMatches.length > 0 ? "tour-terminal" : team.matches.length > 0 ? "team-terminal" : "none";

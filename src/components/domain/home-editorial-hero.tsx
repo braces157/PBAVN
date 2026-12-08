@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Clock, RefreshCw } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { KickoffTime } from "@/components/site/kickoff-time";
 import { useHomeCycle } from "@/lib/home-cycle";
@@ -16,6 +16,8 @@ export function HomeEditorialHero({
   nextClock,
   countdown,
   feedReachable = true,
+  refreshing = false,
+  onRefresh,
 }: {
   leadStories: HomeLeadStory[];
   upcomingToday: HomeFixtureRow[];
@@ -24,6 +26,8 @@ export function HomeEditorialHero({
   nextClock: string;
   countdown: string | null;
   feedReachable?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const [hasSwitched, setHasSwitched] = useState(false);
@@ -121,10 +125,22 @@ export function HomeEditorialHero({
         {/* Top row: status + subtle story switcher */}
         <div className="flex items-center justify-between gap-2">
           {!feedReachable ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30 backdrop-blur-md">
-              <AlertTriangle className="size-3.5" />
-              Live scoring temporarily unavailable
-            </span>
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30 backdrop-blur-md">
+              <AlertTriangle className="size-3.5 shrink-0" />
+              <span>Live scoring temporarily unavailable</span>
+              {onRefresh && (
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  disabled={refreshing}
+                  aria-label="Retry live scores"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-400/30 disabled:opacity-60"
+                >
+                  <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
+                  <span>{refreshing ? "Syncing" : "Retry"}</span>
+                </button>
+              )}
+            </div>
           ) : nextClock ? (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
               <Clock className="size-3.5 text-sky-300" />

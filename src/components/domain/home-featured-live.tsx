@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, ExternalLink, RefreshCw } from "lucide-react";
 import { normalizeNationCode } from "@/lib/flag";
-import { splitPlayerName } from "@/lib/format";
+import { initials, splitPlayerName } from "@/lib/format";
 import { SafeImage } from "@/components/ui/safe-image";
+import { TeamLogo } from "@/components/ui/avatar";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { Button } from "@/components/ui/button";
 import { HomeEditorialHero } from "./home-editorial-hero";
@@ -40,6 +41,70 @@ function formatCountdown(clock: string): string | null {
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
   return mins > 0 ? `Starts in ${hrs}h ${mins}m` : `Starts in ${hrs}h`;
+}
+
+function StageAvatar({
+  name,
+  photo,
+  logo,
+  memCode,
+  isTeam,
+  leading,
+}: {
+  name: string;
+  photo: string | null | undefined;
+  logo?: string | null;
+  memCode?: string | null;
+  isTeam: boolean;
+  leading: boolean;
+}) {
+  if (isTeam) {
+    return (
+      <TeamLogo
+        src={logo}
+        name={name}
+        size="lg"
+        className="size-12 border-white/15 bg-zinc-900/90 shadow-[0_10px_24px_rgba(0,0,0,0.6)] sm:size-14"
+      />
+    );
+  }
+
+  const badge = (
+    <span
+      className={`relative inline-grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-900/95 font-sans text-xs font-semibold text-zinc-200 shadow-[0_10px_24px_rgba(0,0,0,0.65)] transition-[transform,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:size-14 sm:text-sm ${
+        leading
+          ? "border border-red-400/60 ring-2 ring-red-500/35"
+          : "border border-white/20 ring-1 ring-black/40"
+      } ${memCode ? "group-hover/avatar:scale-105 group-hover/avatar:border-white/40" : ""}`}
+    >
+      <span aria-hidden="true">{initials(name)}</span>
+      {photo && (
+        <SafeImage
+          src={photo}
+          alt=""
+          loading="eager"
+          revealOnLoad
+          className="absolute inset-0 h-full w-full object-cover object-top"
+          fallback={null}
+        />
+      )}
+    </span>
+  );
+
+  if (memCode) {
+    return (
+      <Link
+        href={`/players/${encodeURIComponent(memCode)}`}
+        aria-label={name}
+        tabIndex={-1}
+        className="group/avatar shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+      >
+        {badge}
+      </Link>
+    );
+  }
+
+  return badge;
 }
 
 export function HomeFeaturedLive({
@@ -94,6 +159,8 @@ export function HomeFeaturedLive({
         nextClock={nextClock}
         countdown={countdown}
         feedReachable={feedReachable}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
       />
     );
   }
@@ -289,53 +356,63 @@ export function HomeFeaturedLive({
             hasMultipleTables ? "pb-24 sm:pb-28" : "pb-28 sm:pb-36"
           }`}
         >
-          <div className="mx-auto grid max-w-[720px] grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-6">
-            <div className="min-w-0 text-center sm:text-right">
-              {nameA.given && (
-                <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
-                  {nameA.given}
-                </span>
-              )}
-              {fA?.memCode ? (
-                <Link
-                  href={`/players/${encodeURIComponent(fA.memCode)}`}
-                  className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
-                >
-                  {nameA.surname}
-                </Link>
-              ) : (
-                <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
-                  {nameA.surname}
-                </span>
-              )}
-              <div className="mono mt-1 flex items-center justify-center gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
-                <span
-                  className="inline-block size-2 rounded-full bg-[#fbfaf6] shadow-[0_0_5px_rgba(255,255,255,0.6)] ring-1 ring-black/40"
-                  title="White cue ball"
-                  aria-hidden="true"
-                />
-                {nationA && (
-                  <span className="font-medium tracking-[0.12em] text-zinc-200">
-                    {nationA}
+          <div className="mx-auto grid max-w-[740px] grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5">
+            <div className="flex min-w-0 items-center justify-center gap-3 sm:justify-end">
+              <StageAvatar
+                name={fA?.name ?? "Player 1"}
+                photo={fA?.photo}
+                logo={fA?.logo}
+                memCode={fA?.memCode}
+                isTeam={featured.isTeam}
+                leading={fScoreA > fScoreB}
+              />
+              <div className="min-w-0 text-left sm:text-right">
+                {nameA.given && (
+                  <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                    {nameA.given}
                   </span>
                 )}
-              </div>
-              {(fAvgA || fA?.highRun != null) && (
-                <div className="mono mt-1 flex items-center justify-center gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
-                  {fAvgA && (
-                    <span>
-                      <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
-                      <span className="font-medium text-zinc-100">{fAvgA}</span>
-                    </span>
-                  )}
-                  {fA?.highRun != null && (
-                    <span>
-                      <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
-                      <span className="font-medium text-zinc-100">{fA.highRun}</span>
+                {fA?.memCode ? (
+                  <Link
+                    href={`/players/${encodeURIComponent(fA.memCode)}`}
+                    className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
+                  >
+                    {nameA.surname}
+                  </Link>
+                ) : (
+                  <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
+                    {nameA.surname}
+                  </span>
+                )}
+                <div className="mono mt-1 flex items-center justify-start gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                  <span
+                    className="inline-block size-2 rounded-full bg-[#fbfaf6] shadow-[0_0_5px_rgba(255,255,255,0.6)] ring-1 ring-black/40"
+                    title="White cue ball"
+                    aria-hidden="true"
+                  />
+                  {nationA && (
+                    <span className="font-medium tracking-[0.12em] text-zinc-200">
+                      {nationA}
                     </span>
                   )}
                 </div>
-              )}
+                {(fAvgA || fA?.highRun != null) && (
+                  <div className="mono mt-1 flex items-center justify-start gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                    {fAvgA && (
+                      <span>
+                        <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
+                        <span className="font-medium text-zinc-100">{fAvgA}</span>
+                      </span>
+                    )}
+                    {fA?.highRun != null && (
+                      <span>
+                        <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
+                        <span className="font-medium text-zinc-100">{fA.highRun}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-col items-center">
@@ -378,52 +455,62 @@ export function HomeFeaturedLive({
               )}
             </div>
 
-            <div className="min-w-0 text-center sm:text-left">
-              {nameB.given && (
-                <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
-                  {nameB.given}
-                </span>
-              )}
-              {fB?.memCode ? (
-                <Link
-                  href={`/players/${encodeURIComponent(fB.memCode)}`}
-                  className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
-                >
-                  {nameB.surname}
-                </Link>
-              ) : (
-                <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
-                  {nameB.surname}
-                </span>
-              )}
-              <div className="mono mt-1 flex items-center justify-center gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-start">
-                <span
-                  className="inline-block size-2 rounded-full bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.6)] ring-1 ring-black/40"
-                  title="Yellow cue ball"
-                  aria-hidden="true"
-                />
-                {nationB && (
-                  <span className="font-medium tracking-[0.12em] text-zinc-200">
-                    {nationB}
+            <div className="flex min-w-0 items-center justify-center gap-3 sm:flex-row-reverse sm:justify-end">
+              <StageAvatar
+                name={fB?.name ?? "Player 2"}
+                photo={fB?.photo}
+                logo={fB?.logo}
+                memCode={fB?.memCode}
+                isTeam={featured.isTeam}
+                leading={fScoreB > fScoreA}
+              />
+              <div className="min-w-0 text-left">
+                {nameB.given && (
+                  <span className="block truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                    {nameB.given}
                   </span>
                 )}
-              </div>
-              {(fAvgB || fB?.highRun != null) && (
-                <div className="mono mt-1 flex items-center justify-center gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-start">
-                  {fAvgB && (
-                    <span>
-                      <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
-                      <span className="font-medium text-zinc-100">{fAvgB}</span>
-                    </span>
-                  )}
-                  {fB?.highRun != null && (
-                    <span>
-                      <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
-                      <span className="font-medium text-zinc-100">{fB.highRun}</span>
+                {fB?.memCode ? (
+                  <Link
+                    href={`/players/${encodeURIComponent(fB.memCode)}`}
+                    className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
+                  >
+                    {nameB.surname}
+                  </Link>
+                ) : (
+                  <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
+                    {nameB.surname}
+                  </span>
+                )}
+                <div className="mono mt-1 flex items-center justify-start gap-1.5 text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                  <span
+                    className="inline-block size-2 rounded-full bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.6)] ring-1 ring-black/40"
+                    title="Yellow cue ball"
+                    aria-hidden="true"
+                  />
+                  {nationB && (
+                    <span className="font-medium tracking-[0.12em] text-zinc-200">
+                      {nationB}
                     </span>
                   )}
                 </div>
-              )}
+                {(fAvgB || fB?.highRun != null) && (
+                  <div className="mono mt-1 flex items-center justify-start gap-3 text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                    {fAvgB && (
+                      <span>
+                        <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
+                        <span className="font-medium text-zinc-100">{fAvgB}</span>
+                      </span>
+                    )}
+                    {fB?.highRun != null && (
+                      <span>
+                        <span className="font-normal text-zinc-300 sm:text-zinc-400">HR</span>{" "}
+                        <span className="font-medium text-zinc-100">{fB.highRun}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

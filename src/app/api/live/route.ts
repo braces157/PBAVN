@@ -16,9 +16,15 @@ export async function GET(request: Request) {
   const feed = await getLiveFeed(tourCode, { fresh });
 
   return NextResponse.json(feed, {
-    headers: {
-      "Cache-Control":
-        !fresh && feed.reachable ? "public, max-age=0, s-maxage=5, must-revalidate" : "no-store",
-    },
+    headers:
+      !fresh && feed.reachable
+        ? {
+            "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+            "CDN-Cache-Control": "public, s-maxage=5",
+            "Vercel-CDN-Cache-Control": "public, s-maxage=5",
+          }
+        : {
+            "Cache-Control": "no-store",
+          },
   });
 }

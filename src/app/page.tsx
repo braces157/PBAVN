@@ -64,7 +64,7 @@ import type {
 } from "@/components/domain/home-types";
 import type { RawTop5Row } from "@/lib/pba/types";
 
-export const revalidate = 60;
+export const revalidate = 30;
 
 export const metadata: Metadata = {
   title: { absolute: "PBA Hub — Matches, Live Arena & Standings" },
@@ -216,25 +216,28 @@ export default async function HomePage() {
     const cleanEn = cleanPlayerName(row.PlayerNameEN);
     const cleanShort = cleanPlayerName(row.PlayerNameENShort);
     const formattedEn = formatPlayerName(row.PlayerNameEN);
-    const portrait = row.ImgURL ? photoUrl(row.ImgURL, 128) : null;
+    const rawPortrait =
+      (row.ImgURLBig && photoUrl(row.ImgURLBig, 128) ? row.ImgURLBig : null) ??
+      (row.ImgURL && photoUrl(row.ImgURL, 128) ? row.ImgURL : null);
+    const portrait = rawPortrait ? photoUrl(rawPortrait, 128) : null;
     const normNation = normalizeNationCode(row.NationCode);
     if (normNation) {
       if (row.MemCode) nationByKey.set(row.MemCode, normNation);
       if (cleanEn) nationByKey.set(cleanEn.toLowerCase(), normNation);
       if (cleanShort) nationByKey.set(cleanShort.toLowerCase(), normNation);
     }
-    if (portrait && row.ImgURL) {
+    if (portrait && rawPortrait) {
       if (row.MemCode) {
         photoByKey.set(row.MemCode, portrait);
-        rawPhotoByKey.set(row.MemCode, row.ImgURL);
+        rawPhotoByKey.set(row.MemCode, rawPortrait);
       }
       if (cleanEn) {
         photoByKey.set(cleanEn.toLowerCase(), portrait);
-        rawPhotoByKey.set(cleanEn.toLowerCase(), row.ImgURL);
+        rawPhotoByKey.set(cleanEn.toLowerCase(), rawPortrait);
       }
       if (cleanShort) {
         photoByKey.set(cleanShort.toLowerCase(), portrait);
-        rawPhotoByKey.set(cleanShort.toLowerCase(), row.ImgURL);
+        rawPhotoByKey.set(cleanShort.toLowerCase(), rawPortrait);
       }
     }
     if (row.MemCode) {
@@ -384,8 +387,9 @@ export default async function HomePage() {
         return {
           name: isTeam ? shortClubName(s.name) : fullNameFor(resolvedCode, s.name),
           memCode: resolvedCode,
-          nation: isTeam ? "KOR" : nationFor(resolvedCode, s.name),
-          photo: isTeam ? null : photoFor(resolvedCode, s.name),
+          nation: isTeam ? "KOR" : normalizeNationCode(s.nation) ?? nationFor(resolvedCode, s.name),
+          photo: isTeam ? null : s.photo ?? photoFor(resolvedCode, s.name, 160),
+          ...(isTeam && s.logo ? { logo: s.logo } : {}),
           setsWon: m.fixtureScore ? m.fixtureScore[si] ?? s.setsWon : s.setsWon,
           points: s.points,
           innings: s.innings,
