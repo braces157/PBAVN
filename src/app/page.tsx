@@ -379,6 +379,7 @@ export default async function HomePage() {
       raceTarget: m.latestSet.target,
       completedSets: m.completedSets,
       isTeam,
+      activeSide: m.activeSide ?? null,
       sides: m.sides.map((s, si) => {
         const useHome = enrichedSwapped ? si === 1 : si === 0;
         const useAway = enrichedSwapped ? si === 0 : si === 1;
@@ -397,6 +398,7 @@ export default async function HomePage() {
             s.average ?? (useHome ? enriched?.homeAverage : useAway ? enriched?.awayAverage : null) ?? null,
           highRun:
             s.highRun ?? (useHome ? enriched?.homeHighRun : useAway ? enriched?.awayHighRun : null) ?? null,
+          ...(s.currentRun != null && s.currentRun > 0 ? { currentRun: s.currentRun } : {}),
         };
       }),
     };

@@ -403,7 +403,11 @@ export function formatPlayerName(value: string | null | undefined): string {
 export function splitPlayerName(value: string | null | undefined): { given: string; surname: string } {
   const formatted = formatPlayerName(value);
   const parts = formatted.split(/\s+/).filter(Boolean);
-  if (parts.length <= 1) return { given: "", surname: formatted || "Player" };
+  if (parts.length <= 1) {
+    const dotted = /^((?:[A-Za-z]\.)+)([A-Za-z][A-Za-z'-]+)$/.exec(formatted);
+    if (dotted) return { given: dotted[1].toUpperCase(), surname: dotted[2] };
+    return { given: "", surname: formatted || "Player" };
+  }
   if (parts.length >= 3 && SURNAME_PARTICLES.has(parts[parts.length - 2].toLowerCase())) {
     return {
       given: parts.slice(0, -2).join(" "),

@@ -16,6 +16,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
+import { inferActiveLiveSide } from "@/lib/match";
 import type { LiveBout } from "@/lib/pba/team-live-parse";
 import {
   fetchSharedLiveFeed,
@@ -105,6 +106,39 @@ const CHIME_STORAGE_KEY = "pba-live-chime-v1";
 const WHITE_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full border border-zinc-600/80 bg-white shadow-xs dark:border-white/40";
 const RED_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500";
 
+function CurrentInningBadge({
+  innings,
+  currentRun,
+  side = 0,
+  compact = false,
+}: {
+  innings: number | null | undefined;
+  currentRun?: number | null;
+  side?: 0 | 1;
+  compact?: boolean;
+}) {
+  const innNo = innings != null && innings > 0 ? innings : 1;
+  const runSuffix = currentRun != null && currentRun > 0 ? ` +${currentRun}` : "";
+  const isRight = side === 1;
+  const caretColor = isRight
+    ? "fill-red-600 dark:fill-red-400"
+    : "fill-zinc-900 dark:fill-zinc-100";
+  return (
+    <span
+      className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10.5px] font-bold uppercase tracking-wider text-foreground"
+      title={`Currently at the table (Inning ${innNo}${runSuffix})`}
+    >
+      <svg viewBox="0 0 8 10" className={`h-2.5 w-2 shrink-0 ${caretColor}`} aria-hidden="true">
+        {isRight ? <polygon points="8,0 0,5 8,10" /> : <polygon points="0,0 8,5 0,10" />}
+      </svg>
+      <span className="text-muted-foreground">{compact ? `I${innNo}` : `Inn ${innNo}`}</span>
+      {currentRun != null && currentRun > 0 && (
+        <span className="text-amber-600 dark:text-amber-400">+{currentRun}</span>
+      )}
+    </span>
+  );
+}
+
 export function LiveArena({
   initial,
   upcoming = [],
@@ -127,6 +161,7 @@ export function LiveArena({
   const [followingOnly, setFollowingOnly] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [elapsedSec, setElapsedSec] = useState<number | null>(null);
+  const [detailBreaker, setDetailBreaker] = useState<{ pstCode: string; breaker: number | null } | null>(null);
   const lastSyncMsRef = useRef<number>(0);
   const prevScoresRef = useRef<Map<string, string>>(new Map());
 
@@ -298,6 +333,18 @@ export function LiveArena({
   const activeNameB = displaySideName(sideB?.name, activeIsTeam, "Player 2");
   const activeTablePlayers = activeIsTeam ? active?.players ?? [] : [];
   const liveSetColNo = active ? active.latestSet.setNo || active.completedSets.length + 1 : 1;
+  const breakerForActive =
+    active?.pstCode && detailBreaker?.pstCode === active.pstCode ? detailBreaker.breaker : null;
+  const activePlayerSide: 0 | 1 | null = active
+    ? active.activeSide ?? inferActiveLiveSide(active.sides, breakerForActive)
+    : null;
+  const handleBreakerDetected = useCallback(
+    (breaker: number | null) => {
+      if (!active?.pstCode) return;
+      setDetailBreaker({ pstCode: active.pstCode, breaker });
+    },
+    [active?.pstCode],
+  );
 
   return (
     <div>
@@ -488,6 +535,7 @@ export function LiveArena({
                 const pA = a?.points ?? sA;
                 const pB = b?.points ?? sB;
                 const isSelected = active?.key === m.key;
+                const tabActiveSide = m.activeSide ?? inferActiveLiveSide(m.sides);
                 return (
                   <button
                     key={m.key}
@@ -527,6 +575,16 @@ export function LiveArena({
                         <span className="truncate font-medium">
                           {displaySideName(a?.name, isTeam, "Player 1")}
                         </span>
+                        {tabActiveSide === 0 && (
+                          <svg
+                            viewBox="0 0 8 10"
+                            className="h-2.5 w-2 shrink-0 fill-amber-400"
+                            aria-label="Currently at the table"
+                          >
+                            <title>{`At table (Inning ${a?.innings || 1})`}</title>
+                            <polygon points="8,0 0,5 8,10" />
+                          </svg>
+                        )}
                       </span>
                       <span className="mono shrink-0 font-semibold text-white">
                         {pA} <span className="text-xs font-normal text-zinc-400">({sA})</span>
@@ -551,6 +609,16 @@ export function LiveArena({
                         <span className="truncate font-medium">
                           {displaySideName(b?.name, isTeam, "Player 2")}
                         </span>
+                        {tabActiveSide === 1 && (
+                          <svg
+                            viewBox="0 0 8 10"
+                            className="h-2.5 w-2 shrink-0 fill-amber-400"
+                            aria-label="Currently at the table"
+                          >
+                            <title>{`At table (Inning ${b?.innings || 1})`}</title>
+                            <polygon points="8,0 0,5 8,10" />
+                          </svg>
+                        )}
                       </span>
                       <span className="mono shrink-0 font-semibold text-white">
                         {pB} <span className="text-xs font-normal text-zinc-400">({sB})</span>
@@ -630,6 +698,7 @@ export function LiveArena({
               const setB = m.fixtureScore ? m.fixtureScore[1] : sB?.setsWon ?? 0;
               const pA = sA?.points ?? setA;
               const pB = sB?.points ?? setB;
+              const gridActiveSide = m.activeSide ?? inferActiveLiveSide(m.sides);
               return (
                 <Card key={m.key} className="overflow-hidden">
                   <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2.5 text-xs">
@@ -678,6 +747,9 @@ export function LiveArena({
                         <div className="flex items-center gap-1.5 text-base font-semibold text-zinc-900 dark:text-zinc-100">
                           <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
                           <span className="truncate">{displaySideName(sA?.name, isTeam, "Player 1")}</span>
+                          {gridActiveSide === 0 && (
+                            <CurrentInningBadge innings={sA?.innings} currentRun={sA?.currentRun} side={0} compact />
+                          )}
                         </div>
                         {isTeam && m.players?.[0] && (
                           <div className="truncate text-[11px] font-medium text-muted-foreground">
@@ -721,6 +793,9 @@ export function LiveArena({
                     <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
                       <div className="min-w-0">
                         <div className="flex items-center justify-end gap-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+                          {gridActiveSide === 1 && (
+                            <CurrentInningBadge innings={sB?.innings} currentRun={sB?.currentRun} side={1} compact />
+                          )}
                           <span className="truncate">{displaySideName(sB?.name, isTeam, "Player 2")}</span>
                           <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
                         </div>
@@ -812,25 +887,40 @@ export function LiveArena({
                     tabIndex={-1}
                     className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
                   >
-                    <PlayerAvatar src={sideA.photo} name={activeNameA} size="lg" />
+                  <PlayerAvatar
+                    src={sideA.photo}
+                    name={activeNameA}
+                    size="lg"
+                    className={activePlayerSide === 0 ? "ring-2 ring-zinc-900 dark:ring-zinc-100" : undefined}
+                  />
                   </Link>
                 ) : (
-                  <PlayerAvatar src={sideA?.photo} name={activeNameA} size="lg" />
+                  <PlayerAvatar
+                    src={sideA?.photo}
+                    name={activeNameA}
+                    size="lg"
+                    className={activePlayerSide === 0 ? "ring-2 ring-zinc-900 dark:ring-zinc-100" : undefined}
+                  />
                 )}
                 <div className="flex min-w-0 flex-col items-start gap-1">
-                  <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-100">
-                    <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
-                    {sideA?.memCode ? (
-                      <Link
-                        href={`/players/${encodeURIComponent(sideA.memCode)}`}
-                        className="truncate transition-colors hover:text-[var(--pba)] hover:underline"
-                      >
-                        {activeNameA}
-                      </Link>
-                    ) : (
-                      <span className="truncate">{activeNameA}</span>
+                  <div className="flex max-w-full flex-wrap items-center gap-2">
+                    <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-100">
+                      <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
+                      {sideA?.memCode ? (
+                        <Link
+                          href={`/players/${encodeURIComponent(sideA.memCode)}`}
+                          className="truncate transition-colors hover:text-[var(--pba)] hover:underline"
+                        >
+                          {activeNameA}
+                        </Link>
+                      ) : (
+                        <span className="truncate">{activeNameA}</span>
+                      )}
+                    </h2>
+                    {activePlayerSide === 0 && (
+                      <CurrentInningBadge innings={sideA?.innings} currentRun={sideA?.currentRun} side={0} />
                     )}
-                  </h2>
+                  </div>
                   {activeTablePlayers[0] && (
                     <span className="text-xs font-medium text-foreground/85">
                       On table: {formatBoutPlayers(activeTablePlayers[0])}
@@ -906,25 +996,40 @@ export function LiveArena({
                     tabIndex={-1}
                     className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
                   >
-                    <PlayerAvatar src={sideB.photo} name={activeNameB} size="lg" />
+                    <PlayerAvatar
+                      src={sideB.photo}
+                      name={activeNameB}
+                      size="lg"
+                      className={activePlayerSide === 1 ? "ring-2 ring-red-600 dark:ring-red-400" : undefined}
+                    />
                   </Link>
                 ) : (
-                  <PlayerAvatar src={sideB?.photo} name={activeNameB} size="lg" />
+                  <PlayerAvatar
+                    src={sideB?.photo}
+                    name={activeNameB}
+                    size="lg"
+                    className={activePlayerSide === 1 ? "ring-2 ring-red-600 dark:ring-red-400" : undefined}
+                  />
                 )}
                 <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end sm:text-right">
-                  <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-red-700 sm:justify-end sm:text-2xl dark:text-red-400">
-                    {sideB?.memCode ? (
-                      <Link
-                        href={`/players/${encodeURIComponent(sideB.memCode)}`}
-                        className="truncate transition-colors hover:underline"
-                      >
-                        {activeNameB}
-                      </Link>
-                    ) : (
-                      <span className="truncate">{activeNameB}</span>
+                  <div className="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
+                    {activePlayerSide === 1 && (
+                      <CurrentInningBadge innings={sideB?.innings} currentRun={sideB?.currentRun} side={1} />
                     )}
-                    <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
-                  </h2>
+                    <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-red-700 sm:justify-end sm:text-2xl dark:text-red-400">
+                      {sideB?.memCode ? (
+                        <Link
+                          href={`/players/${encodeURIComponent(sideB.memCode)}`}
+                          className="truncate transition-colors hover:underline"
+                        >
+                          {activeNameB}
+                        </Link>
+                      ) : (
+                        <span className="truncate">{activeNameB}</span>
+                      )}
+                      <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
+                    </h2>
+                  </div>
                   {activeTablePlayers[1] && (
                     <span className="text-xs font-medium text-foreground/85">
                       On table: {formatBoutPlayers(activeTablePlayers[1])}
@@ -987,8 +1092,9 @@ export function LiveArena({
                     const sets = active.fixtureScore ? active.fixtureScore[idx] : side?.setsWon ?? 0;
                     const pts = side?.points ?? 0;
                     const label = idx === 0 ? activeNameA : activeNameB;
+                    const isAtTable = activePlayerSide === idx;
                     return (
-                      <tr key={idx}>
+                      <tr key={idx} className={isAtTable ? "bg-secondary/50" : undefined}>
                         <td
                           className={`font-medium ${
                             idx === 1
@@ -1010,6 +1116,14 @@ export function LiveArena({
                               </Link>
                             ) : (
                               label
+                            )}
+                            {isAtTable && (
+                              <CurrentInningBadge
+                                innings={side?.innings}
+                                currentRun={side?.currentRun}
+                                side={idx === 1 ? 1 : 0}
+                                compact
+                              />
                             )}
                           </span>
                         </td>
@@ -1046,6 +1160,7 @@ export function LiveArena({
                 playerNames={[activeNameA, activeNameB]}
                 refreshKey={feed.fetchedAt}
                 freshTick={manualRefreshTick}
+                onBreakerDetected={handleBreakerDetected}
               />
             )}
           </Card>

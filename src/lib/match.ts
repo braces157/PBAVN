@@ -233,6 +233,75 @@ export function progression(analysed: AnalysedSet): { innings: number; series: n
   return { innings, series };
 }
 
+/**
+ * Infer who broke first (`0` or `1`) in the latest set of a PBA match.
+ *
+ * Uses the explicit `broke` (`선공`) flag when present; otherwise uses any set
+ * in the match where one player has more innings (which can only happen for the
+ * breaker) and projects PBA's alternating-break rule to the latest set.
+ */
+export function inferLatestSetBreaker(sets: AnalysedSet[]): 0 | 1 | null {
+  if (sets.length === 0) return null;
+  const latest = sets[sets.length - 1];
+  if (latest.sides.length !== 2) return null;
+
+  for (let i = sets.length - 1; i >= 0; i -= 1) {
+    const s = sets[i];
+    if (s.sides.length !== 2) continue;
+    const [a, b] = s.sides;
+    let setBreaker: 0 | 1 | null = null;
+    if (a.broke && !b.broke) setBreaker = 0;
+    else if (b.broke && !a.broke) setBreaker = 1;
+    else if (a.innings > b.innings) setBreaker = 0;
+    else if (b.innings > a.innings) setBreaker = 1;
+
+    if (setBreaker !== null) {
+      const parity = Math.abs(latest.setNo - s.setNo) % 2;
+      return parity === 0 ? setBreaker : ((1 - setBreaker) as 0 | 1);
+    }
+  }
+  return null;
+}
+
+/**
+ * Determine which player (`0` or `1`) is currently in their inning at the table
+ * from per-side inning counts and who broke first (`선공`).
+ *
+ * In 3-cushion billiards the scoring terminal increments a player's inning count
+ * as soon as they step to the table:
+ *   - If one player has more innings (`i0 > i1`), that player is currently shooting.
+ *   - If innings are equal (`i0 === i1 > 0`), the non-breaker is currently shooting.
+ *   - If both are at `0` innings, the breaker is about to break.
+ * Returns `null` when the set is already won or turn order cannot be determined.
+ */
+export function inferActiveLiveSide(
+  sides: Array<{ innings?: number | null; broke?: boolean; won?: boolean }>,
+  breakerOverride?: number | null,
+): 0 | 1 | null {
+  if (sides.length !== 2) return null;
+  const [s0, s1] = sides;
+  if (s0.won || s1.won) return null;
+  const i0 = s0.innings;
+  const i1 = s1.innings;
+  if (i0 == null || i1 == null) return null;
+
+  const breaker: 0 | 1 | null =
+    breakerOverride === 0 || breakerOverride === 1
+      ? breakerOverride
+      : s0.broke && !s1.broke
+        ? 0
+        : s1.broke && !s0.broke
+          ? 1
+          : null;
+
+  if (i0 > i1) return 0;
+  if (i1 > i0) return 1;
+  if (i0 === 0) return breaker;
+  if (breaker === 0) return 1;
+  if (breaker === 1) return 0;
+  return null;
+}
+
 const TOTAL_LABELS: Record<string, string> = {
   승패: "Sets",
   SET: "Sets",
