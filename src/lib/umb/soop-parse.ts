@@ -6,6 +6,7 @@
 import type {
   UmbInningTurn,
   UmbLiveFeed,
+  UmbLiveStream,
   UmbMatch,
   UmbMatchPlayer,
   UmbMatchRecord,
@@ -321,12 +322,13 @@ function normalizeMatchResult(value: unknown): UmbMatchPlayer["result"] {
 
 function parseAverage(rawAvg: unknown, score: number, innings: number): number | null {
   const parsed = toFloat(rawAvg);
-  if (innings <= 0 && score === 0) {
+  if (innings <= 0) {
+    // SOOP reports `total_inning: 0, total_average: "0.000"` during live matches even when score > 0.
+    // Never surface a bogus `0.000` average until real innings are recorded.
     return parsed !== null && parsed > 0 ? parsed : null;
   }
   if (parsed !== null) return parsed;
-  if (innings > 0) return Number((score / innings).toFixed(3));
-  return null;
+  return Number((score / innings).toFixed(3));
 }
 
 export function parseSoopGames(payload: unknown): UmbTournament[] {
@@ -422,6 +424,11 @@ export function parseSoopMatches(payload: unknown): UmbMatch[] {
       ? item.player_list.map(parseSoopMatchPlayer)
       : [];
 
+    const liveId = toStr(item.live_id);
+    const broadNo = toInt(item.broad_no);
+    const streamTitle = broadNo > 0 ? resolveStreamTitle(item) : "";
+    const viewers = broadNo > 0 ? toInt(item.current_viewer) : 0;
+
     const match: UmbMatch = {
       matchNo,
       gameNo: toInt(item.game_no),
@@ -435,10 +442,12 @@ export function parseSoopMatches(payload: unknown): UmbMatch[] {
       hasRecord: toStr(item.record_yn).toUpperCase() === "Y",
       replayNo: toInt(item.replay_no),
       highlightNo: toInt(item.highlight_no),
-      liveId: toStr(item.live_id),
-      broadNo: toInt(item.broad_no),
+      liveId,
+      broadNo,
       players,
     };
+    if (streamTitle) match.streamTitle = streamTitle;
+    if (viewers > 0) match.viewers = viewers;
     if (titleEn) match.titleEn = titleEn;
     if (titleKo) match.titleKo = titleKo;
     out.push(match);
@@ -508,7 +517,7 @@ function resolveStreamTitle(raw: JsonRecord): string {
 export function parseSoopLiveStreams(payload: unknown): UmbLiveFeed["streams"] {
   if (!isRecord(payload)) return [];
 
-  const byBroadNo = new Map<number, UmbLiveFeed["streams"][number]>();
+  const byBroadNo = new Map<number, UmbLiveStream>();
   const ingest = (items: unknown, official: boolean) => {
     if (!Array.isArray(items)) return;
     for (const raw of items) {
@@ -517,18 +526,69 @@ export function parseSoopLiveStreams(payload: unknown): UmbLiveFeed["streams"] {
       if (broadNo <= 0) continue;
       if (byBroadNo.has(broadNo)) continue;
       const liveId = toStr(raw.live_id) || toStr(raw.user_id);
-      byBroadNo.set(broadNo, {
+      const matchNo = toInt(raw.match_no);
+      const tableNo = toInt(raw.match_table_no);
+      const entry: UmbLiveStream = {
         broadNo,
         title: resolveStreamTitle(raw),
         viewers: toInt(raw.current_viewer),
         liveId,
         official,
-      });
+      };
+      if (matchNo > 0) entry.matchNo = matchNo;
+      if (tableNo > 0) entry.tableNo = tableNo;
+      byBroadNo.set(broadNo, entry);
     }
   };
 
   ingest(payload.official_live_list, true);
   ingest(payload.billiard_live_list, false);
 
+  return [...byBroadNo.values()];
+}
+
+/**
+ * Extracts official live matches directly from `/api/match/live`'s `official_live_list`
+ * so live tables and schedule rows stay fresh even if `/api/game/{id}/matches` is cached.
+ */
+export function parseSoopOfficialLiveMatches(payload: unknown): UmbMatch[] {
+  if (!isRecord(payload) || !Array.isArray(payload.official_live_list)) return [];
+  return parseSoopMatches(payload.official_live_list);
+}
+
+/**
+ * Merges live streams from `/api/match/live` with any active official broadcasts attached
+ * directly to `PLAYING` tournament matches (fallback if `/api/match/live` blips or lags).
+ */
+export function mergeStreamsWithLiveMatches(
+  streams: UmbLiveStream[],
+  matches: UmbMatch[],
+): UmbLiveStream[] {
+  const byBroadNo = new Map<number, UmbLiveStream>();
+  for (const s of streams) {
+    if (s.broadNo > 0 && !byBroadNo.has(s.broadNo)) {
+      byBroadNo.set(s.broadNo, s);
+    }
+  }
+  for (const m of matches) {
+    if (m.broadNo <= 0 || !m.liveId) continue;
+    const status = m.status.toUpperCase();
+    if (status !== "PLAYING" && status !== "LIVE" && status !== "IN_PLAY") continue;
+    if (byBroadNo.has(m.broadNo)) continue;
+    const p1 = m.players[0]?.nick || m.players[0]?.nameEn || "";
+    const p2 = m.players[1]?.nick || m.players[1]?.nameEn || "";
+    const fallbackTitle =
+      m.streamTitle ||
+      (p1 && p2 ? `${p1} vs ${p2}${m.tableNo > 0 ? ` (T${m.tableNo})` : ""}` : `UMB Table ${m.tableNo || ""}`.trim());
+    byBroadNo.set(m.broadNo, {
+      broadNo: m.broadNo,
+      title: fallbackTitle,
+      viewers: m.viewers ?? 0,
+      liveId: m.liveId,
+      official: true,
+      ...(m.matchNo > 0 ? { matchNo: m.matchNo } : {}),
+      ...(m.tableNo > 0 ? { tableNo: m.tableNo } : {}),
+    });
+  }
   return [...byBroadNo.values()];
 }
