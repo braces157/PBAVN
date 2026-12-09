@@ -41,8 +41,8 @@ const nextConfig = (phase: string): NextConfig => {
       // The PBA feeds are large JSON documents; keep them out of client bundles.
       serverSourceMaps: false,
       staleTimes: {
-        dynamic: 120,
-        static: 300,
+        dynamic: 0,
+        static: 30,
       },
       optimizePackageImports: [
         "lucide-react",

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   Clock,
   ExternalLink,
   Eye,
+  Film,
   LayoutGrid,
   MapPin,
   Maximize2,
@@ -19,7 +20,7 @@ import {
   Tv,
   Users,
 } from "lucide-react";
-import type { UmbLiveFeed, UmbLiveTable, UmbMatch } from "@/lib/umb/types";
+import type { UmbLiveFeed, UmbLiveStream, UmbLiveTable, UmbMatch } from "@/lib/umb/types";
 import { grouped } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -52,7 +53,82 @@ import {
 } from "./umb-format";
 
 const POLL_INTERVAL_MS = 15_000;
+const SCHEDULE_SYNC_EVERY_N_POLLS = 4;
 const PINNED_COUNTRIES = ["VN", "KR"] as const;
+
+interface ResolvedWatchLink {
+  href: string;
+  isLiveBroadcast: boolean;
+  viewers: number;
+  label: string;
+}
+
+function resolveWatchLink(params: {
+  liveId?: string;
+  broadNo?: number;
+  matchNo?: number | null;
+  tableNo?: number;
+  viewers?: number;
+  streams: UmbLiveStream[];
+  isLive: boolean;
+}): ResolvedWatchLink | null {
+  const { liveId = "", broadNo = 0, matchNo, tableNo = 0, viewers = 0, streams, isLive } = params;
+
+  if (liveId && broadNo > 0) {
+    const href = soopStreamUrl(liveId, broadNo);
+    if (href) {
+      const matched = streams.find((s) => s.broadNo === broadNo);
+      return {
+        href,
+        isLiveBroadcast: true,
+        viewers: matched?.viewers ?? viewers,
+        label: "Watch live",
+      };
+    }
+  }
+
+  if (isLive && streams.length > 0) {
+    const matched =
+      (matchNo && matchNo > 0
+        ? streams.find((s) => s.matchNo === matchNo && s.official) ??
+          streams.find((s) => s.matchNo === matchNo)
+        : undefined) ??
+      (liveId
+        ? streams.find((s) => s.official && s.liveId.toLowerCase() === liveId.toLowerCase()) ??
+          streams.find((s) => s.liveId.toLowerCase() === liveId.toLowerCase())
+        : undefined) ??
+      (tableNo > 0
+        ? streams.find((s) => s.official && s.tableNo === tableNo) ??
+          streams.find((s) => s.official && s.liveId.toLowerCase() === `afbilliards${tableNo}`)
+        : undefined);
+
+    if (matched) {
+      const href = soopStreamUrl(matched.liveId, matched.broadNo);
+      if (href) {
+        return {
+          href,
+          isLiveBroadcast: true,
+          viewers: matched.viewers,
+          label: "Watch live",
+        };
+      }
+    }
+  }
+
+  if (liveId) {
+    const href = soopStreamUrl(liveId, 0);
+    if (href) {
+      return {
+        href,
+        isLiveBroadcast: false,
+        viewers: 0,
+        label: isLive ? "SOOP channel" : `SOOP · ${liveId}`,
+      };
+    }
+  }
+
+  return null;
+}
 
 function TimeoutPips({ used }: { used: number }) {
   const clamped = Math.max(0, Math.min(2, used));
@@ -82,15 +158,20 @@ function LiveTableCard({
   mode,
   venueTimeZone,
   nowMs,
+  activeGameNo,
+  streams,
 }: {
   table: UmbLiveTable;
   mode: UmbTzMode;
   venueTimeZone: string | null;
   nowMs: number | null;
+  activeGameNo: number | null;
+  streams: UmbLiveStream[];
 }) {
   const isPaused = table.status === "paused";
   const isPlaying = table.status === "playing";
   const isScheduled = table.status === "scheduled";
+  const isActive = isPlaying || isPaused;
   const p1 = table.players[0];
   const p2 = table.players[1];
   const kickoffDate = parseUmbKickoffDate(table.kickoffIso, null);
@@ -99,6 +180,24 @@ function LiveTableCard({
     venueTimeZone && venueTimeZone !== "Asia/Seoul"
       ? shortZoneBadge("venue", true, venueTimeZone)
       : "venue";
+  const gameNo = table.gameNo ?? activeGameNo;
+  const matchDetailHref =
+    table.matchNo && table.matchNo > 0
+      ? `/umb/matches/${table.matchNo}${gameNo ? `?game=${gameNo}` : ""}`
+      : null;
+  const watchLink = resolveWatchLink({
+    liveId: table.liveId,
+    broadNo: table.broadNo,
+    matchNo: table.matchNo,
+    tableNo: table.tableNo,
+    viewers: table.viewers,
+    streams,
+    isLive: isActive,
+  });
+  const hasRichStats =
+    table.source !== "soop" ||
+    table.innings > 0 ||
+    Boolean(p1?.average !== null || p2?.average !== null || (p1?.highRun ?? 0) > 0 || (p2?.highRun ?? 0) > 0);
 
   return (
     <article
@@ -133,7 +232,7 @@ function LiveTableCard({
             </span>
           ) : null}
 
-          {!isScheduled && (
+          {!isScheduled && table.innings > 0 && (
             <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-zinc-300">
               Inn {table.innings}
             </span>
@@ -207,6 +306,7 @@ function LiveTableCard({
                         size="xs"
                         className="border-zinc-700 bg-zinc-800 text-zinc-300"
                       />
+                      {player.nationality && <UmbCountryFlag code={player.nationality} />}
                       <span
                         className={cn(
                           "truncate text-sm group-hover:text-white group-hover:underline",
@@ -224,6 +324,7 @@ function LiveTableCard({
                         size="xs"
                         className="border-zinc-700 bg-zinc-800 text-zinc-300"
                       />
+                      {player.nationality && <UmbCountryFlag code={player.nationality} />}
                       <span
                         className={cn(
                           "truncate text-sm",
@@ -265,7 +366,7 @@ function LiveTableCard({
                 )}
               </div>
 
-              {!isScheduled && (
+              {!isScheduled && hasRichStats && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pl-4 font-mono text-[11px] tabular-nums text-zinc-400">
                   <div className="flex items-center gap-3">
                     <span>
@@ -287,6 +388,48 @@ function LiveTableCard({
         <div className="border-t border-zinc-800/80 bg-zinc-900/50 px-3.5 py-1.5 text-[11px] text-zinc-500">
           Pre-session assignment · live scoring starts at kickoff
         </div>
+      )}
+
+      {(watchLink || matchDetailHref) && (
+        <footer className="mt-auto flex items-center justify-between gap-2 border-t border-zinc-800/80 bg-zinc-900/70 px-3.5 py-2 text-[11px]">
+          {watchLink ? (
+            <a
+              href={watchLink.href}
+              target="_blank"
+              rel="noreferrer noopener"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-semibold transition-colors hover:no-underline",
+                watchLink.isLiveBroadcast
+                  ? "border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25 hover:text-red-200"
+                  : "border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:bg-zinc-800 hover:text-white",
+              )}
+            >
+              <Tv className="size-3 shrink-0" aria-hidden="true" />
+              <span>{watchLink.label}</span>
+              {watchLink.viewers > 0 && (
+                <span className="font-mono text-[10px] opacity-85">
+                  · {grouped(watchLink.viewers)}
+                </span>
+              )}
+              <ExternalLink className="size-2.5 shrink-0 opacity-75" aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="font-mono text-[10.5px] text-zinc-500">
+              {table.source === "soop" ? "Live via SOOP" : "Cuesco live"}
+            </span>
+          )}
+
+          {matchDetailHref && (
+            <Link
+              href={matchDetailHref}
+              prefetch={false}
+              className="inline-flex items-center gap-1 font-medium text-zinc-300 transition-colors hover:text-white hover:underline"
+            >
+              <span>Match detail</span>
+              <ArrowRight className="size-3" aria-hidden="true" />
+            </Link>
+          )}
+        </footer>
       )}
     </article>
   );
@@ -310,55 +453,167 @@ export function UmbLiveBoard({
   const [selectedDay, setSelectedDay] = useState<string>("auto");
   const [compactGrid, setCompactGrid] = useState<boolean>(true);
 
+  const pollCountRef = useRef<number>(0);
+  const consecutiveEmptyTablesRef = useRef<number>(0);
+  const lastSyncAtRef = useRef<number>(Date.parse(initial.fetchedAt || "") || 0);
+  const lastLiveSigRef = useRef<string>(
+    initial.tables
+      .filter(isLiveTableActive)
+      .map((t) => `${t.tableNo}:${t.matchNo ?? 0}`)
+      .sort()
+      .join(","),
+  );
+  const lastZonedDayRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setFeed(initial);
+    lastSyncAtRef.current = Date.parse(initial.fetchedAt || "") || Date.now();
+  }, [initial]);
+
   const activeTournament = feed.activeTournament;
   const venueTimeZone = activeTournament?.venueTimeZone ?? null;
   const { mode, setMode, hydrated, targetTimeZone } = useUmbTzMode(venueTimeZone);
 
-  const fetchFeed = useCallback(async (fresh = false) => {
-    setRefreshing(true);
-    try {
-      const url = fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll";
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) return;
-      const next = (await res.json()) as Partial<UmbLiveFeed>;
-      setFeed((prev) => {
-        if (next.reachable === false && prev.tables.length > 0) {
-          return { ...prev, reachable: false };
-        }
-        return {
-          ...prev,
-          reachable: next.reachable ?? prev.reachable,
-          fetchedAt: next.fetchedAt ?? prev.fetchedAt,
-          activeTournament:
-            next.activeTournament !== undefined ? next.activeTournament : prev.activeTournament,
-          tables: Array.isArray(next.tables) ? next.tables : prev.tables,
-          streams: Array.isArray(next.streams) ? next.streams : prev.streams,
-          todayMatches:
-            Array.isArray(next.todayMatches) && next.todayMatches.length > 0
-              ? next.todayMatches
-              : prev.todayMatches,
-          scheduleMatches:
-            Array.isArray(next.scheduleMatches) && next.scheduleMatches.length > 0
-              ? next.scheduleMatches
-              : prev.scheduleMatches,
-        };
-      });
-      setElapsedSec(0);
-    } catch {
-      setFeed((prev) => ({ ...prev, reachable: false }));
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
+  const fetchFeed = useCallback(
+    async (opts?: { fresh?: boolean; includeSchedule?: boolean }) => {
+      const fresh = opts?.fresh === true;
+      const includeSchedule = opts?.includeSchedule ?? fresh;
+      setRefreshing(true);
+      try {
+        const params = new URLSearchParams();
+        if (!includeSchedule) params.set("mode", "poll");
+        if (fresh) params.set("fresh", "1");
+        const qs = params.toString();
+        const url = qs ? `/api/umb/live?${qs}` : "/api/umb/live";
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const next = (await res.json()) as Partial<UmbLiveFeed>;
 
+        let shouldSyncSchedule = false;
+        setFeed((prev) => {
+          if (next.reachable === false && prev.tables.length > 0) {
+            return { ...prev, reachable: false };
+          }
+
+          let nextTables = Array.isArray(next.tables) ? next.tables : prev.tables;
+          const prevHadActive = prev.tables.some(isLiveTableActive);
+          const nextHasActive = nextTables.some(isLiveTableActive);
+          if (!fresh && !includeSchedule && prevHadActive && !nextHasActive) {
+            consecutiveEmptyTablesRef.current += 1;
+            if (consecutiveEmptyTablesRef.current < 2) {
+              nextTables = prev.tables;
+            }
+          } else {
+            consecutiveEmptyTablesRef.current = 0;
+          }
+
+          const nextSig = nextTables
+            .filter(isLiveTableActive)
+            .map((t) => `${t.tableNo}:${t.matchNo ?? 0}`)
+            .sort()
+            .join(",");
+          if (!includeSchedule && nextSig !== lastLiveSigRef.current) {
+            shouldSyncSchedule = true;
+          }
+          lastLiveSigRef.current = nextSig;
+
+          let nextStreams = Array.isArray(next.streams) ? next.streams : prev.streams;
+          if (!fresh && prev.streams.length > 0 && nextStreams.length === 0 && nextHasActive) {
+            nextStreams = prev.streams;
+          }
+
+          return {
+            ...prev,
+            reachable: next.reachable ?? prev.reachable,
+            fetchedAt: next.fetchedAt ?? prev.fetchedAt,
+            activeTournament:
+              next.activeTournament !== undefined ? next.activeTournament : prev.activeTournament,
+            tables: nextTables,
+            streams: nextStreams,
+            todayMatches:
+              Array.isArray(next.todayMatches) && next.todayMatches.length > 0
+                ? next.todayMatches
+                : prev.todayMatches,
+            scheduleMatches:
+              Array.isArray(next.scheduleMatches) && next.scheduleMatches.length > 0
+                ? next.scheduleMatches
+                : prev.scheduleMatches,
+          };
+        });
+        setElapsedSec(0);
+        lastSyncAtRef.current = Date.now();
+
+        if (shouldSyncSchedule) {
+          void fetch("/api/umb/live", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((full: Partial<UmbLiveFeed> | null) => {
+              if (!full || !Array.isArray(full.scheduleMatches) || full.scheduleMatches.length === 0) {
+                return;
+              }
+              setFeed((prev) => ({
+                ...prev,
+                fetchedAt: full.fetchedAt ?? prev.fetchedAt,
+                scheduleMatches: full.scheduleMatches!,
+                todayMatches:
+                  Array.isArray(full.todayMatches) && full.todayMatches.length > 0
+                    ? full.todayMatches
+                    : prev.todayMatches,
+              }));
+            })
+            .catch(() => {});
+        }
+      } catch {
+        setFeed((prev) => ({ ...prev, reachable: false }));
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [],
+  );
+
+  // Immediately hydrate fresh data if the initial payload is stale (e.g. bfcache / tab restore),
+  // refresh immediately whenever the user returns to the tab, and poll every 15s (full schedule every ~60s).
   useEffect(() => {
-    setNowMs(Date.now());
+    const now = Date.now();
+    setNowMs(now);
+    const initialAgeMs = now - Date.parse(initial.fetchedAt || "");
+    if (!Number.isFinite(initialAgeMs) || initialAgeMs > 5_000) {
+      void fetchFeed({ fresh: true, includeSchedule: true });
+    }
+
+    const syncOnReturn = () => {
+      if (Date.now() - lastSyncAtRef.current < 5_000) return;
+      void fetchFeed({ fresh: true, includeSchedule: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") syncOnReturn();
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void fetchFeed({ fresh: true, includeSchedule: true });
+    };
+    const onFocus = () => {
+      if (Date.now() - lastSyncAtRef.current > 10_000) {
+        void fetchFeed({ fresh: true, includeSchedule: true });
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("focus", onFocus);
+
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      void fetchFeed(false);
+      pollCountRef.current += 1;
+      const includeSchedule = pollCountRef.current % SCHEDULE_SYNC_EVERY_N_POLLS === 0;
+      void fetchFeed({ includeSchedule });
     }, POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [fetchFeed]);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [fetchFeed, initial.fetchedAt]);
 
   useEffect(() => {
     const tick = setInterval(() => {
@@ -376,6 +631,22 @@ export function UmbLiveBoard({
     () => feed.tables.filter((t) => t.status === "scheduled"),
     [feed.tables],
   );
+
+  const activeTableByMatchNo = useMemo(() => {
+    const map = new Map<number, UmbLiveTable>();
+    for (const t of activeTables) {
+      if (t.matchNo && t.matchNo > 0) map.set(t.matchNo, t);
+    }
+    return map;
+  }, [activeTables]);
+
+  const activeTableByTableNo = useMemo(() => {
+    const map = new Map<number, UmbLiveTable>();
+    for (const t of activeTables) {
+      if (t.tableNo > 0) map.set(t.tableNo, t);
+    }
+    return map;
+  }, [activeTables]);
 
   const earliestScheduledKickoff = useMemo(() => {
     let best: Date | null = null;
@@ -395,11 +666,49 @@ export function UmbLiveBoard({
     [feed.streams],
   );
 
-  // Use full active-tournament scheduleMatches (falls back to todayMatches when empty).
-  const schedulePool = useMemo(
+  // Use full active-tournament scheduleMatches (falls back to todayMatches when empty),
+  // overlaid with live Cuesco table scores/averages so the schedule never drifts or shows stale live rows.
+  const rawSchedulePool = useMemo(
     () => (feed.scheduleMatches && feed.scheduleMatches.length > 0 ? feed.scheduleMatches : feed.todayMatches),
     [feed.scheduleMatches, feed.todayMatches],
   );
+
+  const schedulePool = useMemo(() => {
+    if (activeTables.length === 0) return rawSchedulePool;
+    return rawSchedulePool.map((m) => {
+      const liveTable = activeTableByMatchNo.get(m.matchNo);
+      if (liveTable) {
+        return {
+          ...m,
+          status: isMatchFinished(m) ? m.status : "PLAYING",
+          liveId: liveTable.liveId || m.liveId,
+          broadNo: liveTable.broadNo && liveTable.broadNo > 0 ? liveTable.broadNo : m.broadNo,
+          players: m.players.map((p, idx) => {
+            const tp =
+              (p.playerNo > 0
+                ? liveTable.players.find((x) => x.playerNo === p.playerNo)
+                : undefined) ?? liveTable.players[idx];
+            if (!tp) return p;
+            return {
+              ...p,
+              score: tp.score,
+              innings: liveTable.innings > 0 ? liveTable.innings : p.innings,
+              average: tp.average ?? p.average,
+              highRun1: Math.max(tp.highRun, p.highRun1),
+            };
+          }),
+        };
+      }
+      // If a different active match is currently occupying this table, don't let stale schedule data show an older match as Live.
+      if (isMatchLive(m) && m.tableNo > 0) {
+        const currentOnTable = activeTableByTableNo.get(m.tableNo);
+        if (currentOnTable?.matchNo && currentOnTable.matchNo !== m.matchNo) {
+          return { ...m, status: "FINISHED" };
+        }
+      }
+      return m;
+    });
+  }, [rawSchedulePool, activeTables.length, activeTableByMatchNo, activeTableByTableNo]);
 
   const zonedToday = useMemo(() => {
     const ref = nowMs ? new Date(nowMs) : new Date();
@@ -410,6 +719,15 @@ export function UmbLiveBoard({
       yesterday: shiftCalendarDay(today, -1),
     };
   }, [nowMs, targetTimeZone]);
+
+  // If the tab stays open across local midnight, refresh the full schedule automatically.
+  useEffect(() => {
+    if (!hydrated) return;
+    if (lastZonedDayRef.current && lastZonedDayRef.current !== zonedToday.today) {
+      void fetchFeed({ includeSchedule: true });
+    }
+    lastZonedDayRef.current = zonedToday.today;
+  }, [hydrated, zonedToday.today, fetchFeed]);
 
   const matchDayByNo = useMemo(() => {
     const map = new Map<number, string>();
@@ -458,15 +776,20 @@ export function UmbLiveBoard({
       if (d && d !== "tba") allDays.add(d);
     }
     const countsByDay = new Map<string, number>();
+    const liveByDay = new Map<string, number>();
     for (const m of countryFilteredPool) {
       const d = matchDayByNo.get(m.matchNo) ?? "tba";
       countsByDay.set(d, (countsByDay.get(d) ?? 0) + 1);
+      if (isMatchLive(m)) {
+        liveByDay.set(d, (liveByDay.get(d) ?? 0) + 1);
+      }
     }
     return [...allDays]
       .sort()
       .map((isoDay) => ({
         isoDay,
         count: countsByDay.get(isoDay) ?? 0,
+        liveCount: liveByDay.get(isoDay) ?? 0,
         header: formatZonedDayHeader(
           isoDay,
           zonedToday.today,
@@ -476,8 +799,13 @@ export function UmbLiveBoard({
       }));
   }, [schedulePool, countryFilteredPool, matchDayByNo, zonedToday]);
 
-  // Smart default day: Today if it has matches, else earliest upcoming day >= today, else "all".
+  // Smart default day: Today if it has live matches, else any day with live matches,
+  // else Today if it has matches, else earliest upcoming day >= today, else "all".
   const defaultDay = useMemo(() => {
+    const todayLive = dayTabs.find((d) => d.isoDay === zonedToday.today && d.liveCount > 0);
+    if (todayLive) return todayLive.isoDay;
+    const anyLive = dayTabs.find((d) => d.liveCount > 0);
+    if (anyLive) return anyLive.isoDay;
     const todayTab = dayTabs.find((d) => d.isoDay === zonedToday.today && d.count > 0);
     if (todayTab) return todayTab.isoDay;
     const nextUpcoming = dayTabs.find((d) => d.isoDay >= zonedToday.today && d.count > 0);
@@ -652,7 +980,7 @@ export function UmbLiveBoard({
                 variant="outline"
                 size="sm"
                 disabled={refreshing}
-                onClick={() => void fetchFeed(true)}
+                onClick={() => void fetchFeed({ fresh: true, includeSchedule: true })}
                 className="h-auto min-h-[38px] border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white sm:min-h-[32px]"
               >
                 <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} aria-hidden="true" />
@@ -675,6 +1003,8 @@ export function UmbLiveBoard({
                   mode={mode}
                   venueTimeZone={venueTimeZone}
                   nowMs={nowMs}
+                  activeGameNo={activeTournament?.gameNo ?? null}
+                  streams={officialStreams}
                 />
               ))}
             </div>
@@ -770,12 +1100,16 @@ export function UmbLiveBoard({
                           )}
                           suppressHydrationWarning
                         >
-                          {d.isoDay === zonedToday.today && (
+                          {(d.isoDay === zonedToday.today || d.liveCount > 0) && (
                             <span
                               aria-hidden="true"
                               className={cn(
                                 "size-1.5 rounded-full",
-                                active ? "bg-red-400" : "bg-red-500",
+                                d.liveCount > 0
+                                  ? "bg-red-500 ring-2 ring-red-500/30"
+                                  : active
+                                    ? "bg-red-400"
+                                    : "bg-red-500",
                               )}
                             />
                           )}
@@ -941,6 +1275,9 @@ export function UmbLiveBoard({
                       highlightCountry={countryFilter}
                       pbaCodeByPlayerKey={pbaCodeByPlayerKey}
                       nowMs={nowMs}
+                      liveTable={activeTableByMatchNo.get(match.matchNo) ?? null}
+                      streams={officialStreams}
+                      activeGameNo={activeTournament?.gameNo ?? null}
                     />
                   ))}
                 </ul>
@@ -1110,6 +1447,9 @@ function ScheduleMatchListItem({
   highlightCountry,
   pbaCodeByPlayerKey,
   nowMs,
+  liveTable,
+  streams,
+  activeGameNo,
 }: {
   match: UmbMatch;
   mode: UmbTzMode;
@@ -1119,26 +1459,47 @@ function ScheduleMatchListItem({
   highlightCountry: string;
   pbaCodeByPlayerKey: Record<string, string>;
   nowMs: number | null;
+  liveTable: UmbLiveTable | null;
+  streams: UmbLiveStream[];
+  activeGameNo: number | null;
 }) {
   const p1 = match.players[0];
   const p2 = match.players[1];
-  const live = isMatchLive(match);
-  const finished = isMatchFinished(match);
+  const live = isMatchLive(match) || Boolean(liveTable);
+  const finished = isMatchFinished(match) && !liveTable;
   const stage = describeUmbStage(match.stageType, match.stageName);
   const vodHref = soopVodUrl(match.replayNo);
+  const highlightHref = soopVodUrl(match.highlightNo);
   const p1Won = finished && p1?.result === "WIN";
   const p2Won = finished && p2?.result === "WIN";
   const hasShootout = (p1?.extScore ?? 0) > 0 || (p2?.extScore ?? 0) > 0;
   const kickoffDate = parseUmbKickoffDate(match.kickoffIso, match.datetime);
   const countdown =
     !live && !finished && kickoffDate && nowMs ? formatUmbCountdown(kickoffDate, nowMs) : null;
+  const gameNo = match.gameNo > 0 ? match.gameNo : activeGameNo;
+  const hasNamedPlayer = !isPlayerTbd(p1) || !isPlayerTbd(p2);
+  const matchDetailHref =
+    match.matchNo > 0 && (match.hasRecord || live || finished || hasNamedPlayer)
+      ? `/umb/matches/${match.matchNo}${gameNo ? `?game=${gameNo}` : ""}`
+      : null;
+  const watchLink = live
+    ? resolveWatchLink({
+        liveId: liveTable?.liveId || match.liveId,
+        broadNo: liveTable?.broadNo || match.broadNo,
+        matchNo: match.matchNo,
+        tableNo: match.tableNo,
+        viewers: liveTable?.viewers ?? match.viewers,
+        streams,
+        isLive: true,
+      })
+    : null;
 
   return (
     <li className="px-4 py-3 transition-colors hover:bg-accent/40 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5">
           {live ? (
-            <LiveChip label="Live" />
+            <LiveChip label={liveTable?.status === "paused" ? "Break" : "Live"} />
           ) : finished ? (
             <Chip tone="neutral">FT</Chip>
           ) : (
@@ -1160,17 +1521,39 @@ function ScheduleMatchListItem({
           {match.tableNo > 0 && (
             <span className="font-mono text-[11px] text-muted-foreground">· T{match.tableNo}</span>
           )}
+          {live && liveTable && liveTable.innings > 0 && (
+            <span className="font-mono text-[11px] text-muted-foreground">
+              · Inn {liveTable.innings}
+            </span>
+          )}
           {hasShootout && <Chip tone="amber">SO</Chip>}
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {match.hasRecord && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {watchLink && (
+            <a
+              href={watchLink.href}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 font-semibold text-red-700 transition-colors hover:bg-red-500/20 hover:no-underline dark:text-red-400"
+            >
+              <Tv className="size-3" aria-hidden="true" />
+              <span>{watchLink.label}</span>
+              {watchLink.viewers > 0 && (
+                <span className="font-mono text-[10px] opacity-80">
+                  {grouped(watchLink.viewers)}
+                </span>
+              )}
+              <ExternalLink className="size-2.5 opacity-75" aria-hidden="true" />
+            </a>
+          )}
+          {matchDetailHref && (
             <Link
-              href={`/umb/matches/${match.matchNo}${match.gameNo > 0 ? `?game=${match.gameNo}` : ""}`}
+              href={matchDetailHref}
               prefetch={false}
               className="inline-flex items-center gap-1 font-medium text-[var(--pba)] hover:underline"
             >
-              Scorecard
+              {match.hasRecord ? "Scorecard" : live ? "Match detail" : "Details"}
               <ArrowRight className="size-3" aria-hidden="true" />
             </Link>
           )}
@@ -1183,6 +1566,17 @@ function ScheduleMatchListItem({
             >
               <PlayCircle className="size-3" aria-hidden="true" />
               VOD
+            </a>
+          )}
+          {highlightHref && !vodHref && (
+            <a
+              href={highlightHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
+            >
+              <Film className="size-3" aria-hidden="true" />
+              Highlights
             </a>
           )}
         </div>
@@ -1276,13 +1670,15 @@ function ScheduleMatchListItem({
               </div>
               {!tbd && (finished || live) && (
                 <div className="flex shrink-0 items-baseline gap-2.5 font-mono tabular-nums">
-                  <span className="text-[11px] text-muted-foreground">
-                    {formatAvg(pl!.average)}
-                  </span>
+                  {pl!.average !== null && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {formatAvg(pl!.average)}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "text-sm font-bold",
-                      side.won ? "text-foreground" : "text-muted-foreground",
+                      side.won || live ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {pl!.score}
