@@ -7,7 +7,13 @@
  * Zero runtime/Node/Next/transport imports.
  */
 
-import type { UmbLiveFeed, UmbLivePollResponse, UmbLiveTable, UmbMatch } from "./types";
+import type {
+  UmbLiveFeed,
+  UmbLivePollResponse,
+  UmbLiveStream,
+  UmbLiveTable,
+  UmbMatch,
+} from "./types";
 
 export interface CuescoTableRef {
   tableNo: number;
@@ -398,17 +404,26 @@ export function mergeCuescoTableWithRedis(
     const score = r.score;
     const average = r.innings > 0 ? Number((score / r.innings).toFixed(3)) : side.average;
     const highRun = Math.max(r.highRun, side.highRun);
+    const highRun2 = Math.max(r.highRun2, side.highRun2 ?? 0);
+    const extScore = Math.max(r.extScore, side.extScore ?? 0);
+    const brokeFirst = Boolean(
+      (redis.firstAttackId && id === redis.firstAttackId) || side.brokeFirst,
+    );
     const isCurrent = Boolean(redis.currentPlayerId && id === redis.currentPlayerId);
 
     return {
       id,
       playerNo: side.playerNo ?? null,
       name: side.name,
+      ...(side.nationality ? { nationality: side.nationality } : {}),
       photoUrl: side.photoUrl ?? null,
       score,
       currentRun: r.currentRun,
       average,
       highRun,
+      ...(highRun2 > 0 ? { highRun2 } : {}),
+      ...(extScore > 0 ? { extScore } : {}),
+      ...(brokeFirst ? { brokeFirst: true } : {}),
       timeoutsUsed: r.timeoutsUsed,
       isCurrent,
     };
@@ -419,6 +434,7 @@ export function mergeCuescoTableWithRedis(
     innings: Math.max(redis.inning, table.innings),
     status: redis.status !== "unknown" ? redis.status : table.status,
     currentPlayerId: redis.currentPlayerId,
+    ...(redis.extensionMode ? { extensionMode: true } : {}),
     lastEventAtMs: redis.timestampMs,
     players: [mergeSide(t0, r0), mergeSide(t1, r1)],
   };
@@ -463,10 +479,45 @@ function findMatchingSoopMatch(
   return { match: candidates[0].match, reversed: candidates[0].reversed };
 }
 
+function findMatchingStream(
+  tableNo: number,
+  matchNo: number | null,
+  liveId: string,
+  broadNo: number,
+  streams: UmbLiveStream[],
+): UmbLiveStream | null {
+  if (streams.length === 0) return null;
+  if (broadNo > 0) {
+    const byBroad = streams.find((s) => s.broadNo === broadNo);
+    if (byBroad) return byBroad;
+  }
+  if (matchNo && matchNo > 0) {
+    const byMatch = streams.find((s) => s.matchNo === matchNo && s.official) ??
+      streams.find((s) => s.matchNo === matchNo);
+    if (byMatch) return byMatch;
+  }
+  if (liveId) {
+    const lower = liveId.toLowerCase();
+    const byLiveId =
+      streams.find((s) => s.official && s.liveId.toLowerCase() === lower) ??
+      streams.find((s) => s.liveId.toLowerCase() === lower);
+    if (byLiveId) return byLiveId;
+  }
+  if (tableNo > 0) {
+    const byTable = streams.find((s) => s.official && s.tableNo === tableNo);
+    if (byTable) return byTable;
+    const expectedId = `afbilliards${tableNo}`;
+    const byChannel = streams.find((s) => s.official && s.liveId.toLowerCase() === expectedId);
+    if (byChannel) return byChannel;
+  }
+  return null;
+}
+
 /**
- * Reconciles a Cuesco live table against active-tournament SOOP matches:
- *  - Attaches canonical `kickoffIso` (UTC ISO from SOOP KST), `matchNo`,
- *    and per-player `playerNo` + fallback HTTPS `photoUrl`
+ * Reconciles a Cuesco live table against active-tournament SOOP matches & streams:
+ *  - Attaches canonical `kickoffIso` (UTC ISO from SOOP KST), `matchNo`, `gameNo`,
+ *    watch stream (`liveId`, `broadNo`, `streamTitle`, `viewers`), and per-player
+ *    `playerNo`, `nationality`, and fallback HTTPS `photoUrl`
  *  - Gates pre-loaded / stale unstarted tables to `status: "scheduled"` so
  *    tables never falsely display as LIVE before the session begins.
  */
@@ -474,11 +525,13 @@ export function reconcileCuescoTableWithSoop(
   table: UmbLiveTable,
   soopMatches: UmbMatch[],
   nowMs = Date.now(),
+  streams: UmbLiveStream[] = [],
 ): UmbLiveTable {
   const hit = findMatchingSoopMatch(table, soopMatches, nowMs);
   const matched = hit?.match ?? null;
   const kickoffIso = matched?.kickoffIso ?? table.kickoffIso ?? null;
   const matchNo = matched?.matchNo ?? table.matchNo ?? null;
+  const gameNo = matched && matched.gameNo > 0 ? matched.gameNo : (table.gameNo ?? null);
 
   const alignedPlayers =
     matched && matched.players.length >= 2 && table.players.length >= 2
@@ -487,6 +540,7 @@ export function reconcileCuescoTableWithSoop(
           return {
             ...p,
             playerNo: sp && sp.playerNo > 0 ? sp.playerNo : (p.playerNo ?? null),
+            nationality: p.nationality || sp?.nationality || "",
             photoUrl: p.photoUrl ?? sp?.photoUrl ?? null,
           };
         })
@@ -496,8 +550,8 @@ export function reconcileCuescoTableWithSoop(
   const isZeroOrOpening = totalScore === 0 && table.innings <= 1;
 
   const soopStatus = matched?.status.toUpperCase() ?? "";
-  const soopIsPlaying = soopStatus === "PLAYING";
-  const soopIsFinished = soopStatus === "FINISHED";
+  const soopIsPlaying = soopStatus === "PLAYING" || soopStatus === "LIVE" || soopStatus === "IN_PLAY";
+  const soopIsFinished = soopStatus === "FINISHED" || soopStatus === "END" || soopStatus === "DONE";
 
   const kickoffMs = kickoffIso ? Date.parse(kickoffIso) : NaN;
   const kickoffMoreThan10mFuture =
@@ -506,6 +560,27 @@ export function reconcileCuescoTableWithSoop(
   const lastEventAtMs = table.lastEventAtMs ?? null;
   const isStaleRedis =
     lastEventAtMs !== null && lastEventAtMs > 0 && nowMs - lastEventAtMs > STALE_REDIS_AGE_MS;
+
+  const matchedStream = findMatchingStream(
+    table.tableNo,
+    matchNo,
+    matched?.liveId || table.liveId || "",
+    matched?.broadNo || table.broadNo || 0,
+    streams,
+  );
+  const liveId = matchedStream?.liveId || matched?.liveId || table.liveId || "";
+  const broadNo = matchedStream?.broadNo || matched?.broadNo || table.broadNo || 0;
+  const streamTitle = matchedStream?.title || matched?.streamTitle || table.streamTitle || "";
+  const viewers = matchedStream?.viewers ?? matched?.viewers ?? table.viewers ?? 0;
+
+  const streamMeta = {
+    ...(gameNo ? { gameNo } : {}),
+    ...(liveId ? { liveId } : {}),
+    ...(broadNo > 0 ? { broadNo } : {}),
+    ...(streamTitle ? { streamTitle } : {}),
+    ...(viewers > 0 ? { viewers } : {}),
+    source: table.source ?? ("cuesco" as const),
+  };
 
   const shouldGateScheduled =
     !soopIsPlaying &&
@@ -516,6 +591,7 @@ export function reconcileCuescoTableWithSoop(
   if (shouldGateScheduled) {
     return {
       ...table,
+      ...streamMeta,
       kickoffIso,
       matchNo,
       status: "scheduled",
@@ -530,10 +606,97 @@ export function reconcileCuescoTableWithSoop(
 
   return {
     ...table,
+    ...streamMeta,
     kickoffIso,
     matchNo,
+    status: table.status === "unknown" && soopIsPlaying ? "playing" : table.status,
     players: alignedPlayers,
   };
+}
+
+function extractCuescoIdFromPhoto(photoUrl: string | null | undefined): string | null {
+  if (!photoUrl) return null;
+  const match = photoUrl.match(/\/players\/(\d+)\//i);
+  return match ? match[1] : null;
+}
+
+/**
+ * Synthesizes live table cards from SOOP `PLAYING` matches whenever Cuesco `webtables`
+ * is unreachable, timed out, or missing an active table — optionally enriched with
+ * live Cuesco Redis snapshots if `liveScore` iframe refs succeeded independently.
+ */
+export function buildFallbackLiveTablesFromSoop(
+  soopMatches: UmbMatch[],
+  streams: UmbLiveStream[] = [],
+  existingTables: UmbLiveTable[] = [],
+  redisByTable?: ReadonlyMap<number, CuescoRedisSnapshot>,
+): UmbLiveTable[] {
+  const existingTableNos = new Set(existingTables.map((t) => t.tableNo));
+  const existingMatchNos = new Set(
+    existingTables.map((t) => t.matchNo).filter((n): n is number => typeof n === "number" && n > 0),
+  );
+
+  const byTable = new Map<number, UmbLiveTable>();
+  for (const t of existingTables) {
+    byTable.set(t.tableNo, t);
+  }
+
+  for (const m of soopMatches) {
+    const statusUpper = m.status.toUpperCase();
+    if (statusUpper !== "PLAYING" && statusUpper !== "LIVE" && statusUpper !== "IN_PLAY") continue;
+    if (m.players.length < 2) continue;
+    if (m.matchNo > 0 && existingMatchNos.has(m.matchNo)) continue;
+    const tableNo = m.tableNo > 0 ? m.tableNo : 0;
+    if (tableNo <= 0 || existingTableNos.has(tableNo) || byTable.has(tableNo)) continue;
+
+    const matchedStream = findMatchingStream(tableNo, m.matchNo, m.liveId, m.broadNo, streams);
+    const liveId = matchedStream?.liveId || m.liveId || "";
+    const broadNo = matchedStream?.broadNo || m.broadNo || 0;
+    const streamTitle = matchedStream?.title || m.streamTitle || "";
+    const viewers = matchedStream?.viewers ?? m.viewers ?? 0;
+
+    const roundParts = [m.stageName, m.groupName ? `GROUP ${m.groupName}` : ""].filter(Boolean);
+    const baseTable: UmbLiveTable = {
+      tableNo,
+      roundLabel: roundParts.join(" - "),
+      kickoff: "",
+      kickoffIso: m.kickoffIso,
+      innings: Math.max(m.players[0]?.innings ?? 0, m.players[1]?.innings ?? 0),
+      status: "playing",
+      currentPlayerId: null,
+      lastEventAtMs: null,
+      matchNo: m.matchNo,
+      ...(m.gameNo > 0 ? { gameNo: m.gameNo } : {}),
+      ...(liveId ? { liveId } : {}),
+      ...(broadNo > 0 ? { broadNo } : {}),
+      ...(streamTitle ? { streamTitle } : {}),
+      ...(viewers > 0 ? { viewers } : {}),
+      source: "soop",
+      players: m.players.slice(0, 2).map((p) => ({
+        id: extractCuescoIdFromPhoto(p.photoUrl),
+        playerNo: p.playerNo > 0 ? p.playerNo : null,
+        name: p.nameEn || p.nick || p.nameKo || "TBD",
+        nationality: p.nationality,
+        photoUrl: p.photoUrl,
+        score: p.score,
+        currentRun: 0,
+        average: p.average,
+        highRun: p.highRun1,
+        timeoutsUsed: 0,
+        isCurrent: false,
+      })),
+    };
+
+    const redisSnap = redisByTable?.get(tableNo) ?? null;
+    if (redisSnap) {
+      const enriched = mergeCuescoTableWithRedis(baseTable, redisSnap);
+      byTable.set(tableNo, { ...enriched, source: "cuesco" });
+    } else {
+      byTable.set(tableNo, baseTable);
+    }
+  }
+
+  return [...byTable.values()].sort((a, b) => a.tableNo - b.tableNo);
 }
 
 /**

@@ -64,7 +64,7 @@ import type {
 } from "@/components/domain/home-types";
 import type { RawTop5Row } from "@/lib/pba/types";
 
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { absolute: "PBA Hub — Matches, Live Arena & Standings" },

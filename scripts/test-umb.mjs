@@ -14,18 +14,21 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
 import {
+  mergeStreamsWithLiveMatches,
   normalizeUmbPhotoUrl,
   parseSoopGames,
   parseSoopLiveStreams,
   parseSoopMatchPlayer,
   parseSoopMatchRecord,
   parseSoopMatches,
+  parseSoopOfficialLiveMatches,
   resolveVenueTimeZone,
   sanitizeHttpsUrl,
   soopKstToUtcIso,
   sortUmbMatchesChronologically,
 } from "../src/lib/umb/soop-parse.ts";
 import {
+  buildFallbackLiveTablesFromSoop,
   mergeCuescoTableWithRedis,
   parseCuescoLiveScoreIframes,
   parseCuescoRedisSnapshot,
@@ -841,6 +844,146 @@ check("service.ts exports zero-network getUmbPlayerHero, streaming getUmbPlayerD
     matchPbaPlayerCode({ nameKo: tranQc.nameKo, nameEn: tranQc.nameEn }),
     null,
   );
+});
+
+// ---------------------------------------------------------------------------
+// 8. Live SOOP fallback tables, stream merging, bogus 0.000 live avg guard, watch metadata
+// ---------------------------------------------------------------------------
+check("parseSoopMatchPlayer returns null average when SOOP live match reports score > 0 with 0 innings and 0.000 avg", () => {
+  const livePlayer = parseSoopMatchPlayer({
+    player_no: 463,
+    name_en: "Jean Paul DE BRUIJN",
+    nationality: "NED",
+    total_score: 23,
+    total_inning: 0,
+    total_average: "0.000",
+    result: "NONE",
+  });
+  assert.equal(livePlayer.score, 23);
+  assert.equal(livePlayer.innings, 0);
+  assert.equal(livePlayer.average, null);
+
+  // Finished match with real innings keeps exact average (even if 0.000 with 0 score)
+  const finishedZero = parseSoopMatchPlayer({
+    player_no: 463,
+    name_en: "Jean Paul DE BRUIJN",
+    total_score: 0,
+    total_inning: 10,
+    total_average: "0.000",
+    result: "LOSE",
+  });
+  assert.equal(finishedZero.average, 0);
+});
+
+check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webtables is empty and merges Redis", () => {
+  const soopLivePayload = {
+    official_live_list: [
+      {
+        match_no: 23807,
+        game_no: 221,
+        stage_type: "QUALIFIERS",
+        stage_name: "Qual.",
+        stage_group_name: "A",
+        match_table_no: 1,
+        match_datetime: "2026-12-09 17:00:00",
+        match_status: "PLAYING",
+        live_id: "afbilliards1",
+        broad_no: 299187287,
+        broad_title: "[HUWC2026_QUAL] J.D. LIM vs J.P. DE BRUIJN",
+        current_viewer: "271",
+        player_list: [
+          {
+            player_no: 463,
+            name_en: "Jean Paul DE BRUIJN",
+            nationality: "NED",
+            photo: "https://d10vbuomtgnp40.cloudfront.net/players/12/a.png",
+            total_score: 23,
+            total_inning: 0,
+            total_average: "0.000",
+          },
+          {
+            player_no: 1439,
+            name_en: "Jung Deok LIM",
+            nationality: "KOR",
+            photo: "https://d10vbuomtgnp40.cloudfront.net/players/40672/b.gif",
+            total_score: 16,
+            total_inning: 0,
+            total_average: "0.000",
+          },
+        ],
+      },
+    ],
+  };
+
+  const liveMatches = parseSoopOfficialLiveMatches(soopLivePayload);
+  const streams = parseSoopLiveStreams(soopLivePayload);
+  assert.equal(liveMatches.length, 1);
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].matchNo, 23807);
+  assert.equal(streams[0].tableNo, 1);
+
+  // Without Cuesco webtables OR Redis -> SOOP fallback table still renders with watch link!
+  const soopOnly = buildFallbackLiveTablesFromSoop(liveMatches, streams, []);
+  assert.equal(soopOnly.length, 1);
+  assert.equal(soopOnly[0].tableNo, 1);
+  assert.equal(soopOnly[0].matchNo, 23807);
+  assert.equal(soopOnly[0].status, "playing");
+  assert.equal(soopOnly[0].source, "soop");
+  assert.equal(soopOnly[0].liveId, "afbilliards1");
+  assert.equal(soopOnly[0].broadNo, 299187287);
+  assert.equal(soopOnly[0].viewers, 271);
+  assert.equal(soopOnly[0].players[0].nationality, "NED");
+  assert.equal(soopOnly[0].players[0].average, null);
+
+  // With Redis snapshot present even when webtables failed -> upgraded with live innings/avg/turn!
+  const redisSnap = parseCuescoRedisSnapshot({
+    game: {
+      status: "playing",
+      current_player: "40672",
+      player1: { id: "40672", score: "17", current_score: "1", innings: "14", hr: "5", used_timeouts: "1" },
+      player2: { id: "12", score: "23", current_score: "0", innings: "14", hr: "6", used_timeouts: "0" },
+    },
+    system: { inning: "14", timeSmi: String(Date.now()) },
+  });
+  const redisMap = new Map([[1, redisSnap]]);
+  const enriched = buildFallbackLiveTablesFromSoop(liveMatches, streams, [], redisMap);
+  assert.equal(enriched.length, 1);
+  assert.equal(enriched[0].source, "cuesco");
+  assert.equal(enriched[0].innings, 14);
+  assert.equal(enriched[0].players[0].score, 23);
+  assert.equal(enriched[0].players[0].average, 1.643);
+  assert.equal(enriched[0].players[1].score, 17);
+  assert.equal(enriched[0].players[1].isCurrent, true);
+  assert.equal(enriched[0].players[1].currentRun, 1);
+
+  // Fallback streams from PLAYING schedule matches when /api/match/live returns empty
+  const fallbackStreams = mergeStreamsWithLiveMatches([], liveMatches);
+  assert.equal(fallbackStreams.length, 1);
+  assert.equal(fallbackStreams[0].broadNo, 299187287);
+  assert.equal(fallbackStreams[0].liveId, "afbilliards1");
+  assert.equal(fallbackStreams[0].official, true);
+
+  // Reconcile attaches liveId, broadNo, viewers, gameNo, and player nationality onto Cuesco tables
+  const reconciled = reconcileCuescoTableWithSoop(
+    {
+      ...webtables[0],
+      tableNo: 1,
+      players: [
+        { ...webtables[0].players[0], id: "12", name: "Jean Paul DE BRUIJN", score: 23 },
+        { ...webtables[0].players[1], id: "40672", name: "LIM Jung Deok", score: 16 },
+      ],
+    },
+    liveMatches,
+    Date.parse("2026-12-09T08:40:00.000Z"),
+    streams,
+  );
+  assert.equal(reconciled.matchNo, 23807);
+  assert.equal(reconciled.gameNo, 221);
+  assert.equal(reconciled.liveId, "afbilliards1");
+  assert.equal(reconciled.broadNo, 299187287);
+  assert.equal(reconciled.viewers, 271);
+  assert.equal(reconciled.players[0].nationality, "NED");
+  assert.equal(reconciled.players[1].nationality, "KOR");
 });
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

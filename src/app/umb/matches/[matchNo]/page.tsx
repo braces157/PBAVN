@@ -2,30 +2,43 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowRight, ExternalLink, PlayCircle, Sparkles } from "lucide-react";
+import { ArrowRight, ExternalLink, Film, PlayCircle, Sparkles, Tv } from "lucide-react";
 import {
+  getUmbLiveFeed,
   getUmbMatchRecord,
   getUmbTournamentMatches,
   getUmbTournaments,
 } from "@/lib/umb/service";
 import { matchPbaPlayerCode } from "@/lib/umb/player-bridge";
-import type { UmbInningTurn, UmbMatch, UmbMatchPlayer } from "@/lib/umb/types";
+import type {
+  UmbInningTurn,
+  UmbLiveStream,
+  UmbLiveTable,
+  UmbMatch,
+  UmbMatchPlayer,
+} from "@/lib/umb/types";
 import { UmbProgressionChart } from "@/components/domain/umb/umb-progression-chart";
 import { ShareButton } from "@/components/ui/share-button";
 import { Card } from "@/components/ui/card";
-import { Chip, EmptyState, TextLink, cn } from "@/components/ui/primitives";
+import { Chip, EmptyState, LiveChip, TextLink, cn } from "@/components/ui/primitives";
 import { UmbDegradedBanner, UmbSubnav } from "@/components/domain/umb/umb-subnav";
 import { UmbCountryFlag, UmbPlayerAvatar } from "@/components/domain/umb/umb-media";
 import { UmbInningTable } from "@/components/domain/umb/umb-inning-table";
+import { UmbLiveMatchCentre } from "@/components/domain/umb/umb-live-match-centre";
 import { UmbKickoffTime } from "@/components/domain/umb/umb-time";
 import {
   describeUmbStage,
   formatAvg,
   formatUmbPlayerName,
+  isLiveTableActive,
+  isMatchFinished,
+  isMatchLive,
+  isTournamentLive,
+  soopStreamUrl,
   soopVodUrl,
 } from "@/components/domain/umb/umb-format";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 const MATCH_NO_RE = /^\d{1,10}$/;
 const GAME_NO_RE = /^\d{1,6}$/;
@@ -40,31 +53,36 @@ const PLAYER_TONES = [
   "text-red-700 dark:text-red-400",
 ];
 
-const loadMatchRecord = cache(async (matchNo: number) => getUmbMatchRecord(matchNo));
+const loadMatchRecord = cache(async (matchNo: number, shortCache = false) =>
+  getUmbMatchRecord(matchNo, { shortCache }),
+);
 
 interface PageProps {
   params: Promise<{ matchNo: string }>;
   searchParams: Promise<{ game?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { matchNo } = await params;
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const [{ matchNo }, search] = await Promise.all([params, searchParams]);
   if (!MATCH_NO_RE.test(matchNo)) return { title: "Match not found" };
   const num = Number(matchNo);
-  const { record } = await loadMatchRecord(num);
+  const hintGameNo = search.game && GAME_NO_RE.test(search.game) ? Number(search.game) : null;
+  const { record } = await loadMatchRecord(num, hintGameNo !== null);
 
   if (!record || record.players.length < 2) {
     return {
-      title: `UMB Match #${num} Scorecard`,
-      description: "Per-inning 3-cushion scorecard and run progression from UMB / SOOP Billiards.",
+      title: `UMB Match #${num} Detail`,
+      description: "Live score, watch link, and per-inning 3-cushion scorecard from UMB / SOOP Billiards.",
       alternates: { canonical: `/umb/matches/${num}` },
     };
   }
 
   const p1 = record.players[0];
   const p2 = record.players[1];
-  const title = `${formatUmbPlayerName(p1)} vs ${formatUmbPlayerName(p2)} (${p1.score}–${p2.score}) — UMB Scorecard`;
-  const description = `Inning-by-inning 3-cushion scorecard and score progression${record.gameTitle ? ` from ${record.gameTitle}` : ""}.`;
+  const hasFinal = p1.result === "WIN" || p2.result === "WIN" || p1.result === "DRAW";
+  const scorePart = hasFinal || p1.score > 0 || p2.score > 0 ? ` (${p1.score}–${p2.score})` : "";
+  const title = `${formatUmbPlayerName(p1)} vs ${formatUmbPlayerName(p2)}${scorePart} — UMB Match`;
+  const description = `Live scoreboard, official SOOP watch link, and inning-by-inning 3-cushion scorecard${record.gameTitle ? ` from ${record.gameTitle}` : ""}.`;
 
   return {
     title,
@@ -124,38 +142,96 @@ async function resolveMatchMeta(
   hintGameNo: number | null,
 ): Promise<{
   gameNo: number | null;
+  tournamentTitle: string;
+  tournamentLive: boolean;
   venueTimeZone: string | null;
   matchMeta: UmbMatch | null;
 }> {
   try {
     let targetGameNo = hintGameNo;
     let venueTimeZone: string | null = null;
-    if (targetGameNo === null && gameTitle) {
+    if (targetGameNo === null) {
       const { tournaments } = await getUmbTournaments();
-      const needle = gameTitle.trim().toLowerCase();
-      const hit = tournaments.find(
-        (t) =>
-          t.titleEn.trim().toLowerCase() === needle ||
-          t.titleKo.trim().toLowerCase() === needle,
-      );
-      if (hit) {
-        targetGameNo = hit.gameNo;
-        venueTimeZone = hit.venueTimeZone ?? null;
+      if (gameTitle) {
+        const needle = gameTitle.trim().toLowerCase();
+        const hit = tournaments.find(
+          (t) =>
+            t.titleEn.trim().toLowerCase() === needle ||
+            t.titleKo.trim().toLowerCase() === needle,
+        );
+        if (hit) {
+          targetGameNo = hit.gameNo;
+          venueTimeZone = hit.venueTimeZone ?? null;
+        }
+      }
+      if (targetGameNo === null) {
+        const active = tournaments.find(isTournamentLive);
+        if (active) {
+          targetGameNo = active.gameNo;
+          venueTimeZone = active.venueTimeZone ?? null;
+        }
       }
     }
     if (targetGameNo === null) {
-      return { gameNo: null, venueTimeZone: null, matchMeta: null };
+      return {
+        gameNo: null,
+        tournamentTitle: gameTitle,
+        tournamentLive: false,
+        venueTimeZone: null,
+        matchMeta: null,
+      };
     }
     const { tournament, matches } = await getUmbTournamentMatches(targetGameNo);
     const matchMeta = matches.find((m) => m.matchNo === matchNo) ?? null;
     return {
       gameNo: targetGameNo,
+      tournamentTitle: tournament?.titleEn || gameTitle,
+      tournamentLive: tournament ? isTournamentLive(tournament) : false,
       venueTimeZone: tournament?.venueTimeZone ?? venueTimeZone,
       matchMeta,
     };
   } catch {
-    return { gameNo: hintGameNo, venueTimeZone: null, matchMeta: null };
+    return {
+      gameNo: hintGameNo,
+      tournamentTitle: gameTitle,
+      tournamentLive: false,
+      venueTimeZone: null,
+      matchMeta: null,
+    };
   }
+}
+
+function findMatchingLiveStream(
+  streams: UmbLiveStream[],
+  matchNo: number,
+  tableNo: number,
+  liveId: string,
+  broadNo: number,
+): UmbLiveStream | null {
+  if (streams.length === 0) return null;
+  if (broadNo > 0) {
+    const byBroad = streams.find((s) => s.broadNo === broadNo);
+    if (byBroad) return byBroad;
+  }
+  const byMatch =
+    streams.find((s) => s.matchNo === matchNo && s.official) ??
+    streams.find((s) => s.matchNo === matchNo);
+  if (byMatch) return byMatch;
+  if (liveId) {
+    const lower = liveId.toLowerCase();
+    const byId =
+      streams.find((s) => s.official && s.liveId.toLowerCase() === lower) ??
+      streams.find((s) => s.liveId.toLowerCase() === lower);
+    if (byId) return byId;
+  }
+  if (tableNo > 0) {
+    return (
+      streams.find((s) => s.official && s.tableNo === tableNo) ??
+      streams.find((s) => s.official && s.liveId.toLowerCase() === `afbilliards${tableNo}`) ??
+      null
+    );
+  }
+  return null;
 }
 
 export default async function UmbMatchDetailPage({ params, searchParams }: PageProps) {
@@ -164,9 +240,30 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
 
   const num = Number(matchNo);
   const hintGameNo = search.game && GAME_NO_RE.test(search.game) ? Number(search.game) : null;
-  const { reachable, record } = await loadMatchRecord(num);
 
-  if (!record || record.players.length < 2) {
+  // Fetch record + tournament metadata in parallel when game hint is known, using short cache
+  // on active tournaments so live matches never get stuck on an empty `set_list` for 30m.
+  const [recordRes, initialMeta] = await Promise.all([
+    loadMatchRecord(num, hintGameNo !== null),
+    hintGameNo !== null ? resolveMatchMeta(num, "", hintGameNo) : Promise.resolve(null),
+  ]);
+  const { reachable, record } = recordRes;
+
+  const resolvedMeta =
+    initialMeta && (initialMeta.matchMeta || !record?.gameTitle)
+      ? initialMeta
+      : await resolveMatchMeta(num, record?.gameTitle ?? "", hintGameNo);
+
+  const { gameNo, tournamentTitle, tournamentLive, venueTimeZone, matchMeta } = resolvedMeta;
+
+  const basePlayers: UmbMatchPlayer[] =
+    record && record.players.length >= 2
+      ? record.players
+      : matchMeta && matchMeta.players.length >= 2
+        ? matchMeta.players
+        : [];
+
+  if (basePlayers.length < 2) {
     return (
       <>
         <div className="border-b border-border bg-card">
@@ -175,7 +272,7 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
           </div>
         </div>
         <div className="wrap space-y-4 py-6 pb-12">
-          <h1 className="sr-only">UMB Match #{num} Scorecard</h1>
+          <h1 className="sr-only">UMB Match #{num} Detail</h1>
           <nav
             aria-label="Breadcrumb"
             className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
@@ -200,15 +297,15 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
           )}
 
           <EmptyState
-            title="Per-inning scorecard unavailable"
+            title="Match details unavailable"
             description={
               reachable
-                ? "SOOP Billiards did not publish per-inning data for this match (turn-by-turn sheets are available for UMB events from September 2024 onward)."
+                ? "SOOP Billiards has not published player or scorecard data for this match yet."
                 : "Unable to load match data while upstream feeds are offline."
             }
             action={
-              <TextLink href={hintGameNo !== null ? `/umb/tournaments/${hintGameNo}` : "/umb"}>
-                {hintGameNo !== null ? "Back to tournament" : "Back to UMB Hub"}
+              <TextLink href={hintGameNo !== null ? `/umb/tournaments/${hintGameNo}` : "/umb/live"}>
+                {hintGameNo !== null ? "Back to tournament" : "Back to UMB Live Arena"}
               </TextLink>
             }
           />
@@ -216,12 +313,6 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
       </>
     );
   }
-
-  const { gameNo, venueTimeZone, matchMeta } = await resolveMatchMeta(
-    num,
-    record.gameTitle,
-    hintGameNo,
-  );
 
   const metaPlayerFor = (base: UmbMatchPlayer, idx: number): UmbMatchPlayer | null => {
     if (!matchMeta) return null;
@@ -232,22 +323,105 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
     return matchMeta.players[idx] ?? null;
   };
 
-  const p1 = mergeMatchPlayer(record.players[0], metaPlayerFor(record.players[0], 0));
-  const p2 = mergeMatchPlayer(record.players[1], metaPlayerFor(record.players[1], 1));
+  let p1 = mergeMatchPlayer(basePlayers[0], metaPlayerFor(basePlayers[0], 0));
+  let p2 = mergeMatchPlayer(basePlayers[1], metaPlayerFor(basePlayers[1], 1));
+
+  const recordSets = record?.sets ?? [];
+  const allInnings = recordSets.flatMap((s) => s.innings);
+  const hasFinalResult =
+    p1.result === "WIN" ||
+    p2.result === "WIN" ||
+    (p1.result === "DRAW" && p2.result === "DRAW");
+
+  const matchMetaIsFinished = matchMeta ? isMatchFinished(matchMeta) : false;
+  const matchMetaIsLive = matchMeta ? isMatchLive(matchMeta) : false;
+  const shouldCheckLive = !hasFinalResult && !matchMetaIsFinished && (matchMetaIsLive || tournamentLive);
+
+  let liveTable: UmbLiveTable | null = null;
+  let liveStream: UmbLiveStream | null = null;
+
+  if (shouldCheckLive) {
+    const liveFeed = await getUmbLiveFeed({ includeSchedule: false });
+    liveTable =
+      liveFeed.tables.find((t) => t.matchNo === num) ??
+      (matchMeta && matchMeta.tableNo > 0
+        ? liveFeed.tables.find(
+            (t) =>
+              t.tableNo === matchMeta.tableNo &&
+              t.players.some(
+                (tp) =>
+                  tp.playerNo !== null &&
+                  tp.playerNo !== undefined &&
+                  (tp.playerNo === p1.playerNo || tp.playerNo === p2.playerNo),
+              ),
+          )
+        : undefined) ??
+      null;
+
+    liveStream = findMatchingLiveStream(
+      liveFeed.streams,
+      num,
+      liveTable?.tableNo ?? matchMeta?.tableNo ?? 0,
+      liveTable?.liveId || matchMeta?.liveId || "",
+      liveTable?.broadNo || matchMeta?.broadNo || 0,
+    );
+
+    // Overlay real-time Cuesco score, innings, average, and high run onto p1 & p2 for SSR.
+    if (liveTable && isLiveTableActive(liveTable) && liveTable.players.length >= 2) {
+      const [tp0, tp1] = liveTable.players;
+      const swapped =
+        (p1.playerNo > 0 && tp1.playerNo === p1.playerNo) ||
+        (p2.playerNo > 0 && tp0.playerNo === p2.playerNo);
+      const lp1 = swapped ? tp1 : tp0;
+      const lp2 = swapped ? tp0 : tp1;
+      p1 = {
+        ...p1,
+        score: lp1.score,
+        innings: liveTable.innings > 0 ? liveTable.innings : p1.innings,
+        average: lp1.average ?? p1.average,
+        highRun1: Math.max(lp1.highRun, p1.highRun1),
+        highRun2: Math.max(lp1.highRun2 ?? 0, p1.highRun2),
+        extScore: Math.max(lp1.extScore ?? 0, p1.extScore),
+        brokeFirst: Boolean(lp1.brokeFirst || p1.brokeFirst),
+      };
+      p2 = {
+        ...p2,
+        score: lp2.score,
+        innings: liveTable.innings > 0 ? liveTable.innings : p2.innings,
+        average: lp2.average ?? p2.average,
+        highRun1: Math.max(lp2.highRun, p2.highRun1),
+        highRun2: Math.max(lp2.highRun2 ?? 0, p2.highRun2),
+        extScore: Math.max(lp2.extScore ?? 0, p2.extScore),
+        brokeFirst: Boolean(lp2.brokeFirst || p2.brokeFirst),
+      };
+    }
+  }
+
+  const isLive = !hasFinalResult && !matchMetaIsFinished && (matchMetaIsLive || Boolean(liveTable && isLiveTableActive(liveTable)));
+  const isFinished = hasFinalResult || matchMetaIsFinished || (!isLive && allInnings.length > 0);
+  const isUpcoming = !isLive && !isFinished;
+
   const enrichedPlayers = [p1, p2];
   const stageBadge = matchMeta ? describeUmbStage(matchMeta.stageType, matchMeta.stageName) : null;
   const vodHref = matchMeta ? soopVodUrl(matchMeta.replayNo) : null;
+  const highlightHref = matchMeta ? soopVodUrl(matchMeta.highlightNo) : null;
+  const effectiveLiveId = liveStream?.liveId || liveTable?.liveId || matchMeta?.liveId || "";
+  const effectiveBroadNo = liveStream?.broadNo || liveTable?.broadNo || matchMeta?.broadNo || 0;
+  const watchStreamHref = !isFinished ? soopStreamUrl(effectiveLiveId, effectiveBroadNo) : null;
+  const isActiveBroadcast = Boolean(watchStreamHref && effectiveBroadNo > 0);
+  const streamViewers = liveStream?.viewers ?? liveTable?.viewers ?? matchMeta?.viewers ?? 0;
+
+  const displayGameTitle = record?.gameTitle || tournamentTitle || "";
   const name1 = formatUmbPlayerName(p1);
   const name2 = formatUmbPlayerName(p2);
   const pbaCode1 = matchPbaPlayerCode({ nameKo: p1.nameKo, nameEn: p1.nameEn });
   const pbaCode2 = matchPbaPlayerCode({ nameKo: p2.nameKo, nameEn: p2.nameEn });
 
-  const p1Won = p1.result === "WIN";
-  const p2Won = p2.result === "WIN";
-  const isDraw = p1.result === "DRAW" && p2.result === "DRAW";
+  const p1Won = isFinished && p1.result === "WIN";
+  const p2Won = isFinished && p2.result === "WIN";
+  const isDraw = isFinished && p1.result === "DRAW" && p2.result === "DRAW";
   const hasShootout = p1.extScore > 0 || p2.extScore > 0;
 
-  const allInnings = record.sets.flatMap((s) => s.innings);
   const sum0 = summarizeInnings(allInnings, 0);
   const sum1 = summarizeInnings(allInnings, 1);
   const totalInningsLabel = Math.max(p1.innings, p2.innings, allInnings.length);
@@ -369,27 +543,63 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                 prefetch={false}
                 className="transition-colors hover:text-foreground"
               >
-                {record.gameTitle || `Tournament #${gameNo}`}
+                {displayGameTitle || `Tournament #${gameNo}`}
               </Link>
             ) : (
-              <span className="text-foreground">{record.gameTitle || "UMB Match"}</span>
+              <span className="text-foreground">{displayGameTitle || "UMB Match"}</span>
             )}
             <span aria-hidden="true" className="text-border">/</span>
             <span className="font-mono tabular-nums text-muted-foreground">#{num}</span>
           </div>
 
           <div className="flex items-center gap-3">
+            {isLive && (
+              <Link
+                href="/umb/live"
+                prefetch={false}
+                className="font-medium text-red-700 hover:underline dark:text-red-400"
+              >
+                Live Arena
+              </Link>
+            )}
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
-              {totalInningsLabel > 0 ? `${totalInningsLabel} innings` : "UMB 3-Cushion"}
+              {totalInningsLabel > 0
+                ? `${totalInningsLabel} innings`
+                : isLive
+                  ? "In play"
+                  : isUpcoming
+                    ? "Scheduled"
+                    : "UMB 3-Cushion"}
             </span>
             <ShareButton
-              title={`${name1} vs ${name2} (${p1.score}–${p2.score}) — UMB Scorecard`}
-              text={`UMB 3-cushion scorecard: ${name1} vs ${name2} (${p1.score}–${p2.score})`}
+              title={`${name1} vs ${name2}${isUpcoming ? "" : ` (${p1.score}–${p2.score})`} — UMB Match`}
+              text={`UMB 3-cushion match: ${name1} vs ${name2}${isUpcoming ? "" : ` (${p1.score}–${p2.score})`}`}
             />
           </div>
         </nav>
 
-        {/* 2-Column Match Centre */}
+        {/* Live / Active-Tournament Upcoming -> Unified Auto-Sync Broadcast Match Centre */}
+        {isLive || (isUpcoming && tournamentLive) ? (
+          <UmbLiveMatchCentre
+            matchNo={num}
+            gameNo={gameNo}
+            gameTitle={displayGameTitle}
+            stageLabel={stageBadge ? stageBadge.label : "UMB 3-Cushion"}
+            groupName={matchMeta?.groupName ?? ""}
+            tableNo={liveTable?.tableNo ?? matchMeta?.tableNo ?? 0}
+            kickoffIso={matchMeta?.kickoffIso ?? liveTable?.kickoffIso ?? null}
+            datetime={matchMeta?.datetime ?? ""}
+            venueTimeZone={venueTimeZone}
+            initialPlayers={[p1, p2]}
+            pbaCodes={[pbaCode1, pbaCode2]}
+            initialTable={liveTable}
+            initialStream={liveStream}
+            fallbackLiveId={effectiveLiveId}
+            fallbackBroadNo={effectiveBroadNo}
+            isInitiallyLive={isLive}
+          />
+        ) : (
+        /* Completed Match -> Static Official Scorecard & Progression Centre */
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_328px]">
           <div className="min-w-0 space-y-5">
             {/* Scoreboard Header Card */}
@@ -400,24 +610,29 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h1 className="text-sm font-semibold text-foreground">
-                    {record.gameTitle ? (
+                    {displayGameTitle ? (
                       gameNo !== null ? (
                         <Link href={`/umb/tournaments/${gameNo}`} prefetch={false} className="hover:underline">
-                          {record.gameTitle}
+                          {displayGameTitle}
                         </Link>
                       ) : (
-                        record.gameTitle
+                        displayGameTitle
                       )
                     ) : (
                       `${name1} vs ${name2}`
                     )}
                   </h1>
                   <Chip tone="neutral">{stageBadge ? stageBadge.label : "UMB 3-Cushion"}</Chip>
-                  {matchMeta && matchMeta.tableNo > 0 && (
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                      T{matchMeta.tableNo}
+                  {matchMeta?.groupName && (
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Grp {matchMeta.groupName}
                     </span>
                   )}
+                  {(matchMeta?.tableNo || liveTable?.tableNo) ? (
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      T{matchMeta?.tableNo || liveTable?.tableNo}
+                    </span>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -435,7 +650,13 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                       SO {p1.extScore}–{p2.extScore}
                     </Chip>
                   )}
-                  <Chip tone="carom">{isDraw ? "FT · Draw" : hasShootout ? "FT · SO" : "FT"}</Chip>
+                  {isLive ? (
+                    <LiveChip label={liveTable?.status === "paused" ? "Break" : "Live"} />
+                  ) : isUpcoming ? (
+                    <Chip tone="amber">Upcoming</Chip>
+                  ) : (
+                    <Chip tone="carom">{isDraw ? "FT · Draw" : hasShootout ? "FT · SO" : "FT"}</Chip>
+                  )}
                 </div>
               </header>
 
@@ -523,43 +744,60 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                 {/* Center Score Box */}
                 <div className="flex justify-center">
                   <div className="flex flex-col items-center rounded-lg border border-border bg-secondary/50 px-4 py-2.5">
-                    <div className="flex items-baseline gap-2.5 font-mono tabular-nums">
-                      <span
-                        className={cn(
-                          "text-3xl leading-none sm:text-4xl",
-                          p1Won
-                            ? "font-bold text-zinc-950 dark:text-white"
-                            : p2Won
-                              ? "font-semibold text-muted-foreground"
-                              : "font-semibold text-foreground",
-                        )}
-                      >
-                        {p1.score}
-                      </span>
-                      <span className="text-lg font-medium text-muted-foreground" aria-hidden="true">
-                        –
-                      </span>
-                      <span
-                        className={cn(
-                          "text-3xl leading-none sm:text-4xl",
-                          p2Won
-                            ? "font-bold text-red-700 dark:text-red-400"
-                            : p1Won
-                              ? "font-semibold text-muted-foreground"
-                              : "font-semibold text-red-700 dark:text-red-400",
-                        )}
-                      >
-                        {p2.score}
-                      </span>
-                    </div>
-                    {hasShootout ? (
-                      <span className="mt-1 font-mono text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
-                        Shootout {p1.extScore}–{p2.extScore}
-                      </span>
+                    {isUpcoming && p1.score === 0 && p2.score === 0 ? (
+                      <>
+                        <span className="font-mono text-2xl font-bold leading-none tracking-wider text-muted-foreground sm:text-3xl">
+                          VS
+                        </span>
+                        <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                          Scheduled
+                        </span>
+                      </>
                     ) : (
-                      <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
-                        {totalInningsLabel > 0 ? `${totalInningsLabel} innings` : "Caroms"}
-                      </span>
+                      <>
+                        <div className="flex items-baseline gap-2.5 font-mono tabular-nums">
+                          <span
+                            className={cn(
+                              "text-3xl leading-none sm:text-4xl",
+                              p1Won
+                                ? "font-bold text-zinc-950 dark:text-white"
+                                : p2Won
+                                  ? "font-semibold text-muted-foreground"
+                                  : "font-semibold text-foreground",
+                            )}
+                          >
+                            {p1.score}
+                          </span>
+                          <span className="text-lg font-medium text-muted-foreground" aria-hidden="true">
+                            –
+                          </span>
+                          <span
+                            className={cn(
+                              "text-3xl leading-none sm:text-4xl",
+                              p2Won
+                                ? "font-bold text-red-700 dark:text-red-400"
+                                : p1Won
+                                  ? "font-semibold text-muted-foreground"
+                                  : "font-semibold text-red-700 dark:text-red-400",
+                            )}
+                          >
+                            {p2.score}
+                          </span>
+                        </div>
+                        {hasShootout ? (
+                          <span className="mt-1 font-mono text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
+                            Shootout {p1.extScore}–{p2.extScore}
+                          </span>
+                        ) : (
+                          <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                            {totalInningsLabel > 0
+                              ? `${totalInningsLabel} innings`
+                              : isLive
+                                ? "Live"
+                                : "Caroms"}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -644,25 +882,65 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                   )}
                 </div>
               </div>
-              {vodHref && (
+              {(watchStreamHref || vodHref || highlightHref) && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-border/60 bg-secondary/30 px-4 py-2.5">
-                  <a
-                    href={vodHref}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[30px]"
-                  >
-                    <PlayCircle className="size-3.5 text-[var(--pba)]" aria-hidden="true" />
-                    <span>Watch SOOP VOD Replay</span>
-                    <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
-                  </a>
+                  {watchStreamHref && (
+                    <a
+                      href={watchStreamHref}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className={cn(
+                        "inline-flex min-h-[34px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors hover:no-underline sm:min-h-[30px]",
+                        isActiveBroadcast
+                          ? "bg-red-600 text-white hover:bg-red-700 hover:text-white"
+                          : "border border-border bg-background text-foreground hover:bg-accent",
+                      )}
+                    >
+                      <Tv className="size-3.5" aria-hidden="true" />
+                      <span>
+                        {isActiveBroadcast
+                          ? "Watch Live on SOOP"
+                          : `Watch on SOOP (${effectiveLiveId})`}
+                      </span>
+                      {streamViewers > 0 && (
+                        <span className="font-mono text-[10.5px] opacity-85">
+                          · {streamViewers.toLocaleString("en-US")}
+                        </span>
+                      )}
+                      <ExternalLink className="size-3 opacity-80" aria-hidden="true" />
+                    </a>
+                  )}
+                  {vodHref && (
+                    <a
+                      href={vodHref}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[30px]"
+                    >
+                      <PlayCircle className="size-3.5 text-[var(--pba)]" aria-hidden="true" />
+                      <span>Watch SOOP VOD Replay</span>
+                      <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  )}
+                  {highlightHref && (
+                    <a
+                      href={highlightHref}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[30px]"
+                    >
+                      <Film className="size-3.5 text-[var(--pba)]" aria-hidden="true" />
+                      <span>Watch Highlights</span>
+                      <ExternalLink className="size-3 text-muted-foreground" aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
               )}
             </section>
 
             {/* Progression Chart & Full Inning-by-Inning Table per Set */}
-            {record.sets.length > 0 && record.sets.some((s) => s.innings.length > 0) ? (
-              record.sets.map((set) => {
+            {recordSets.length > 0 && recordSets.some((s) => s.innings.length > 0) ? (
+              recordSets.map((set) => {
                 if (set.innings.length === 0) return null;
                 const last0 = set.innings.at(-1)?.players[0]?.sumScore ?? p1.score;
                 const last1 = set.innings.at(-1)?.players[1]?.sumScore ?? p2.score;
@@ -672,13 +950,13 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                 return (
                   <section
                     key={set.setNo}
-                    aria-label={record.sets.length > 1 ? `Set ${set.setNo} scorecard` : "Match scorecard"}
+                    aria-label={recordSets.length > 1 ? `Set ${set.setNo} scorecard` : "Match scorecard"}
                     className="overflow-hidden rounded-xl border border-border bg-card"
                   >
                     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3">
                       <div className="flex items-center gap-2">
                         <h2 className="text-sm font-semibold text-foreground">
-                          {record.sets.length > 1 ? `Set ${set.setNo}` : "Score Progression & Inning Sheet"}
+                          {recordSets.length > 1 ? `Set ${set.setNo}` : "Score Progression & Inning Sheet"}
                         </h2>
                         {inferredTarget && (
                           <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -729,7 +1007,9 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
               })
             ) : (
               <Card className="p-6 text-center text-xs text-muted-foreground">
-                Turn-by-turn inning details were not published for this match.
+                {isUpcoming
+                  ? "This match has not started yet. Live telemetry and turn-by-turn inning details will appear once play begins."
+                  : "Turn-by-turn inning details were not published for this match."}
               </Card>
             )}
           </div>
@@ -859,6 +1139,7 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
             </Card>
           </aside>
         </div>
+        )}
       </div>
     </>
   );

@@ -48,6 +48,8 @@ export interface UmbMatch {
   highlightNo: number;
   liveId: string;
   broadNo: number;
+  streamTitle?: string;
+  viewers?: number;
   titleEn?: string;
   titleKo?: string;
   players: UmbMatchPlayer[];
@@ -73,20 +75,41 @@ export interface UmbLiveTable {
   innings: number;
   status: "playing" | "paused" | "scheduled" | "unknown";
   currentPlayerId: string | null;
+  extensionMode?: boolean;
   lastEventAtMs?: number | null;
   matchNo?: number | null;
+  gameNo?: number | null;
+  liveId?: string;
+  broadNo?: number;
+  streamTitle?: string;
+  viewers?: number;
+  source?: "cuesco" | "soop";
   players: Array<{
     id: string | null;
     playerNo?: number | null;
     name: string;
+    nationality?: string;
     photoUrl?: string | null;
     score: number;
     currentRun: number;
     average: number | null;
     highRun: number;
+    highRun2?: number;
+    extScore?: number;
+    brokeFirst?: boolean;
     timeoutsUsed: number;
     isCurrent: boolean;
   }>;
+}
+
+export interface UmbLiveStream {
+  broadNo: number;
+  title: string;
+  viewers: number;
+  liveId: string;
+  official: boolean;
+  matchNo?: number | null;
+  tableNo?: number | null;
 }
 
 export interface UmbLiveFeed {
@@ -96,13 +119,7 @@ export interface UmbLiveFeed {
   tables: UmbLiveTable[];
   todayMatches: UmbMatch[];
   scheduleMatches: UmbMatch[];
-  streams: Array<{
-    broadNo: number;
-    title: string;
-    viewers: number;
-    liveId: string;
-    official: boolean;
-  }>;
+  streams: UmbLiveStream[];
 }
 
 export type UmbLivePollResponse = Omit<UmbLiveFeed, "todayMatches" | "scheduleMatches">;

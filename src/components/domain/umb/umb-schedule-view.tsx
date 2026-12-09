@@ -15,6 +15,7 @@ import {
   PlayCircle,
   Radio,
   Search,
+  Tv,
   Users,
   X,
 } from "lucide-react";
@@ -50,6 +51,7 @@ import {
   parseUmbKickoffDate,
   shiftCalendarDay,
   shortZoneBadge,
+  soopStreamUrl,
   soopVodUrl,
   umbFlagCode,
   umbPlayerLookupKey,
@@ -176,17 +178,21 @@ export function UmbScheduleView({
     return () => controller.abort();
   }, [selectedGameNo, defaultGameNo, defaultTournament, defaultMatches, tournaments]);
 
-  // Non-blocking Cuesco live table overlay when viewing an active live tournament.
+  // Non-blocking Cuesco live table overlay + fresh schedule sync when viewing an active live tournament.
   const viewingLiveTournament = Boolean(selectedTournament && isTournamentLive(selectedTournament));
+  const activeTournamentGameNo = selectedTournament?.gameNo ?? null;
   useEffect(() => {
     if (!viewingLiveTournament) {
       setLiveTables([]);
       return;
     }
     let cancelled = false;
-    const pullLive = async () => {
+    const pullLive = async (fresh = false) => {
       try {
-        const res = await fetch("/api/umb/live?mode=poll", { cache: "no-store" });
+        const res = await fetch(
+          fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll",
+          { cache: "no-store" },
+        );
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as Partial<UmbLiveFeed>;
         if (!cancelled && Array.isArray(data.tables)) {
@@ -196,16 +202,49 @@ export function UmbScheduleView({
         // Non-fatal: schedule remains fully usable without live table badges.
       }
     };
-    void pullLive();
+    const pullScheduleMatches = async () => {
+      if (!activeTournamentGameNo) return;
+      try {
+        const res = await fetch(
+          `/api/umb/games?gameNo=${encodeURIComponent(String(activeTournamentGameNo))}&fresh=1`,
+          { cache: "no-store" },
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { matches?: UmbMatch[] };
+        if (!cancelled && Array.isArray(data.matches) && data.matches.length > 0) {
+          setMatches(data.matches);
+        }
+      } catch {
+        // Non-fatal
+      }
+    };
+    void pullLive(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void pullLive(true);
+        void pullScheduleMatches();
+      }
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        void pullLive(true);
+        void pullScheduleMatches();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onPageShow);
+
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      void pullLive();
+      void pullLive(false);
     }, 30_000);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onPageShow);
     };
-  }, [viewingLiveTournament]);
+  }, [viewingLiveTournament, activeTournamentGameNo]);
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -1017,6 +1056,13 @@ function ScheduleMatchRow({
   const finished = isMatchFinished(match) && !liveTable;
   const stage = describeUmbStage(match.stageType, match.stageName);
   const vodHref = soopVodUrl(match.replayNo);
+  const liveWatchHref = isLive
+    ? soopStreamUrl(liveTable?.liveId || match.liveId, liveTable?.broadNo || match.broadNo)
+    : null;
+  const matchDetailHref =
+    match.matchNo > 0 && (match.hasRecord || isLive || finished || !isPlayerTbd(p1) || !isPlayerTbd(p2))
+      ? `/umb/matches/${match.matchNo}${match.gameNo > 0 ? `?game=${match.gameNo}` : ""}`
+      : null;
   const kickoffDate = parseUmbKickoffDate(match.kickoffIso, match.datetime);
   const countdown =
     !isLive && !finished && kickoffDate && nowMs ? formatUmbCountdown(kickoffDate, nowMs) : null;
@@ -1073,7 +1119,19 @@ function ScheduleMatchRow({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {liveWatchHref && (
+            <a
+              href={liveWatchHref}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex items-center gap-1 rounded border border-red-500/35 bg-red-500/10 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-500/20 hover:no-underline dark:text-red-400"
+            >
+              <Tv className="size-3" aria-hidden="true" />
+              Watch live
+              <ExternalLink className="size-2.5 opacity-75" aria-hidden="true" />
+            </a>
+          )}
           {isLive && (
             <Link
               href="/umb/live"
@@ -1081,17 +1139,17 @@ function ScheduleMatchRow({
               className="inline-flex items-center gap-1 font-semibold text-red-700 hover:underline dark:text-red-400"
             >
               <Radio className="size-3" aria-hidden="true" />
-              Live table
+              Live arena
             </Link>
           )}
-          {match.hasRecord && (
+          {matchDetailHref && (
             <Link
-              href={`/umb/matches/${match.matchNo}${match.gameNo > 0 ? `?game=${match.gameNo}` : ""}`}
+              href={matchDetailHref}
               prefetch={false}
               className="inline-flex items-center gap-1 font-medium text-[var(--pba)] hover:underline"
             >
               <FileBarChart2 className="size-3" aria-hidden="true" />
-              Scorecard
+              {match.hasRecord ? "Scorecard" : "Details"}
             </Link>
           )}
           {vodHref && (

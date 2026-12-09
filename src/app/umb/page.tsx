@@ -38,7 +38,7 @@ import {
   umbFlagCode,
 } from "@/components/domain/umb/umb-format";
 
-export const revalidate = 120;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "UMB 3-Cushion World Tour",

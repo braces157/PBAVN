@@ -4,7 +4,7 @@ import { getUmbMatchRecord } from "@/lib/umb/service";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ matchNo: string }> },
 ) {
   const { matchNo: rawMatchNo } = await context.params;
@@ -19,7 +19,9 @@ export async function GET(
     return NextResponse.json({ error: "Invalid matchNo parameter" }, { status: 400 });
   }
 
-  const result = await getUmbMatchRecord(matchNo);
+  const { searchParams } = new URL(request.url);
+  const fresh = searchParams.get("fresh") === "1";
+  const result = await getUmbMatchRecord(matchNo, { fresh, shortCache: fresh });
 
   if (result.reachable && !result.record) {
     return NextResponse.json(
@@ -27,16 +29,22 @@ export async function GET(
       {
         status: 404,
         headers: {
-          "Cache-Control": "public, max-age=0, s-maxage=60",
+          "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=60",
         },
       },
     );
   }
 
+  const isCompletedRecord = Boolean(
+    result.record &&
+      (result.record.sets.some((s) => s.innings.length > 0) ||
+        result.record.players.some((p) => p.result === "WIN" || p.result === "DRAW")),
+  );
+
   return NextResponse.json(result, {
     headers: {
       "Cache-Control":
-        result.reachable && result.record
+        !fresh && result.reachable && isCompletedRecord
           ? "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400"
           : "no-store",
     },

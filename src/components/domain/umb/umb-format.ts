@@ -638,8 +638,10 @@ export function stripUmbMatchForUi(m: UmbMatch): UmbMatch {
     hasRecord: m.hasRecord,
     replayNo: m.replayNo,
     highlightNo: m.highlightNo,
-    liveId: "",
-    broadNo: 0,
+    liveId: m.liveId,
+    broadNo: m.broadNo,
+    ...(m.broadNo > 0 && m.streamTitle ? { streamTitle: m.streamTitle } : {}),
+    ...(m.broadNo > 0 && m.viewers ? { viewers: m.viewers } : {}),
     players: m.players.map((p) => ({
       playerNo: p.playerNo,
       nameEn: p.nameEn,

@@ -17,7 +17,9 @@ import {
   runWithPersistentCache,
 } from "./http";
 import {
+  type CuescoRedisSnapshot,
   type CuescoTableRef,
+  buildFallbackLiveTablesFromSoop,
   mergeCuescoTableWithRedis,
   parseCuescoLiveScoreIframes,
   parseCuescoRedisSnapshot,
@@ -40,10 +42,12 @@ import {
 } from "./player-index";
 import { parseUmbRankings } from "./ranking-parse";
 import {
+  mergeStreamsWithLiveMatches,
   parseSoopGames,
   parseSoopLiveStreams,
   parseSoopMatchRecord,
   parseSoopMatches,
+  parseSoopOfficialLiveMatches,
   sortUmbMatchesChronologically,
 } from "./soop-parse";
 import type {
@@ -73,8 +77,8 @@ const TOURNAMENTS_STALE_MS = 30 * 60 * 1000;
 
 const FINISHED_MATCHES_TTL_SEC = 86_400; // 24 hours
 const FINISHED_MATCHES_STALE_MS = 72 * 60 * 60 * 1000;
-const PLAYING_MATCHES_TTL_SEC = 60;
-const PLAYING_MATCHES_STALE_MS = 10 * 60 * 1000;
+const PLAYING_MATCHES_TTL_SEC = 15;
+const PLAYING_MATCHES_STALE_MS = 90 * 1000;
 const PARSED_MATCHES_CACHE_LIMIT = 60;
 
 const CUESCO_REFS_TTL_SEC = 120;
@@ -276,11 +280,18 @@ async function fetchTournamentMatchesParsed(
     const hit = parsedMatchesCache.get(gameNo);
     if (hit) {
       const now = Date.now();
-      if (now < hit.staleUntil) {
+      if (now < hit.freshUntil) {
         // Refresh LRU order
         parsedMatchesCache.delete(gameNo);
         parsedMatchesCache.set(gameNo, hit);
-        if (now >= hit.freshUntil && !parsedMatchesRefreshInFlight.has(gameNo)) {
+        return hit.matches;
+      }
+      // Only serve stale-while-revalidate for FINISHED tournaments; for active PLAYING
+      // tournaments, await fresh upstream so users joining the site immediately see new results.
+      if (isFinished && now < hit.staleUntil) {
+        parsedMatchesCache.delete(gameNo);
+        parsedMatchesCache.set(gameNo, hit);
+        if (!parsedMatchesRefreshInFlight.has(gameNo)) {
           const bg = fetchTournamentMatchesParsed(gameNo, { isFinished, fresh: true })
             .then(() => undefined)
             .catch(() => undefined)
@@ -291,7 +302,9 @@ async function fetchTournamentMatchesParsed(
         }
         return hit.matches;
       }
-      parsedMatchesCache.delete(gameNo);
+      if (now >= hit.staleUntil) {
+        parsedMatchesCache.delete(gameNo);
+      }
     }
   }
 
@@ -310,8 +323,9 @@ async function fetchTournamentMatchesParsed(
     }
 
     const raw = await fetchUmbJson(`${SOOP_ORIGIN}/api/game/${gameNo}/matches`, {
-      revalidate: fresh ? 0 : isFinished ? FINISHED_MATCHES_TTL_SEC : PLAYING_MATCHES_TTL_SEC,
+      revalidate: fresh || !isFinished ? 0 : FINISHED_MATCHES_TTL_SEC,
       timeoutMs: 8_000,
+      persistent: isFinished,
     });
     if (raw === null) {
       return parsedMatchesCache.get(gameNo)?.matches ?? null;
@@ -341,7 +355,7 @@ async function fetchCuescoTableRefs(cscNo: number, fresh: boolean): Promise<Cues
   const liveScoreHtml = await fetchUmbText(`${CUESCO_WEB_ORIGIN}/competition/liveScore?idx=${cscNo}`, {
     revalidate: fresh ? 0 : CUESCO_REFS_TTL_SEC,
     staleGraceSeconds: CUESCO_REFS_STALE_SEC,
-    timeoutMs: 4_500,
+    timeoutMs: 6_500,
     persistent: false,
   });
   if (!liveScoreHtml) return cuescoRefsCache.get(cscNo)?.refs ?? [];
@@ -356,55 +370,79 @@ async function fetchCuescoTableRefs(cscNo: number, fresh: boolean): Promise<Cues
   return refs;
 }
 
+interface CuescoRawEnrichedResult {
+  tables: UmbLiveTable[];
+  redisByTable: Map<number, CuescoRedisSnapshot>;
+}
+
 /**
  * Fetches Cuesco webtables + cached liveScore iframe refs + Redis snapshots WITHOUT
  * waiting on SOOP matches, so callers can run this in parallel with SOOP `/matches`
  * and reconcile synchronously afterward.
+ *
+ * Even when `umbeu.cueuny.com` webtables times out or blips, still fetches Cuesco
+ * Redis snapshots for active iframe refs so SOOP fallback tables get full live stats.
  */
 async function fetchCuescoRawEnrichedTables(
   cscNo: number,
   liveTtl: number,
   freshRefs: boolean,
-): Promise<UmbLiveTable[]> {
-  if (cscNo <= 0 || isUmbOffline()) return [];
+): Promise<CuescoRawEnrichedResult> {
+  if (cscNo <= 0 || isUmbOffline()) {
+    return { tables: [], redisByTable: new Map() };
+  }
 
   const [webtablesHtml, tableRefs] = await Promise.all([
     fetchUmbText(`${CUESCO_TABLES_ORIGIN}/tournament/live/webtables/${cscNo}`, {
       revalidate: liveTtl,
-      timeoutMs: 4_500,
+      timeoutMs: 6_500,
       persistent: false,
     }),
     fetchCuescoTableRefs(cscNo, freshRefs),
   ]);
 
   const baseTables = webtablesHtml ? parseCuescoWebtables(webtablesHtml) : [];
-  if (baseTables.length === 0) return [];
-  if (tableRefs.length === 0) return baseTables;
+  const redisByTable = new Map<number, CuescoRedisSnapshot>();
 
-  const refByTable = new Map(tableRefs.map((ref) => [ref.tableNo, ref]));
-  const targets = baseTables.slice(0, MAX_REDIS_TABLES);
+  if (tableRefs.length === 0) {
+    return { tables: baseTables, redisByTable };
+  }
 
+  const refTargets = tableRefs.slice(0, MAX_REDIS_TABLES);
   const snapshots = await Promise.all(
-    targets.map(async (table) => {
-      const ref = refByTable.get(table.tableNo);
-      if (!ref) return null;
+    refTargets.map(async (ref) => {
       const rawRedis = await fetchUmbJson(`${CUESCO_SCORE_ORIGIN}/board/getRedisLastData`, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: `keyName=${encodeURIComponent(ref.keyName)}`,
         revalidate: liveTtl,
-        timeoutMs: 3_000,
+        timeoutMs: 3_500,
         allowEmpty: true,
         persistent: false,
       });
-      return parseCuescoRedisSnapshot(rawRedis);
+      return { tableNo: ref.tableNo, snap: parseCuescoRedisSnapshot(rawRedis) };
     }),
   );
 
-  return targets.map((table, i) => mergeCuescoTableWithRedis(table, snapshots[i] ?? null));
+  for (const { tableNo, snap } of snapshots) {
+    if (snap) redisByTable.set(tableNo, snap);
+  }
+
+  if (baseTables.length === 0) {
+    return { tables: [], redisByTable };
+  }
+
+  const targets = baseTables.slice(0, MAX_REDIS_TABLES);
+  const tables = targets.map((table) =>
+    mergeCuescoTableWithRedis(table, redisByTable.get(table.tableNo) ?? null),
+  );
+  return { tables, redisByTable };
 }
 
-export async function getUmbTournamentMatches(gameNo: number): Promise<{
+export async function getUmbTournamentMatches(
+  gameNo: number,
+  opts?: { fresh?: boolean },
+): Promise<{
   reachable: boolean;
   tournament: UmbTournament | null;
   matches: UmbMatch[];
@@ -413,12 +451,13 @@ export async function getUmbTournamentMatches(gameNo: number): Promise<{
     return { reachable: false, tournament: null, matches: [] };
   }
 
+  const fresh = opts?.fresh === true;
   const known = getCachedTournamentSync(gameNo);
   const isFinishedHint = known ? known.status.toUpperCase() === "FINISHED" : undefined;
 
   const [catalog, parsedMatches] = await Promise.all([
-    getUmbTournaments(),
-    fetchTournamentMatchesParsed(gameNo, { isFinished: isFinishedHint }),
+    getUmbTournaments({ fresh }),
+    fetchTournamentMatchesParsed(gameNo, { isFinished: isFinishedHint, fresh }),
   ]);
 
   const tournament = catalog.tournaments.find((t) => t.gameNo === gameNo) ?? null;
@@ -434,7 +473,10 @@ export async function getUmbTournamentMatches(gameNo: number): Promise<{
   return { reachable: true, tournament, matches };
 }
 
-export async function getUmbMatchRecord(matchNo: number): Promise<{
+export async function getUmbMatchRecord(
+  matchNo: number,
+  opts?: { fresh?: boolean; shortCache?: boolean },
+): Promise<{
   reachable: boolean;
   record: UmbMatchRecord | null;
 }> {
@@ -442,8 +484,11 @@ export async function getUmbMatchRecord(matchNo: number): Promise<{
     return { reachable: false, record: null };
   }
 
+  const fresh = opts?.fresh === true;
+  const shortCache = opts?.shortCache === true;
   const raw = await fetchUmbJson(`${SOOP_ORIGIN}/api/match/${matchNo}/record`, {
-    revalidate: 1800,
+    revalidate: fresh ? 0 : shortCache ? 15 : 1800,
+    persistent: !fresh && !shortCache,
   });
   if (raw === null) {
     return { reachable: false, record: null };
@@ -464,7 +509,6 @@ interface LiveFeedCacheEntry {
 
 const liveFeedCache = new Map<string, LiveFeedCacheEntry>();
 const liveFeedInFlight = new Map<string, Promise<UmbLiveFeed>>();
-const liveFeedRefreshInFlight = new Map<string, Promise<void>>();
 
 function storeLiveFeedCache(variantKey: string, feed: UmbLiveFeed): void {
   if (!feed.reachable) return;
@@ -535,9 +579,9 @@ async function buildUmbLiveFeed(params: {
   const rawCuescoPromise =
     activeTournament && includeCuesco && activeTournament.cscNo > 0
       ? fetchCuescoRawEnrichedTables(activeTournament.cscNo, liveTtl, freshAll)
-      : Promise.resolve<UmbLiveTable[]>([]);
+      : Promise.resolve<CuescoRawEnrichedResult>({ tables: [], redisByTable: new Map() });
 
-  const [todayRaw, liveRaw, activeMatchesRaw, rawCuescoTables] = await Promise.all([
+  const [todayRaw, liveRaw, activeMatchesRaw, rawCuesco] = await Promise.all([
     todayPromise,
     livePromise,
     activeMatchesPromise,
@@ -553,22 +597,79 @@ async function buildUmbLiveFeed(params: {
       )
     : [];
 
-  const streams = liveRaw !== null ? parseSoopLiveStreams(liveRaw) : [];
+  const rawStreams = liveRaw !== null ? parseSoopLiveStreams(liveRaw) : [];
+  const officialLiveMatches =
+    liveRaw !== null
+      ? parseSoopOfficialLiveMatches(liveRaw).map((m) =>
+          activeTournament && m.gameNo <= 0 ? { ...m, gameNo: activeTournament.gameNo } : m,
+        )
+      : [];
+
+  const liveByMatchNo = new Map(officialLiveMatches.map((m) => [m.matchNo, m]));
+
+  const overlayOfficialLive = (matches: UmbMatch[]): UmbMatch[] => {
+    if (liveByMatchNo.size === 0) return matches;
+    return matches.map((m) => {
+      const freshLive = liveByMatchNo.get(m.matchNo);
+      if (!freshLive) return m;
+      return {
+        ...m,
+        status: freshLive.status || m.status,
+        liveId: freshLive.liveId || m.liveId,
+        broadNo: freshLive.broadNo > 0 ? freshLive.broadNo : m.broadNo,
+        ...(freshLive.streamTitle ? { streamTitle: freshLive.streamTitle } : {}),
+        ...(freshLive.viewers ? { viewers: freshLive.viewers } : {}),
+        players: m.players.map((p, idx) => {
+          const fp =
+            (p.playerNo > 0 ? freshLive.players.find((x) => x.playerNo === p.playerNo) : null) ??
+            freshLive.players[idx];
+          if (!fp) return p;
+          return {
+            ...p,
+            score: fp.score,
+            average: fp.average ?? p.average,
+          };
+        }),
+      };
+    });
+  };
 
   const activeScheduleMatches =
-    activeMatchesRaw !== null ? attachTournamentTitles(activeMatchesRaw, activeTournament) : [];
+    activeMatchesRaw !== null
+      ? overlayOfficialLive(attachTournamentTitles(activeMatchesRaw, activeTournament))
+      : [];
 
   const scheduleMatches = includeSchedule
     ? activeScheduleMatches.length > 0
       ? activeScheduleMatches
-      : todayMatches
+      : overlayOfficialLive(todayMatches)
     : [];
 
-  const reconcilePool = activeScheduleMatches.length > 0 ? activeScheduleMatches : todayMatches;
+  const reconcilePool =
+    activeScheduleMatches.length > 0
+      ? activeScheduleMatches
+      : officialLiveMatches.length > 0
+        ? officialLiveMatches
+        : todayMatches;
+
+  const streams = mergeStreamsWithLiveMatches(rawStreams, reconcilePool);
+
   const nowMs = Date.now();
-  const tables = rawCuescoTables.map((table) =>
-    reconcileCuescoTableWithSoop(table, reconcilePool, nowMs),
+  const reconciledCuesco = rawCuesco.tables.map((table) =>
+    reconcileCuescoTableWithSoop(table, reconcilePool, nowMs, streams),
   );
+  const fallbackSource =
+    officialLiveMatches.length > 0
+      ? [...officialLiveMatches, ...reconcilePool]
+      : reconcilePool;
+  const tables = includeCuesco
+    ? buildFallbackLiveTablesFromSoop(
+        fallbackSource,
+        streams,
+        reconciledCuesco,
+        rawCuesco.redisByTable,
+      )
+    : reconciledCuesco;
 
   const reachable =
     catalog.reachable ||
@@ -606,27 +707,13 @@ export async function getUmbLiveFeed(opts?: UmbLiveFeedOptions): Promise<UmbLive
   const includeCuesco = opts?.includeCuesco !== false;
   const variantKey = `s${includeSchedule ? 1 : 0}-c${includeCuesco ? 1 : 0}`;
 
+  const staleHit = liveFeedCache.get(variantKey);
+  const now = Date.now();
+  const staleFallback = staleHit && now < staleHit.staleUntil ? staleHit.feed : null;
+
   if (!fresh) {
-    const now = Date.now();
-    const hit = liveFeedCache.get(variantKey);
-    if (hit && now < hit.staleUntil) {
-      if (now >= hit.freshUntil && !liveFeedRefreshInFlight.has(variantKey)) {
-        const bg = buildUmbLiveFeed({
-          includeSchedule,
-          includeCuesco,
-          freshAll: false,
-          bypassLiveTransport: true,
-        })
-          .then((next) => {
-            storeLiveFeedCache(variantKey, next);
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            liveFeedRefreshInFlight.delete(variantKey);
-          });
-        liveFeedRefreshInFlight.set(variantKey, bg);
-      }
-      return hit.feed;
+    if (staleHit && now < staleHit.freshUntil) {
+      return staleHit.feed;
     }
 
     // If poll mode misses but the full feed is still fresh, derive poll response instantly.
@@ -650,11 +737,14 @@ export async function getUmbLiveFeed(opts?: UmbLiveFeedOptions): Promise<UmbLive
     includeSchedule,
     includeCuesco,
     freshAll: fresh,
-    bypassLiveTransport: fresh,
+    bypassLiveTransport: true,
   })
     .then((feed) => {
-      storeLiveFeedCache(variantKey, feed);
-      return feed;
+      if (feed.reachable) {
+        storeLiveFeedCache(variantKey, feed);
+        return feed;
+      }
+      return staleFallback ?? feed;
     })
     .finally(() => {
       liveFeedInFlight.delete(flightKey);
@@ -711,20 +801,25 @@ async function buildUmbScheduleData(
     includeLiveTables && isSelectedPlaying && selectedTournament.cscNo > 0;
 
   // Run SOOP matches and Cuesco live tables IN PARALLEL when liveTables are requested.
-  const [parsedMatches, rawTables] = await Promise.all([
+  const [parsedMatches, rawCuesco] = await Promise.all([
     fetchTournamentMatchesParsed(selectedTournament.gameNo, {
       isFinished: !isSelectedPlaying,
     }),
     shouldFetchCuesco
       ? fetchCuescoRawEnrichedTables(selectedTournament.cscNo, 15, false)
-      : Promise.resolve<UmbLiveTable[]>([]),
+      : Promise.resolve<CuescoRawEnrichedResult>({ tables: [], redisByTable: new Map() }),
   ]);
 
   const matches =
     parsedMatches !== null ? attachTournamentTitles(parsedMatches, selectedTournament) : [];
 
   const nowMs = Date.now();
-  const liveTables = rawTables.map((table) => reconcileCuescoTableWithSoop(table, matches, nowMs));
+  const reconciledTables = rawCuesco.tables.map((table) =>
+    reconcileCuescoTableWithSoop(table, matches, nowMs),
+  );
+  const liveTables = shouldFetchCuesco
+    ? buildFallbackLiveTablesFromSoop(matches, [], reconciledTables, rawCuesco.redisByTable)
+    : reconciledTables;
 
   return {
     reachable: parsedMatches !== null || catalog.reachable,

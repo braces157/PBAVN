@@ -8,7 +8,7 @@ import {
   umbPlayerLookupKey,
 } from "@/components/domain/umb/umb-format";
 
-export const revalidate = 15;
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "UMB Live Arena",
