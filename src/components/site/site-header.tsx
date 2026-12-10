@@ -74,7 +74,7 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-card/90 backdrop-blur-md">
-      <div className="wrap flex h-16 items-center justify-between gap-3">
+      <div className="wrap flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-3">
         <div className="-my-1 -ml-1 flex min-w-0 items-center gap-4 overflow-hidden py-1 pl-1">
           <LogoLink />
 
@@ -108,7 +108,7 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <CommandSearch />
           <FollowingPopover liveMatches={liveMatches} />
           <TimeModeToggle compact />
@@ -118,7 +118,7 @@ export function SiteHeader() {
 
       <div className="relative border-t border-border bg-card xl:hidden">
         <nav
-          className="no-scrollbar mask-fade-r flex items-center gap-1 overflow-x-auto px-3 py-1.5 pr-10"
+          className="no-scrollbar mask-fade-r flex items-center gap-1 overflow-x-auto px-3 py-1 pr-10"
           aria-label="Mobile navigation"
         >
           {NAV.map((item) => {
@@ -132,7 +132,7 @@ export function SiteHeader() {
                 onTouchStart={() => warmRoute(item.href)}
                 onMouseEnter={() => warmRoute(item.href)}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   active
                     ? "bg-secondary font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"

@@ -278,7 +278,12 @@ export function TabLinks({
   className?: string;
 }) {
   return (
-    <div className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-secondary p-1", className)}>
+    <div
+      className={cn(
+        "no-scrollbar inline-flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-lg bg-secondary p-1 sm:flex-wrap sm:overflow-visible",
+        className,
+      )}
+    >
       {items.map((item) => {
         const isActive = item.href === active;
         return (
@@ -287,7 +292,7 @@ export function TabLinks({
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all hover:no-underline sm:min-h-[32px]",
+              "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-all hover:no-underline sm:min-h-[32px] sm:px-3",
               isActive
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground",
@@ -350,13 +355,15 @@ export function Panel({
       {(title || action) && (
         <header
           className={cn(
-            "flex min-h-[46px] items-center justify-between gap-2 border-b border-border bg-card px-4 py-3",
+            "flex min-h-[46px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-card px-3.5 py-2.5 sm:flex-nowrap sm:px-4 sm:py-3",
             stickyHead && "sticky top-16 z-30",
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="truncate text-sm font-semibold tracking-tight text-foreground">{title}</h2>
-            {meta && <span className="mono shrink-0 text-xs text-muted-foreground">{meta}</span>}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {title && (
+              <h2 className="truncate text-sm font-semibold tracking-tight text-foreground">{title}</h2>
+            )}
+            {meta && <span className="mono text-xs text-muted-foreground">{meta}</span>}
           </div>
           {action && <div className="shrink-0">{action}</div>}
         </header>

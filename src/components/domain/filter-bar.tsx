@@ -36,7 +36,7 @@ export function FilterRow({
     return qs ? `${basePath}?${qs}` : basePath;
   };
 
-  const scrollable = options.length > 4;
+  const scrollable = options.length >= 4;
   const items = options.map((option) => ({
     value: option.value,
     label: option.label,
