@@ -249,8 +249,8 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sort players">
-          <span className="text-[11px] font-medium text-muted-foreground">Sort:</span>
+        <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible" role="group" aria-label="Sort players">
+          <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Sort:</span>
           {(
             [
               { id: "rank", label: "World Rank" },
@@ -268,7 +268,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                 onClick={() => selectSort(opt.id)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors",
+                  "inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -372,7 +372,11 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
         </div>
 
         {/* Highlighted Quick Country Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick country filters">
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          role="group"
+          aria-label="Quick country filters"
+        >
           <button
             type="button"
             onClick={() => {
@@ -381,7 +385,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
             }}
             aria-pressed={country === "ALL"}
             className={cn(
-              "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
+              "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
               country === "ALL"
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -404,7 +408,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                 }}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
+                  "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
                   active
                     ? "border-blue-600 bg-blue-600 text-white"
                     : "border-[var(--pba)]/35 bg-[var(--pba)]/8 text-foreground hover:bg-[var(--pba)]/15",
@@ -421,7 +425,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
           })}
 
           {quickSecondary.length > 0 && (
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
           )}
 
           {quickSecondary.map((code) => {
@@ -437,7 +441,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                 }}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
+                  "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -475,7 +479,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th scope="col" className="w-[68px] px-4 py-2.5">
+                  <th scope="col" className="w-[46px] px-2.5 py-2.5 sm:w-[68px] sm:px-4">
                     <ColSortBtn
                       label="Rank"
                       active={sortKey === "rank"}
@@ -483,7 +487,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                       onClick={() => selectSort("rank")}
                     />
                   </th>
-                  <th scope="col" className="px-3 py-2.5">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3">
                     Player
                   </th>
                   <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">
@@ -498,7 +502,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                       onClick={() => selectSort("avg")}
                     />
                   </th>
-                  <th scope="col" className="px-3 py-2.5 text-right">
+                  <th scope="col" className="hidden px-3 py-2.5 text-right sm:table-cell">
                     <ColSortBtn
                       label="Best HR"
                       align="right"
@@ -540,7 +544,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                       key={p.playerNo}
                       className="transition-colors hover:bg-accent/40"
                     >
-                      <td className="px-4 py-2.5">
+                      <td className="px-2.5 py-2.5 sm:px-4">
                         {p.worldRank ? (
                           <RankBadge rank={p.worldRank} size="sm" />
                         ) : (
@@ -548,7 +552,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                         )}
                       </td>
 
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-2.5 sm:px-3">
                         <div className="flex items-center gap-2.5">
                           <Link
                             href={`/umb/players/${p.playerNo}`}
@@ -613,7 +617,7 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
                         {formatAvg(p.average)}
                       </td>
 
-                      <td className="px-3 py-2.5 text-right font-mono text-sm tabular-nums text-foreground">
+                      <td className="hidden px-3 py-2.5 text-right font-mono text-sm tabular-nums text-foreground sm:table-cell">
                         {p.bestHighRun > 0 ? p.bestHighRun : "—"}
                       </td>
 

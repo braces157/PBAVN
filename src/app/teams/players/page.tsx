@@ -94,7 +94,7 @@ function wlSortValue(wins: number, losses: number): number {
 function columnsFor(): TableColumn[] {
   return [
     { id: "player", label: "Player", align: "left" },
-    { id: "team", label: "Team", align: "left", shortLabel: "Team" },
+    { id: "team", label: "Team", align: "left", shortLabel: "Team", hideBelow: "sm" },
     { id: "average", label: "Avg", numeric: true, defaultDirection: "desc" },
     { id: "winRate", label: "Win%", numeric: true, defaultDirection: "desc" },
     { id: "highRun", label: "HR", numeric: true, hideBelow: "sm", defaultDirection: "desc" },
@@ -118,7 +118,7 @@ function rowsFor(players: TeamPlayer[], seasonCode: string, roundCode: string): 
         kind: "person",
         href: `/players/${player.code}`,
         name: player.name,
-        sub: `${nationCode ?? player.nation}${player.isCaptain ? " · captain" : ""}`,
+        sub: `${nationCode ?? player.nation}${player.team ? ` · ${player.team}` : ""}${player.isCaptain ? " · C" : ""}`,
         photo: photoUrl(player.photoPath, 96) ?? player.photo,
       },
       team: teamHref ? { kind: "link", href: teamHref, text: player.team } : player.team,

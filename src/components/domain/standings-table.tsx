@@ -50,9 +50,9 @@ export function StandingsTable({
             <th scope="col" title="Match points: 4–0/1/2 win = 3 pts, 4–3 win = 2 pts, 3–4 loss = 1 pt">
               Pts
             </th>
-            {!compact && <th scope="col" title="Sets won – lost">Sets</th>}
+            {!compact && <th scope="col" className="hidden sm:table-cell" title="Sets won – lost">Sets</th>}
             {!compact && (
-              <th scope="col" title="Set differential (won minus lost)">
+              <th scope="col" className="hidden sm:table-cell" title="Set differential (won minus lost)">
                 ±
               </th>
             )}
@@ -107,14 +107,14 @@ export function StandingsTable({
                 <td className="mono text-muted-foreground">{team.losses}</td>
                 <td className="mono font-bold text-foreground">{team.points}</td>
                 {!compact && (
-                  <td className="mono whitespace-nowrap text-muted-foreground">
+                  <td className="mono hidden whitespace-nowrap text-muted-foreground sm:table-cell">
                     {team.setWins}–{team.setLosses}
                   </td>
                 )}
                 {!compact && (
                   <td
                     className={cn(
-                      "mono whitespace-nowrap",
+                      "mono hidden whitespace-nowrap sm:table-cell",
                       setDiff > 0
                         ? "text-emerald-700 dark:text-emerald-400"
                         : "text-muted-foreground",
