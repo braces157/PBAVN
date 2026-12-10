@@ -362,7 +362,7 @@ export function MatchHeader({
         </a>
         <Link
           href="/about#rules"
-          className="ml-auto inline-flex min-h-[38px] items-center gap-1.5 px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-[32px]"
+          className="inline-flex min-h-[38px] items-center gap-1.5 px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:ml-auto sm:min-h-[32px]"
         >
           <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
           Rules &amp; Glossary

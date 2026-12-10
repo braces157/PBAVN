@@ -143,7 +143,7 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
         >
           {/* Round stage spotlight; cutouts crossfade smoothly without blank frames */}
           <div
-            className="absolute -right-10 -bottom-11 isolate size-[166px] overflow-hidden rounded-full shadow-[0_8px_28px_-12px_rgba(217,119,6,0.35)] ring-2 ring-amber-500/50 transition-shadow duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:ring-amber-600/80 dark:shadow-[0_0_60px_-6px_rgba(245,158,11,0.45)] dark:ring-[#f59e0b]/70 dark:group-hover:shadow-[0_0_72px_-2px_rgba(245,158,11,0.65)] dark:group-hover:ring-[#fbbf24]"
+            className="absolute -right-6 -bottom-9 isolate size-[150px] overflow-hidden rounded-full shadow-[0_8px_28px_-12px_rgba(217,119,6,0.35)] ring-2 ring-amber-500/50 transition-shadow duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:ring-amber-600/80 sm:-right-10 sm:-bottom-11 sm:size-[166px] dark:shadow-[0_0_60px_-6px_rgba(245,158,11,0.45)] dark:ring-[#f59e0b]/70 dark:group-hover:shadow-[0_0_72px_-2px_rgba(245,158,11,0.65)] dark:group-hover:ring-[#fbbf24]"
             style={{
               background: "radial-gradient(60% 60% at 50% 38%, #ffffff 0%, #eceff4 55%, #c9d0da 100%)",
             }}

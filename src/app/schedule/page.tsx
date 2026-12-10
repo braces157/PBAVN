@@ -368,7 +368,7 @@ function ActiveUmbBanner({ tournaments }: { tournaments: UmbTournament[] }) {
   return (
     <section
       aria-label="Active UMB World Tour event"
-      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+      className="mb-4 flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

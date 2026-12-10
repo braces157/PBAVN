@@ -123,9 +123,9 @@ export function HomeEditorialHero({
       {/* Minimum height keeps card rhythm calm while allowing zoomed text to expand without clipping */}
       <div className="pointer-events-none relative z-10 flex min-h-[372px] flex-col justify-between p-4 sm:min-h-[404px] sm:p-6">
         {/* Top row: status + subtle story switcher */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {!feedReachable ? (
-            <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30 backdrop-blur-md">
+            <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-300 ring-1 ring-amber-400/30 backdrop-blur-md">
               <AlertTriangle className="size-3.5 shrink-0" />
               <span>Live scoring temporarily unavailable</span>
               {onRefresh && (
@@ -142,9 +142,9 @@ export function HomeEditorialHero({
               )}
             </div>
           ) : nextClock ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md">
-              <Clock className="size-3.5 text-sky-300" />
-              <span suppressHydrationWarning>
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md sm:text-xs">
+              <Clock className="size-3 shrink-0 text-sky-300 sm:size-3.5" />
+              <span className="truncate" suppressHydrationWarning>
                 {isTomorrow ? (
                   <>
                     Tomorrow · <KickoffTime clock={nextClock} date={upcomingIso || undefined} />
@@ -165,7 +165,7 @@ export function HomeEditorialHero({
 
           {total > 1 && (
             <div
-              className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full bg-black/55 px-1 py-0.5 ring-1 ring-white/15 backdrop-blur-md"
+              className="pointer-events-auto ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/55 px-1 py-0.5 ring-1 ring-white/15 backdrop-blur-md"
               role="group"
               aria-label="Recent stories"
             >
@@ -173,9 +173,9 @@ export function HomeEditorialHero({
                 type="button"
                 onClick={() => selectStory(activeIndex - 1)}
                 aria-label="Previous story"
-                className="grid min-h-9 min-w-9 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
+                className="grid min-h-8 min-w-8 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
               >
-                <ChevronLeft className="size-4 sm:size-3.5" />
+                <ChevronLeft className="size-3.5" />
               </button>
               <div className="flex items-center">
                 {leadStories.map((story, i) => {
@@ -187,7 +187,7 @@ export function HomeEditorialHero({
                       onClick={() => selectStory(i)}
                       aria-label={`Story ${i + 1} of ${total}`}
                       aria-current={on ? "true" : undefined}
-                      className="group/dot inline-flex min-h-9 min-w-7 cursor-pointer items-center justify-center px-1 sm:min-h-7 sm:min-w-4 sm:px-0.5"
+                      className="group/dot inline-flex min-h-8 min-w-5 cursor-pointer items-center justify-center px-0.5 sm:min-h-7 sm:min-w-4"
                     >
                       <span
                         aria-hidden="true"
@@ -203,9 +203,9 @@ export function HomeEditorialHero({
                 type="button"
                 onClick={() => selectStory(activeIndex + 1)}
                 aria-label="Next story"
-                className="grid min-h-9 min-w-9 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
+                className="grid min-h-8 min-w-8 cursor-pointer place-items-center rounded-full text-white/85 transition-[background-color,color,transform] duration-150 hover:bg-white/15 hover:text-white active:scale-95 sm:min-h-7 sm:min-w-7"
               >
-                <ChevronRight className="size-4 sm:size-3.5" />
+                <ChevronRight className="size-3.5" />
               </button>
             </div>
           )}

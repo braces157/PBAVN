@@ -275,82 +275,135 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
             </div>
           </div>
 
-          <div className="grid gap-5 pb-7 pt-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end sm:gap-7">
-            <div className="relative w-fit">
-              <div className="relative aspect-[4/5] w-[128px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 sm:w-[152px]">
-                <div className="absolute inset-0">
-                  <InitialsPlate name={player.name} dark />
+          <div className="pb-7 pt-5 sm:grid sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end sm:gap-7 sm:pt-6">
+            <div className="flex items-center gap-4 sm:contents">
+              <div className="relative shrink-0">
+                <div className="relative aspect-[4/5] w-[76px] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 sm:w-[152px]">
+                  <div className="absolute inset-0">
+                    <InitialsPlate name={player.name} dark />
+                  </div>
+                  <SafeImage
+                    path={player.photoPath}
+                    src={player.photoLarge ?? player.photo}
+                    width={320}
+                    alt=""
+                    loading="eager"
+                    revealOnLoad
+                    className="relative z-10 h-full w-full object-cover object-top"
+                    fallback={null}
+                  />
                 </div>
-                <SafeImage
-                  path={player.photoPath}
-                  src={player.photoLarge ?? player.photo}
-                  width={320}
-                  alt=""
-                  loading="eager"
-                  revealOnLoad
-                  className="relative z-10 h-full w-full object-cover object-top"
-                  fallback={null}
-                />
+              </div>
+
+              <div className="min-w-0 flex-1 sm:hidden">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        player.league.startsWith("LPBA")
+                          ? "bg-pink-400"
+                          : player.league === "PBA2" || player.league === "PBA3"
+                            ? "bg-amber-400"
+                            : "bg-blue-400",
+                      )}
+                    />
+                    {league.name}
+                  </span>
+                  {championships.length > 0 && (
+                    <a
+                      href="#titles"
+                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400"
+                    >
+                      <Trophy className="h-3 w-3" aria-hidden="true" />
+                      {championships.length}
+                    </a>
+                  )}
+                </div>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+                  {player.name}
+                </h1>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-400">
+                  {player.nameKo && <span className="font-medium text-zinc-200">{player.nameKo}</span>}
+                  <NationPlate code={player.nation} dark />
+                  {age !== null && <span className="font-mono tabular-nums">{age} yrs</span>}
+                </p>
               </div>
             </div>
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "h-2 w-2 rounded-full",
-                      player.league.startsWith("LPBA")
-                        ? "bg-pink-400"
-                        : player.league === "PBA2" || player.league === "PBA3"
-                          ? "bg-amber-400"
-                          : "bg-blue-400",
-                    )}
-                  />
-                  {league.name}
-                </span>
-                <span aria-hidden="true" className="text-zinc-700">/</span>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                  {player.gender === "F" ? "Women" : "Men"}
-                </span>
-                {teamClub && (
-                  <>
-                    <span aria-hidden="true" className="text-zinc-700">·</span>
-                    <Link
-                      href={`/teams/${encodeURIComponent(teamClub.teamCode)}?season=${encodeURIComponent(teamClub.seasonCode)}`}
-                      className="inline-flex items-center gap-1 font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
-                    >
-                      <span>{teamClub.teamName}</span>
-                      <span aria-hidden="true" className="text-[10px] text-zinc-400">↗</span>
-                    </Link>
-                  </>
-                )}
-                {championships.length > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-zinc-700">·</span>
-                    <a
-                      href="#titles"
-                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
-                    >
-                      <Trophy className="h-3 w-3" aria-hidden="true" />
-                      {championships.length} {championships.length === 1 ? "title" : "titles"}
-                    </a>
-                  </>
-                )}
+              <div className="hidden sm:block">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        player.league.startsWith("LPBA")
+                          ? "bg-pink-400"
+                          : player.league === "PBA2" || player.league === "PBA3"
+                            ? "bg-amber-400"
+                            : "bg-blue-400",
+                      )}
+                    />
+                    {league.name}
+                  </span>
+                  <span aria-hidden="true" className="text-zinc-700">/</span>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                    {player.gender === "F" ? "Women" : "Men"}
+                  </span>
+                  {teamClub && (
+                    <>
+                      <span aria-hidden="true" className="text-zinc-700">·</span>
+                      <Link
+                        href={`/teams/${encodeURIComponent(teamClub.teamCode)}?season=${encodeURIComponent(teamClub.seasonCode)}`}
+                        className="inline-flex items-center gap-1 font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
+                      >
+                        <span>{teamClub.teamName}</span>
+                        <span aria-hidden="true" className="text-[10px] text-zinc-400">↗</span>
+                      </Link>
+                    </>
+                  )}
+                  {championships.length > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-zinc-700">·</span>
+                      <a
+                        href="#titles"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
+                      >
+                        <Trophy className="h-3 w-3" aria-hidden="true" />
+                        {championships.length} {championships.length === 1 ? "title" : "titles"}
+                      </a>
+                    </>
+                  )}
+                </div>
+
+                <h1 className="mt-2.5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  {player.name}
+                </h1>
+                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-400">
+                  {player.nameKo && <span className="font-medium text-zinc-200">{player.nameKo}</span>}
+                  <NationPlate code={player.nation} dark />
+                  {age !== null && <span className="font-mono text-xs tabular-nums">{age} yrs</span>}
+                  <span className="font-mono text-xs tabular-nums text-zinc-400">ID {player.code}</span>
+                </p>
               </div>
+              {teamClub && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400 sm:hidden">
+                  <Link
+                    href={`/teams/${encodeURIComponent(teamClub.teamCode)}?season=${encodeURIComponent(teamClub.seasonCode)}`}
+                    className="inline-flex items-center gap-1 font-medium text-zinc-300 hover:text-white"
+                  >
+                    <span>{teamClub.teamName}</span>
+                    <span aria-hidden="true" className="text-[10px]">↗</span>
+                  </Link>
+                  <span aria-hidden="true" className="text-zinc-700">·</span>
+                  <span className="font-mono text-[11px] tabular-nums">ID {player.code}</span>
+                </div>
+              )}
 
-              <h1 className="mt-2.5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-                {player.name}
-              </h1>
-              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-400">
-                {player.nameKo && <span className="font-medium text-zinc-200">{player.nameKo}</span>}
-                <NationPlate code={player.nation} dark />
-                {age !== null && <span className="font-mono text-xs tabular-nums">{age} yrs</span>}
-                <span className="font-mono text-xs tabular-nums text-zinc-400">ID {player.code}</span>
-              </p>
-
-              <dl className="mt-5 grid grid-cols-2 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 lg:grid-cols-5">
+              <dl className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 sm:mt-5 lg:grid-cols-5">
                 <HeroStat label="Career avg" value={average(player.average)} highlight />
                 <HeroStat label="High run" value={grouped(player.highRun)} />
                 <HeroStat label="Win rate" value={percent(rate, 1)} hint={`${player.wins}W – ${player.losses}L`} />
