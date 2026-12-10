@@ -155,7 +155,7 @@ export default async function LivePage() {
                     const awayLabel = formatPlayerName(match.away);
                     const rowInner = (
                       <>
-                        <div className="flex w-[86px] shrink-0 flex-col">
+                        <div className="flex w-full items-center justify-between gap-2 sm:w-[86px] sm:shrink-0 sm:flex-col sm:items-start sm:gap-0">
                           <span
                             className={`mono text-xs font-medium ${
                               isLive ? "font-semibold text-red-700 dark:text-red-400" : "text-muted-foreground"
@@ -263,12 +263,12 @@ export default async function LivePage() {
                         {match.href ? (
                           <Link
                             href={match.href}
-                            className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-accent/50"
+                            className="flex flex-col gap-1.5 px-4 py-2.5 transition-colors hover:bg-accent/50 sm:flex-row sm:items-center sm:gap-3 sm:px-5"
                           >
                             {rowInner}
                           </Link>
                         ) : (
-                          <div className="flex items-center gap-3 px-5 py-2.5">{rowInner}</div>
+                          <div className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-5">{rowInner}</div>
                         )}
                       </li>
                     );

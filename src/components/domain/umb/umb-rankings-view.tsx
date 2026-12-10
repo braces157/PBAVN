@@ -264,13 +264,17 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         </div>
 
         {/* Highlighted Quick Country Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick country filters">
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          role="group"
+          aria-label="Quick country filters"
+        >
           <button
             type="button"
             onClick={() => selectFederation("ALL")}
             aria-pressed={federation === "ALL"}
             className={cn(
-              "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
+              "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
               federation === "ALL"
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -290,7 +294,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                 onClick={() => selectFederation(active ? "ALL" : code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
+                  "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
                   active
                     ? "border-blue-600 bg-blue-600 text-white"
                     : "border-[var(--pba)]/35 bg-[var(--pba)]/8 text-foreground hover:bg-[var(--pba)]/15",
@@ -306,7 +310,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             );
           })}
 
-          <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
 
           {quickSecondary.map((code) => {
             const count = federationCounts.get(code) ?? 0;
@@ -318,7 +322,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                 onClick={() => selectFederation(active ? "ALL" : code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
+                  "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -356,7 +360,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th scope="col" className="w-[72px] px-4 py-2.5">
+                  <th scope="col" className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4">
                     <SortButton
                       label="#"
                       active={sortField === "pos"}
@@ -364,7 +368,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                       onClick={() => toggleSort("pos")}
                     />
                   </th>
-                  <th scope="col" className="px-3 py-2.5">
+                  <th scope="col" className="px-2 py-2.5 sm:px-3">
                     <SortButton
                       label="Player"
                       active={sortField === "name"}
@@ -372,7 +376,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                       onClick={() => toggleSort("name")}
                     />
                   </th>
-                  <th scope="col" className="px-3 py-2.5">
+                  <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">
                     <SortButton
                       label="Federation"
                       active={sortField === "federation"}
@@ -380,7 +384,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                       onClick={() => toggleSort("federation")}
                     />
                   </th>
-                  <th scope="col" className="px-4 py-2.5 text-right">
+                  <th scope="col" className="px-3 py-2.5 text-right sm:px-4">
                     <SortButton
                       label="Points"
                       align="right"
@@ -399,26 +403,30 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                       key={`${row.pos}-${row.name}-${row.federation}`}
                       className="transition-colors hover:bg-accent/40"
                     >
-                      <td className="px-4 py-2.5">
+                      <td className="px-2.5 py-2.5 sm:px-4">
                         <RankBadge rank={row.pos} size="sm" />
                       </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <td className="px-2 py-2.5 sm:px-3">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           {row.playerNo ? (
                             <Link
                               href={`/umb/players/${row.playerNo}`}
                               prefetch={false}
-                              className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground hover:text-[var(--pba)] hover:underline"
+                              className="inline-flex min-w-0 max-w-[175px] items-center gap-2 font-medium text-foreground hover:text-[var(--pba)] hover:underline sm:max-w-none"
                             >
                               <UmbPlayerAvatar photoUrl={row.photoUrl} name={row.name} size="xs" />
                               <span className="truncate">{row.name}</span>
                             </Link>
                           ) : (
-                            <span className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground">
+                            <span className="inline-flex min-w-0 max-w-[175px] items-center gap-2 font-medium text-foreground sm:max-w-none">
                               <UmbPlayerAvatar photoUrl={row.photoUrl} name={row.name} size="xs" />
                               <span className="truncate">{row.name}</span>
                             </span>
                           )}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground sm:hidden">
+                            <UmbCountryFlag code={normFed} />
+                            <span className="font-mono">{normFed}</span>
+                          </span>
                           {row.pbaMemCode && (
                             <Link
                               href={`/players/${encodeURIComponent(row.pbaMemCode)}`}
@@ -426,19 +434,19 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                               className="inline-flex items-center gap-1 rounded-md border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
                               title="Open player's PBA Tour profile"
                             >
-                              PBA Profile →
+                              PBA ↗
                             </Link>
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="hidden px-3 py-2.5 sm:table-cell">
                         <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                           <UmbCountryFlag code={normFed} />
                           <span className="font-mono font-semibold text-foreground">{normFed}</span>
                           <span className="hidden sm:inline">{federationLabel(normFed)}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-sm font-semibold tabular-nums text-foreground">
+                      <td className="px-3 py-2.5 text-right font-mono text-sm font-semibold tabular-nums text-foreground sm:px-4">
                         {grouped(row.points)}
                       </td>
                     </tr>

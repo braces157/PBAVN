@@ -1125,7 +1125,7 @@ export function UmbLiveBoard({
                 {schedulePool.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div
-                      className="flex flex-wrap items-center gap-1.5"
+                      className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
                       role="group"
                       aria-label="Filter matches by country"
                     >
@@ -1134,7 +1134,7 @@ export function UmbLiveBoard({
                         onClick={() => setCountryFilter("ALL")}
                         aria-pressed={countryFilter === "ALL"}
                         className={cn(
-                          "inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[26px]",
+                          "inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[26px]",
                           countryFilter === "ALL"
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -1153,7 +1153,7 @@ export function UmbLiveBoard({
                             onClick={() => setCountryFilter(active ? "ALL" : code)}
                             aria-pressed={active}
                             className={cn(
-                              "inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-semibold transition-colors sm:min-h-[26px]",
+                              "inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-semibold transition-colors sm:min-h-[26px]",
                               active
                                 ? "border-blue-600 bg-blue-600 text-white"
                                 : "border-[var(--pba)]/35 bg-[var(--pba)]/8 text-foreground hover:bg-[var(--pba)]/15",
@@ -1175,7 +1175,7 @@ export function UmbLiveBoard({
                             onClick={() => setCountryFilter(active ? "ALL" : code)}
                             aria-pressed={active}
                             className={cn(
-                              "inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[26px]",
+                              "inline-flex min-h-[30px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[26px]",
                               active
                                 ? "border-primary bg-primary text-primary-foreground"
                                 : "border-border bg-card text-muted-foreground hover:text-foreground",

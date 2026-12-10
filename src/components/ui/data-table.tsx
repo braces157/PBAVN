@@ -179,8 +179,8 @@ function Cell({ value }: { value: CellValue }) {
       .toUpperCase() || "–";
 
   return (
-    <Link href={value.href} className="group/cell flex items-center gap-2.5 transition-colors hover:no-underline">
-      <span className="relative inline-grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-[10px] font-semibold text-muted-foreground">
+    <Link href={value.href} className="group/cell flex items-center gap-2 transition-colors hover:no-underline sm:gap-2.5">
+      <span className="relative inline-grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-[10px] font-semibold text-muted-foreground sm:h-7 sm:w-7">
         <span aria-hidden="true">{fallbackInitials}</span>
         <SafeImage
           src={value.photo}
@@ -190,11 +190,11 @@ function Cell({ value }: { value: CellValue }) {
           fallback={null}
         />
       </span>
-      <span className="block min-w-0 max-w-[175px]">
-        <span className="block truncate text-[13px] font-medium text-foreground group-hover/cell:underline">
+      <span className="block min-w-0 max-w-[130px] sm:max-w-[175px]">
+        <span className="block truncate text-[12.5px] font-medium text-foreground group-hover/cell:underline sm:text-[13px]">
           {value.name}
         </span>
-        {value.sub && <span className="block truncate text-[11px] text-muted-foreground">{value.sub}</span>}
+        {value.sub && <span className="block truncate text-[10.5px] text-muted-foreground sm:text-[11px]">{value.sub}</span>}
       </span>
       {value.badge && (
         <span className="shrink-0 rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-muted-foreground">
@@ -439,7 +439,7 @@ export function DataTable({
   return (
     <div className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
       {(searchable || (nationFilter && allNationOptions.length > 1)) && rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/20 px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/20 px-3 py-2.5 sm:px-4">
           {searchable && (
             <div className="relative min-w-[180px] flex-1 sm:max-w-[260px]">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -526,13 +526,13 @@ export function DataTable({
       {!hideSortBar && ordered.length > 0 && (showReset || hiddenSortable.length > 0) && (
         <div
           className={cn(
-            "flex flex-wrap items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2 text-xs",
+            "flex items-center gap-2 border-b border-border bg-secondary/40 px-3 py-2 text-xs",
             !showReset && mobileSortHideClass,
           )}
         >
           {hiddenSortable.length > 0 && (
-            <div className={cn("flex flex-wrap items-center gap-1.5", mobileSortHideClass)}>
-              <span className="mr-0.5 text-[11px] font-medium text-muted-foreground">Sort</span>
+            <div className={cn("no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible", mobileSortHideClass)}>
+              <span className="mr-0.5 shrink-0 text-[11px] font-medium text-muted-foreground">Sort</span>
               {hiddenSortable.map((column) => {
                 const active = sort?.id === column.id;
                 return (
@@ -542,7 +542,7 @@ export function DataTable({
                     onClick={() => toggle(column)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:py-0.5",
+                      "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:py-0.5",
                       active
                         ? "border-foreground bg-foreground text-background"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -559,7 +559,7 @@ export function DataTable({
             <button
               type="button"
               onClick={() => setSort(initialSort ?? null)}
-              className="ml-auto inline-flex min-h-[38px] cursor-pointer items-center rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px] sm:px-2 sm:py-0.5"
+              className="ml-auto inline-flex min-h-[34px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px] sm:px-2 sm:py-0.5"
             >
               Reset order
             </button>
@@ -643,7 +643,14 @@ export function DataTable({
                           alignRight && "ml-auto",
                         )}
                       >
-                        {column.label}
+                        {column.shortLabel ? (
+                          <>
+                            <span className="sm:hidden">{column.shortLabel}</span>
+                            <span className="hidden sm:inline">{column.label}</span>
+                          </>
+                        ) : (
+                          column.label
+                        )}
                         <SortIcon active={active} direction={sort?.direction} />
                       </button>
                     </th>

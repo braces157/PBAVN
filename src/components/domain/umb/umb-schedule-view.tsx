@@ -740,7 +740,11 @@ export function UmbScheduleView({
           </div>
 
           {/* Country Quick-Filter Chips: All + VN + KR pinned first */}
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Country schedule filters">
+          <div
+            className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+            role="group"
+            aria-label="Country schedule filters"
+          >
             <button
               type="button"
               onClick={() => {
@@ -749,7 +753,7 @@ export function UmbScheduleView({
               }}
               aria-pressed={country === "ALL"}
               className={cn(
-                "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
+                "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
                 country === "ALL"
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -772,7 +776,7 @@ export function UmbScheduleView({
                   }}
                   aria-pressed={active}
                   className={cn(
-                    "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
+                    "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]",
                     active
                       ? "border-blue-600 bg-blue-600 text-white"
                       : "border-[var(--pba)]/35 bg-[var(--pba)]/8 text-foreground hover:bg-[var(--pba)]/15",
@@ -789,7 +793,7 @@ export function UmbScheduleView({
             })}
 
             {secondaryCountries.length > 0 && (
-              <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+              <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
             )}
 
             {secondaryCountries.map(([code, count]) => {
@@ -804,7 +808,7 @@ export function UmbScheduleView({
                   }}
                   aria-pressed={active}
                   className={cn(
-                    "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
+                    "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-medium transition-colors sm:min-h-[28px]",
                     active
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-card text-muted-foreground hover:text-foreground",

@@ -67,35 +67,37 @@ export function SetPanel({ set }: { set: AnalysedSet }) {
 
       <div className="divide-y divide-border/60">
         {set.sides.map((side, index) => (
-          <div key={side.index} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3">
-            <span
-              className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[index] ?? BALL_DOTS[0])}
-              title={index === 0 ? "White cue ball" : index === 1 ? "Red cue ball" : undefined}
-              aria-hidden="true"
-            />
-            <span className={cn("text-sm font-semibold", TONES[index] ?? "text-foreground")}>
-              {side.name || `Player ${index + 1}`}
-            </span>
-            {side.broke && (
-              <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                <abbr title="First player to break in this set" className="cursor-help no-underline">
-                  Break
-                </abbr>
-              </span>
-            )}
-            {side.won && (
+          <div key={side.index} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-x-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                  index === 1
-                    ? "bg-red-700 text-white dark:bg-red-600 dark:text-white"
-                    : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950",
-                )}
-              >
-                Won
+                className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[index] ?? BALL_DOTS[0])}
+                title={index === 0 ? "White cue ball" : index === 1 ? "Red cue ball" : undefined}
+                aria-hidden="true"
+              />
+              <span className={cn("text-sm font-semibold", TONES[index] ?? "text-foreground")}>
+                {side.name || `Player ${index + 1}`}
               </span>
-            )}
-            <span className="ml-auto flex flex-wrap items-baseline justify-end gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-muted-foreground">
+              {side.broke && (
+                <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <abbr title="First player to break in this set" className="cursor-help no-underline">
+                    Break
+                  </abbr>
+                </span>
+              )}
+              {side.won && (
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                    index === 1
+                      ? "bg-red-700 text-white dark:bg-red-600 dark:text-white"
+                      : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950",
+                  )}
+                >
+                  Won
+                </span>
+              )}
+            </div>
+            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pl-4 font-mono text-xs tabular-nums text-muted-foreground sm:justify-end sm:pl-0">
               <span>
                 <span className={cn("font-semibold", TONES[index] ?? "text-foreground")}>{side.points}</span> pts
               </span>
