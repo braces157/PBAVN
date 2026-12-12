@@ -714,7 +714,6 @@ export function UmbScheduleView({
               value={country}
               onChange={(e) => {
                 setCountry(e.target.value);
-                setSelectedDay("all");
               }}
               aria-label="Filter by country"
               className="h-9 rounded-md border border-input bg-card px-2.5 text-xs font-medium text-foreground focus:border-ring focus:outline-none sm:h-8"
@@ -749,7 +748,6 @@ export function UmbScheduleView({
               type="button"
               onClick={() => {
                 setCountry("ALL");
-                setSelectedDay("all");
               }}
               aria-pressed={country === "ALL"}
               className={cn(
@@ -760,7 +758,7 @@ export function UmbScheduleView({
               )}
             >
               <span>All</span>
-              <span className="font-mono text-[10.5px] opacity-75">{matches.length}</span>
+              <span className="font-mono text-[10.5px]">{matches.length}</span>
             </button>
 
             {PINNED_COUNTRIES.map((code) => {
@@ -772,7 +770,6 @@ export function UmbScheduleView({
                   type="button"
                   onClick={() => {
                     setCountry(active ? "ALL" : code);
-                    setSelectedDay("all");
                   }}
                   aria-pressed={active}
                   className={cn(
@@ -784,10 +781,10 @@ export function UmbScheduleView({
                 >
                   <UmbCountryFlag code={code} />
                   <span>{code}</span>
-                  <span className="hidden text-[11px] font-medium opacity-85 sm:inline">
+                  <span className="hidden text-[11px] font-medium sm:inline">
                     {federationLabel(code)}
                   </span>
-                  <span className="font-mono text-[10.5px] opacity-80">{count}</span>
+                  <span className="font-mono text-[10.5px]">{count}</span>
                 </button>
               );
             })}
@@ -804,7 +801,6 @@ export function UmbScheduleView({
                   type="button"
                   onClick={() => {
                     setCountry(active ? "ALL" : code);
-                    setSelectedDay("all");
                   }}
                   aria-pressed={active}
                   className={cn(
@@ -816,7 +812,7 @@ export function UmbScheduleView({
                 >
                   <UmbCountryFlag code={code} />
                   <span className="font-mono text-[11px]">{code}</span>
-                  <span className="font-mono text-[10px] opacity-70">{count}</span>
+                  <span className="font-mono text-[10px]">{count}</span>
                 </button>
               );
             })}
@@ -844,7 +840,7 @@ export function UmbScheduleView({
                 )}
               >
                 <span>All days</span>
-                <span className="font-mono text-[10.5px] opacity-75">
+                <span className="font-mono text-[10.5px]">
                   {countryAndSearchMatches.length}
                 </span>
               </button>
@@ -864,7 +860,7 @@ export function UmbScheduleView({
                       active
                         ? "border-primary bg-primary text-primary-foreground"
                         : d.count === 0
-                          ? "border-border/60 bg-secondary/30 text-muted-foreground/60 hover:text-muted-foreground"
+                          ? "border-border/70 bg-secondary/40 text-muted-foreground hover:text-foreground"
                           : "border-border bg-card text-foreground hover:bg-accent/50",
                     )}
                     suppressHydrationWarning
@@ -879,7 +875,7 @@ export function UmbScheduleView({
                       />
                     )}
                     <span>{d.header.shortLabel}</span>
-                    <span className="font-mono text-[10.5px] opacity-75">{d.count}</span>
+                    <span className="font-mono text-[10.5px]">{d.count}</span>
                   </button>
                 );
               })}
@@ -931,31 +927,56 @@ export function UmbScheduleView({
 
       {/* Results Area */}
       {visibleMatches.length === 0 ? (
-        <EmptyState
-          title={
-            matches.length === 0
-              ? "No scheduled matches published yet"
-              : country !== "ALL"
-                ? `No ${federationLabel(country)} matches in this selection`
-                : "No matches match your filter"
-          }
-          description={
-            matches.length === 0
-              ? "Upcoming match schedules appear here as soon as SOOP Billiards publishes the tournament draw."
-              : "Try switching to All days, choosing another country, or clearing the search."
-          }
-          action={
-            hasActiveFilter ? (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="mt-1 inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent"
-              >
-                Reset filters
-              </button>
-            ) : undefined
-          }
-        />
+        (() => {
+          const selectedDayLabel =
+            effectiveDay !== "all"
+              ? (dayOptions.find((d) => d.isoDay === effectiveDay)?.header.shortLabel ?? effectiveDay)
+              : null;
+          return (
+            <EmptyState
+              title={
+                matches.length === 0
+                  ? "No scheduled matches published yet"
+                  : country !== "ALL" && selectedDayLabel
+                    ? `No ${federationLabel(country)} matches on ${selectedDayLabel}`
+                    : country !== "ALL"
+                      ? `No ${federationLabel(country)} matches in this selection`
+                      : selectedDayLabel
+                        ? `No matches on ${selectedDayLabel}`
+                        : "No matches match your filter"
+              }
+              description={
+                matches.length === 0
+                  ? "Upcoming match schedules appear here as soon as SOOP Billiards publishes the tournament draw."
+                  : selectedDayLabel && countryAndSearchMatches.length > 0
+                    ? `${country !== "ALL" ? federationLabel(country) : "This filter"} has ${countryAndSearchMatches.length} ${countryAndSearchMatches.length === 1 ? "match" : "matches"} on other days of this tournament. Switch to All days or pick another date above.`
+                    : "Try switching to All days, choosing another country, or clearing the search."
+              }
+              action={
+                hasActiveFilter ? (
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                    {effectiveDay !== "all" && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDay("all")}
+                        className="inline-flex h-8 cursor-pointer items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        Show all days
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                ) : undefined
+              }
+            />
+          );
+        })()
       ) : viewMode === "players" ? (
         /* BY PLAYER VIEW */
         playerGroups.length === 0 ? (
@@ -1261,7 +1282,7 @@ function ScheduleMatchRow({
                       </>
                     )}
                     {liveSide && liveSide.currentRun > 0 && (
-                      <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
                         +{liveSide.currentRun}
                       </span>
                     )}
@@ -1469,7 +1490,7 @@ function PlayerScheduleCard({
                       className={cn(
                         "rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
                         won
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                           : draw
                             ? "bg-secondary text-muted-foreground"
                             : lost

@@ -21,6 +21,16 @@ import {
   summariseMatch,
 } from "../src/lib/match.ts";
 import { buildBracketTree, indexBracketPlayers } from "../src/lib/bracket-tree.ts";
+import { groupDaysByWeekAndMonth } from "../src/lib/format.ts";
+import {
+  dedupeLeadingBodyHeadline,
+  dedupeSummaryHeadline,
+  detectNewsCategory,
+  harmonizeBodyNamesWithHeadline,
+  normalizeNewsPlayerNames,
+  splitNewsHeadline,
+} from "../src/lib/news.ts";
+import { matchesPlayerQuery, scorePlayerMatch } from "../src/lib/player-search.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name) => readFileSync(join(here, "..", "tests", "fixtures", name), "utf8");
@@ -295,6 +305,74 @@ check("GP25 single-game points match is recognised separately from set-format ma
   assert.equal(gp25.target, 25);
   assert.equal(isSingleGamePointsMatch([gp25]), true);
   assert.equal(isSingleGamePointsMatch([set]), false);
+});
+
+check("player search matches full names, initials, hyphens, accents, and Korean romanization variants", () => {
+  assert.equal(matchesPlayerQuery("Semih Sayginer", ["Sayginer", "Semih SAYGINER"]), true);
+  assert.equal(matchesPlayerQuery("Sayginer", ["Sayginer", "Semih SAYGINER"]), true);
+  assert.equal(matchesPlayerQuery("Si-Yoon Ju", ["SY Ju"]), true);
+  assert.equal(matchesPlayerQuery("SY Ju", ["Si-yoon JU"]), true);
+  assert.equal(matchesPlayerQuery("Nguyễn", ["Quoc-Nguyen NGUYEN"]), true);
+  assert.equal(matchesPlayerQuery("Nguyen", ["Quoc-Nguyen NGUYEN"]), true);
+  assert.equal(matchesPlayerQuery("Quoc Nguyen", ["Quoc-Nguyen NGUYEN"]), true);
+  assert.equal(matchesPlayerQuery("Quoc-Nguyen", ["Quoc Nguyen NGUYEN"]), true);
+  assert.equal(matchesPlayerQuery("Duc-Anh-Chien Nguyen", ["D. Nguyen", "duc-anh-chien nguyen"]), true);
+  assert.equal(matchesPlayerQuery("Jin-ah Kim", ["Jin-a KIM"]), true);
+  assert.equal(matchesPlayerQuery("Jina Kim", ["Jin-a KIM"]), true);
+  assert.equal(matchesPlayerQuery("Park Jung-hyun", ["Jeong-hyeon PARK"]), true);
+  assert.equal(matchesPlayerQuery("Park Jeong-hyeon", ["Jeong-hyun PARK"]), true);
+  assert.equal(matchesPlayerQuery("zzzznotaplayer", ["Semih SAYGINER", "SY Ju"]), false);
+  assert.ok(scorePlayerMatch("Quoc Nguyen", { en: "Quoc-Nguyen NGUYEN", ko: "응우옌꾸옥응우옌" }) > 0);
+  assert.ok(scorePlayerMatch("Jina Kim", { en: "Jin-a KIM", ko: "김진아" }) > 0);
+  assert.ok(scorePlayerMatch("Park Jung-hyun", { en: "Jeong-hyeon PARK", ko: "박정현" }) > 0);
+  assert.equal(scorePlayerMatch("zzzznotaplayer", { en: "Semih SAYGINER" }), 0);
+});
+
+check("date rail splits cross-month weeks at the real month boundary (PBA-10)", () => {
+  const groups = groupDaysByWeekAndMonth([
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-06",
+    "2026-12-07",
+  ]);
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].monthKey, "2026-11");
+  assert.deepEqual(groups[0].days, ["2026-11-30"]);
+  assert.equal(groups[1].monthKey, "2026-12");
+  assert.deepEqual(groups[1].days, ["2026-12-01", "2026-12-02", "2026-12-06"]);
+  assert.equal(groups[2].monthKey, "2026-12");
+  assert.deepEqual(groups[2].days, ["2026-12-07"]);
+});
+
+check("news helpers tag LPBA stories accurately, harmonize player spellings, and strip repeated leads (PBA-37, 38, 42)", () => {
+  const title =
+    '"Challenging for her first professional title!" Kim Jin-a advances to the final after four years and five months—she faces rising contender Park Jeong-hyun, who is aiming for her second victory of the season.';
+  const rawBody =
+    '<p>"Challenging her first professional title!" Kim Jin-ah advances to the final for the first time in four years and five months...</p><p>In the LPBA semifinal, Kim Jin-ah defeated her opponent to meet Park Jung-hyun in Sunday\'s final.</p>';
+
+  const split = splitNewsHeadline(title, rawBody);
+  assert.equal(split.tag.label, "LPBA");
+  assert.equal(detectNewsCategory("[Harim Championship] Semifinal recap", "LPBA 여자부 결승").label, "LPBA");
+  assert.equal(detectNewsCategory("PBA-LPBA season opener", "PBA-LPBA tour schedule").label, "PBA");
+
+  const harmonized = harmonizeBodyNamesWithHeadline(split.headline, rawBody);
+  assert.ok(!harmonized.includes("Kim Jin-ah"));
+  assert.ok(!harmonized.includes("Park Jung-hyun"));
+  assert.ok(harmonized.includes("Kim Jin-a"));
+  assert.ok(harmonized.includes("Park Jeong-hyun"));
+  assert.equal(normalizeNewsPlayerNames("Park Jeong-hyeon vs Kim Jin-ah"), "Park Jeong-hyun vs Kim Jin-a");
+
+  const deduped = dedupeLeadingBodyHeadline(harmonized, split.headline);
+  assert.ok(!deduped.startsWith('<p>"Challenging her first'));
+  assert.ok(deduped.includes("In the LPBA semifinal"));
+  assert.equal(
+    dedupeSummaryHeadline(
+      '"Challenging her first professional title!" Kim Jin-ah advances to the final after four years and five months',
+      split.headline,
+    ),
+    "",
+  );
 });
 
 console.log(`\n${passed}/${passed + failures.length} match checks passed`);

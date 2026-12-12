@@ -203,7 +203,6 @@ export function FixtureList({
             prefetch={false}
             href={link}
             className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40 hover:no-underline"
-            aria-label={`${home.name} against ${away.name}${fixture.played ? `, ${fixture.home.sets}–${fixture.away.sets}` : ", scheduled"}`}
           >
             {body}
           </Link>

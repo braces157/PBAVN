@@ -153,16 +153,36 @@ export function StandingsTable({
   );
 }
 
+export function computeTeamRates(team: Pick<TeamStanding, "matches" | "wins" | "losses" | "draws" | "setWins" | "setLosses" | "winRate">) {
+  const totalMatches = team.matches || team.wins + team.losses + team.draws;
+  const totalSets = team.setWins + team.setLosses;
+  const matchWinRate = totalMatches > 0 ? (team.wins / totalMatches) * 100 : null;
+  const setWinRate =
+    totalSets > 0
+      ? (team.setWins / totalSets) * 100
+      : totalMatches > 0
+        ? team.winRate
+        : null;
+  return { totalMatches, matchWinRate, setWinRate };
+}
+
 export function TeamStatGrid({ team }: { team: TeamStanding }) {
+  const { totalMatches, matchWinRate, setWinRate } = computeTeamRates(team);
   const items = [
-    { label: "Win rate", value: team.matches > 0 && team.winRate === 0 ? "0.0%" : percent(team.winRate) },
-    { label: "Sets won", value: grouped(team.setWins) },
-    { label: "Sets lost", value: grouped(team.setLosses) },
+    {
+      label: "Match win rate",
+      value: matchWinRate === null ? "—" : matchWinRate === 0 ? "0.0%" : percent(matchWinRate),
+    },
+    {
+      label: "Set win rate",
+      value: setWinRate === null ? "—" : setWinRate === 0 ? "0.0%" : percent(setWinRate),
+    },
+    { label: "Sets won – lost", value: `${grouped(team.setWins)}–${grouped(team.setLosses)}` },
+    { label: "Matches", value: grouped(totalMatches) },
     { label: "Points for", value: grouped(team.pointsFor) },
     { label: "Points against", value: grouped(team.pointsAgainst) },
     { label: "Team average", value: team.average ? team.average.toFixed(3) : "—" },
     { label: "High run", value: grouped(team.highRun) },
-    { label: "Matches", value: grouped(team.matches) },
   ];
 
   return (

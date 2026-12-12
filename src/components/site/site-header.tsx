@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { ChevronDown, Menu, X } from "lucide-react";
 import { CommandSearch } from "@/components/ui/command-search";
 import type { LiveMatch } from "@/lib/pba/live";
 import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib/live-client";
@@ -42,11 +43,19 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+const MOBILE_PRIMARY_HREFS = new Set(["/", "/live", "/schedule", "/players"]);
+const MOBILE_PRIMARY_NAV = NAV.filter((item) => MOBILE_PRIMARY_HREFS.has(item.href));
+const MOBILE_MORE_NAV: NavItem[] = [
+  ...NAV.filter((item) => !MOBILE_PRIMARY_HREFS.has(item.href)),
+  { href: "/compare", label: "Compare" },
+  { href: "/about", label: "About & Rules" },
+];
+
 export function SiteHeader() {
   const pathname = usePathname();
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const [prefetched, setPrefetched] = useState<Record<string, true>>({});
-  const activeMobileLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const warmRoute = (href: string) =>
     setPrefetched((prev) => (prev[href] ? prev : { ...prev, [href]: true }));
 
@@ -65,11 +74,10 @@ export function SiteHeader() {
   }, []);
 
   useEffect(() => {
-    const el = activeMobileLinkRef.current;
-    if (!el || el.offsetParent === null) return;
-    el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
+    setMobileMoreOpen(false);
   }, [pathname]);
 
+  const moreHasActive = MOBILE_MORE_NAV.some((item) => isActive(pathname, item.href));
   const liveCount = liveMatches.length;
 
   return (
@@ -118,37 +126,90 @@ export function SiteHeader() {
 
       <div className="relative border-t border-border bg-card xl:hidden">
         <nav
-          className="no-scrollbar mask-fade-r flex items-center gap-1 overflow-x-auto px-3 py-1 pr-10"
+          className="wrap flex items-center justify-between gap-1 py-1"
           aria-label="Mobile navigation"
         >
-          {NAV.map((item) => {
-            const active = isActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                ref={active ? activeMobileLinkRef : undefined}
-                href={item.href}
-                prefetch={prefetched[item.href] ? true : undefined}
-                onTouchStart={() => warmRoute(item.href)}
-                onMouseEnter={() => warmRoute(item.href)}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  active
-                    ? "bg-secondary font-semibold text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span>{item.label}</span>
-                {item.live && liveCount > 0 && (
-                  <span className="mono text-[11px] font-semibold text-red-700 dark:text-red-400">
-                    {liveCount}
-                    <span className="sr-only"> live matches</span>
-                  </span>
-                )}
-              </Link>
-            );
-          })}
+          <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1">
+            {MOBILE_PRIMARY_NAV.map((item) => {
+              const active = isActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  prefetch={prefetched[item.href] ? true : undefined}
+                  onTouchStart={() => warmRoute(item.href)}
+                  onMouseEnter={() => warmRoute(item.href)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2 min-[375px]:text-xs sm:px-2.5 ${
+                    active
+                      ? "bg-secondary font-semibold text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.live && liveCount > 0 && (
+                    <span className="mono text-[11px] font-semibold text-red-700 dark:text-red-400">
+                      {liveCount}
+                      <span className="sr-only"> live matches</span>
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMoreOpen((v) => !v)}
+            aria-expanded={mobileMoreOpen}
+            aria-controls="mobile-more-nav"
+            className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2.5 min-[375px]:text-xs ${
+              mobileMoreOpen || moreHasActive
+                ? "border-foreground/30 bg-secondary font-semibold text-foreground"
+                : "border-border bg-background text-foreground hover:bg-accent"
+            }`}
+          >
+            {mobileMoreOpen ? (
+              <X className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-3.5" aria-hidden="true" />
+            )}
+            <span>More</span>
+            <ChevronDown
+              className={`size-3 transition-transform ${mobileMoreOpen ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
         </nav>
+
+        {mobileMoreOpen && (
+          <nav
+            id="mobile-more-nav"
+            aria-label="More sections"
+            className="border-t border-border bg-card px-3 py-2.5 shadow-lg"
+          >
+            <div className="wrap grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {MOBILE_MORE_NAV.map((item) => {
+                const active = isActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={prefetched[item.href] ? true : undefined}
+                    onClick={() => setMobileMoreOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex min-h-10 items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors hover:no-underline ${
+                      active
+                        ? "border-foreground/30 bg-secondary font-semibold text-foreground"
+                        : "border-border bg-background text-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </header>
   );

@@ -222,7 +222,7 @@ export const PERIOD_CATEGORIES: PeriodCategory[] = [
     unit: "num",
     column: "xPts",
     value: (stat) => stat.expectedPoints,
-    hint: "Points expected from an average visit.",
+    hint: "Period-window expected-points index from PBA's match-window model (min. 3 matches; uses a different scale and eligibility window than the full-season Expected pts / inn card above).",
   },
   {
     key: "tiebreakRate",

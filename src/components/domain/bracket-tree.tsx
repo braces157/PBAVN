@@ -15,6 +15,7 @@ import {
 } from "@/lib/bracket-tree";
 import { cn } from "@/components/ui/primitives";
 import { KickoffTime } from "@/components/site/kickoff-time";
+import { matchesPlayerQuery, squeezeSearchText } from "@/lib/player-search";
 
 const SLOT_HEIGHT = 114;
 const SLOT_HEIGHT_COMPACT = 88;
@@ -74,6 +75,7 @@ export function BracketTree({
   entrants,
   livePstCodes = [],
   initialShowAll = false,
+  playerAliases = {},
 }: {
   matches: BracketMatch[];
   tourCode: string;
@@ -82,6 +84,7 @@ export function BracketTree({
   entrants?: number | null;
   livePstCodes?: string[];
   initialShowAll?: boolean;
+  playerAliases?: Record<string, string[]>;
 }) {
   const tree = useMemo(
     () => buildBracketTree(matches, { league, entrants }),
@@ -140,12 +143,18 @@ export function BracketTree({
   );
 
   const searchHits = useMemo(() => {
-    const q = normQuery(search);
-    if (q.length < 2) return [];
+    const trimmed = search.trim();
+    if (squeezeSearchText(trimmed).length < 2) return [];
     return allPlayers
-      .filter((p) => normQuery(p.name).includes(q))
+      .filter((p) => {
+        const aliases =
+          (p.memCode ? playerAliases[p.memCode] : undefined) ??
+          playerAliases[p.name.trim().toLowerCase()] ??
+          [];
+        return matchesPlayerQuery(trimmed, [p.name, ...aliases]);
+      })
       .slice(0, 8);
-  }, [allPlayers, search]);
+  }, [allPlayers, search, playerAliases]);
 
   const tracedPlayer: BracketPlayerHit | null = useMemo(() => {
     if (selectedPlayerKey) {
@@ -854,14 +863,24 @@ function BracketCard({
   compact?: boolean;
 }) {
   const hasScorecard = Boolean(node.match?.pstCode);
-  const compareHref =
-    node.match && !hasScorecard && node.sides[0]?.memCode && node.sides[1]?.memCode
-      ? `/compare?a=${encodeURIComponent(node.sides[0].memCode)}&b=${encodeURIComponent(node.sides[1].memCode)}`
+  const fixtureHref =
+    node.match && !hasScorecard
+      ? `/fixtures?${new URLSearchParams({
+          seq: eventSeq,
+          round: node.round,
+          match: String(node.displayMatchNo),
+          home: node.sides[0]?.name ?? "TBD",
+          away: node.sides[1]?.name ?? "TBD",
+          ...(node.match.scheduledAt ? { at: node.match.scheduledAt } : {}),
+          ...(node.match.table ? { table: node.match.table } : {}),
+          ...(node.sides[0]?.memCode ? { a: node.sides[0].memCode } : {}),
+          ...(node.sides[1]?.memCode ? { b: node.sides[1].memCode } : {}),
+        }).toString()}`
       : null;
   const href =
     node.match && hasScorecard
       ? `/matches/${node.match.pstCode}?tour=${encodeURIComponent(tourCode)}&seq=${encodeURIComponent(eventSeq)}&round=${encodeURIComponent(node.round)}${isLive ? "&live=1" : ""}`
-      : compareHref;
+      : fixtureHref;
 
   const hasProjected = node.sides.some((s) => s.projected);
   const allPlaceholder = node.sides.every((s) => s.placeholder);
@@ -894,7 +913,7 @@ function BracketCard({
       >
         <div className="flex shrink-0 items-center gap-1.5">
           <span className="font-mono font-semibold tabular-nums text-muted-foreground">
-            #{node.displayMatchNo}
+            <span className="sr-only">Match </span>#{node.displayMatchNo}
           </span>
           {isLive && (
             <span className="inline-flex items-center gap-1 font-mono font-semibold text-red-700 dark:text-red-400">
@@ -1013,8 +1032,8 @@ function BracketCard({
             <span className="shrink-0">AVG {winnerAvg.toFixed(3)}</span>
           ) : isLive ? (
             <span className="shrink-0 text-red-700 dark:text-red-400">In progress</span>
-          ) : compareHref ? (
-            <span className="shrink-0">H2H →</span>
+          ) : fixtureHref ? (
+            <span className="shrink-0">Fixture →</span>
           ) : null}
         </div>
       )}
@@ -1029,7 +1048,6 @@ function BracketCard({
           "block rounded-lg hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           fullWidth && "w-full",
         )}
-        aria-label={`Match #${node.displayMatchNo}: ${node.sides[0].name} vs ${node.sides[1].name}${matchDate ? ` (${matchDate.full})` : ""}`}
       >
         {inner}
       </Link>

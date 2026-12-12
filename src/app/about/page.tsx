@@ -221,11 +221,26 @@ export default function AboutPage() {
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">Reading the Abbreviations</h3>
               <dl className="mt-2.5 space-y-1 text-xs text-muted-foreground">
-                <div><dt className="inline font-mono font-semibold text-foreground">AVG</dt> — <dd className="inline">Points scored per inning.</dd></div>
-                <div><dt className="inline font-mono font-semibold text-foreground">HR</dt> — <dd className="inline">High run (longest consecutive point streak).</dd></div>
-                <div><dt className="inline font-mono font-semibold text-foreground">1P / 2P / BS%</dt> — <dd className="inline">1-pt shots, 2-pt bank shots, and share of points from bank shots.</dd></div>
-                <div><dt className="inline font-mono font-semibold text-foreground">GP9 / GP11 / GP15</dt> — <dd className="inline">Set race target (9, 11, or 15 points).</dd></div>
-                <div><dt className="inline font-mono font-semibold text-foreground">SO / KST</dt> — <dd className="inline">Sudden-death Shootout / Korea Standard Time (UTC+9).</dd></div>
+                <div>
+                  <dt className="inline font-mono font-semibold text-foreground">AVG</dt>
+                  <dd className="inline"><span aria-hidden="true"> — </span>Points scored per inning.</dd>
+                </div>
+                <div>
+                  <dt className="inline font-mono font-semibold text-foreground">HR</dt>
+                  <dd className="inline"><span aria-hidden="true"> — </span>High run (longest consecutive point streak).</dd>
+                </div>
+                <div>
+                  <dt className="inline font-mono font-semibold text-foreground">1P / 2P / BS%</dt>
+                  <dd className="inline"><span aria-hidden="true"> — </span>1-pt shots, 2-pt bank shots, and share of points from bank shots.</dd>
+                </div>
+                <div>
+                  <dt className="inline font-mono font-semibold text-foreground">GP9 / GP11 / GP15</dt>
+                  <dd className="inline"><span aria-hidden="true"> — </span>Set race target (9, 11, or 15 points).</dd>
+                </div>
+                <div>
+                  <dt className="inline font-mono font-semibold text-foreground">SO / KST</dt>
+                  <dd className="inline"><span aria-hidden="true"> — </span>Sudden-death Shootout / Korea Standard Time (UTC+9).</dd>
+                </div>
               </dl>
             </div>
           </div>

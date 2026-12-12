@@ -533,7 +533,7 @@ export function reconcileCuescoTableWithSoop(
   const matchNo = matched?.matchNo ?? table.matchNo ?? null;
   const gameNo = matched && matched.gameNo > 0 ? matched.gameNo : (table.gameNo ?? null);
 
-  const alignedPlayers =
+  const mappedPlayers =
     matched && matched.players.length >= 2 && table.players.length >= 2
       ? table.players.map((p, idx) => {
           const sp = hit?.reversed ? matched.players[1 - idx] : matched.players[idx];
@@ -545,6 +545,12 @@ export function reconcileCuescoTableWithSoop(
           };
         })
       : table.players;
+  // Preserve SOOP's canonical [player0, player1] ordering so repeated cards,
+  // lists, and detail views never flip sides as the match leader changes.
+  const alignedPlayers =
+    hit?.reversed && mappedPlayers.length === 2
+      ? [mappedPlayers[1], mappedPlayers[0]]
+      : mappedPlayers;
 
   const totalScore = alignedPlayers.reduce((sum, p) => sum + p.score, 0);
   const isZeroOrOpening = totalScore === 0 && table.innings <= 1;

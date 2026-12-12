@@ -91,7 +91,14 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
                 )}
               >
                 <span>{opt.label}</span>
-                <span className="font-mono text-[10.5px] opacity-75">{opt.count}</span>
+                <span
+                  className={cn(
+                    "font-mono text-[10.5px]",
+                    status === opt.id ? "text-primary-foreground/90" : "text-muted-foreground",
+                  )}
+                >
+                  {opt.count}
+                </span>
               </button>
             ))}
           </div>

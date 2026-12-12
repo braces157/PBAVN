@@ -984,6 +984,27 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(reconciled.viewers, 271);
   assert.equal(reconciled.players[0].nationality, "NED");
   assert.equal(reconciled.players[1].nationality, "KOR");
+
+  // Reversed Cuesco player order must still align to SOOP canonical [0, 1] slots (PBA-36)
+  const reversedReconciled = reconcileCuescoTableWithSoop(
+    {
+      ...webtables[0],
+      tableNo: 1,
+      players: [
+        { ...webtables[0].players[0], id: "40672", name: "LIM Jung Deok", score: 16 },
+        { ...webtables[0].players[1], id: "12", name: "Jean Paul DE BRUIJN", score: 23 },
+      ],
+    },
+    liveMatches,
+    Date.parse("2026-12-09T08:40:00.000Z"),
+    streams,
+  );
+  assert.equal(reversedReconciled.players[0].name, "Jean Paul DE BRUIJN");
+  assert.equal(reversedReconciled.players[0].score, 23);
+  assert.equal(reversedReconciled.players[0].nationality, "NED");
+  assert.equal(reversedReconciled.players[1].name, "LIM Jung Deok");
+  assert.equal(reversedReconciled.players[1].score, 16);
+  assert.equal(reversedReconciled.players[1].nationality, "KOR");
 });
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

@@ -93,6 +93,37 @@ export function startOfWeek(value: DateLike): Date | null {
   return monday;
 }
 
+export interface RailDayGroup {
+  key: string;
+  monthKey: string;
+  label: string;
+  days: string[];
+}
+
+/**
+ * Group ISO `YYYY-MM-DD` days into Monday-first week blocks split at calendar
+ * month boundaries so cross-month weeks (e.g. Nov 30 – Dec 6) render Dec 1
+ * under the new month heading instead of the previous month.
+ */
+export function groupDaysByWeekAndMonth(days: string[]): RailDayGroup[] {
+  const groups: RailDayGroup[] = [];
+  for (const day of days) {
+    const monday = startOfWeek(day);
+    const weekKey = monday ? (isoDay(monday) ?? day) : day;
+    const monthKey = day.slice(0, 7);
+    const key = `${weekKey}::${monthKey}`;
+    const existing = groups.find((group) => group.key === key);
+    if (existing) {
+      existing.days.push(day);
+    } else {
+      const label =
+        parseIsoDay(day)?.toLocaleDateString("en-GB", { month: "short", year: "numeric" }) ?? "";
+      groups.push({ key, monthKey, label, days: [day] });
+    }
+  }
+  return groups;
+}
+
 /** Index of a day within its Monday-first week: 0 = Monday. */
 export function weekIndex(value: DateLike): number {
   const date = toDate(value);

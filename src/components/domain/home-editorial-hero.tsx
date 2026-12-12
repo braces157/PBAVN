@@ -121,7 +121,7 @@ export function HomeEditorialHero({
       />
 
       {/* Minimum height keeps card rhythm calm while allowing zoomed text to expand without clipping */}
-      <div className="pointer-events-none relative z-10 flex min-h-[372px] flex-col justify-between p-4 sm:min-h-[404px] sm:p-6">
+      <div className="pointer-events-none relative z-10 flex min-h-[252px] flex-col justify-between p-3.5 sm:min-h-[404px] sm:p-6">
         {/* Top row: status + subtle story switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!feedReachable ? (
@@ -187,7 +187,7 @@ export function HomeEditorialHero({
                       onClick={() => selectStory(i)}
                       aria-label={`Story ${i + 1} of ${total}`}
                       aria-current={on ? "true" : undefined}
-                      className="group/dot inline-flex min-h-8 min-w-5 cursor-pointer items-center justify-center px-0.5 sm:min-h-7 sm:min-w-4"
+                      className="group/dot inline-flex min-h-8 min-w-6 cursor-pointer items-center justify-center px-0.5 sm:min-h-7 sm:min-w-6"
                     >
                       <span
                         aria-hidden="true"
@@ -224,7 +224,7 @@ export function HomeEditorialHero({
               </div>
             )}
             <h1
-              className={`line-clamp-3 text-[26px] font-bold leading-[1.08] tracking-[-0.025em] text-white text-balance drop-shadow-[0_2px_18px_rgba(0,0,0,0.6)] sm:text-[30px] ${
+              className={`line-clamp-2 text-[21px] font-bold leading-[1.1] tracking-[-0.025em] text-white text-balance drop-shadow-[0_2px_18px_rgba(0,0,0,0.6)] sm:line-clamp-3 sm:text-[30px] sm:leading-[1.08] ${
                 hasSwitched ? "home-stage-enter" : ""
               }`}
               style={hasSwitched ? { animationDelay: "35ms" } : undefined}
@@ -239,7 +239,7 @@ export function HomeEditorialHero({
 
             {leadStory?.summary && (
               <p
-                className={`mt-2.5 line-clamp-2 max-w-[56ch] text-sm leading-relaxed text-zinc-300 ${
+                className={`mt-2.5 hidden line-clamp-2 max-w-[56ch] text-sm leading-relaxed text-zinc-300 sm:block ${
                   hasSwitched ? "home-stage-enter" : ""
                 }`}
                 style={hasSwitched ? { animationDelay: "70ms" } : undefined}
@@ -249,7 +249,7 @@ export function HomeEditorialHero({
             )}
           </div>
 
-          <div className="pointer-events-auto mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="pointer-events-auto mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 sm:mt-4">
             <Link
               href={storyHref}
               className="group/cta inline-flex min-h-10 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-zinc-950 transition-[background-color,box-shadow,transform] duration-200 hover:bg-white hover:text-zinc-950 hover:shadow-[0_0_24px_-4px_rgba(255,255,255,0.5)] active:scale-[0.98] sm:min-h-9"

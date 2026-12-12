@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { flagClass, normalizeNationCode } from "@/lib/flag";
 import { formatPlayerName, splitPlayerName } from "@/lib/format";
-import { useHomeCycle } from "@/lib/home-cycle";
 import { SafeImage } from "@/components/ui/safe-image";
 import { FollowButton } from "@/components/ui/follow-button";
 import type { HomeRankItem } from "./home-types";
@@ -51,30 +50,8 @@ export function HomeRankingsCard({
     [pba, lpba, prize],
   );
 
-  const cycleTabs = useMemo(
-    () => TAB_META.map((t) => t.key).filter((key) => byTab[key].length > 0),
-    [byTab],
-  );
-
-  const advance = useCallback(() => {
-    if (cycleTabs.length <= 1) return;
-    setHasSwitched(true);
-    setTab((cur) => {
-      const idx = cycleTabs.indexOf(cur);
-      return cycleTabs[(idx + 1) % cycleTabs.length];
-    });
-  }, [cycleTabs]);
-
-  const { handlers, notifyManual } = useHomeCycle({
-    id: "home-rankings",
-    slot: 1,
-    enabled: cycleTabs.length > 1,
-    onAdvance: advance,
-  });
-
   const selectTab = (next: RankTab) => {
     if (next === tab) return;
-    notifyManual();
     setHasSwitched(true);
     setTab(next);
   };
@@ -107,7 +84,7 @@ export function HomeRankingsCard({
   const leaderHref = leader ? `/players/${encodeURIComponent(leader.code)}` : "#";
 
   return (
-    <section aria-label="World tour rankings" {...handlers}>
+    <section aria-label="World tour rankings">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-foreground">World Rankings</h2>
 
@@ -169,7 +146,7 @@ export function HomeRankingsCard({
               />
               <Link
                 href={leaderHref}
-                aria-label={leaderName}
+                aria-hidden="true"
                 tabIndex={-1}
                 className="absolute inset-0 isolate block"
                 style={{

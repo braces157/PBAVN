@@ -133,7 +133,7 @@ function CurrentInningBadge({
       </svg>
       <span className="text-muted-foreground">{compact ? `I${innNo}` : `Inn ${innNo}`}</span>
       {currentRun != null && currentRun > 0 && (
-        <span className="text-amber-600 dark:text-amber-400">+{currentRun}</span>
+        <span className="font-semibold text-amber-800 dark:text-amber-300">+{currentRun}</span>
       )}
     </span>
   );
@@ -528,7 +528,7 @@ export function LiveArena({
             </div>
           )}
 
-          {matches.length > 0 && viewMode !== "grid" ? (
+          {matches.length > 1 && viewMode !== "grid" ? (
             <div
               className="no-scrollbar mask-fade-r mt-5 flex flex-nowrap gap-2.5 overflow-x-auto pr-6 pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-2 sm:overflow-visible sm:pr-0 sm:pb-0 sm:[mask-image:none] lg:grid-cols-4"
               role="tablist"
@@ -594,8 +594,8 @@ export function LiveArena({
                           </svg>
                         )}
                       </span>
-                      <span className="mono shrink-0 font-semibold text-white">
-                        {pA} <span className="text-xs font-normal text-zinc-400">({sA})</span>
+                      <span className="mono shrink-0 text-xs font-semibold text-white">
+                        {pA} <span className="text-[10.5px] font-normal text-zinc-400">pts · {sA}s</span>
                       </span>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2 text-sm">
@@ -628,8 +628,8 @@ export function LiveArena({
                           </svg>
                         )}
                       </span>
-                      <span className="mono shrink-0 font-semibold text-white">
-                        {pB} <span className="text-xs font-normal text-zinc-400">({sB})</span>
+                      <span className="mono shrink-0 text-xs font-semibold text-white">
+                        {pB} <span className="text-[10.5px] font-normal text-zinc-400">pts · {sB}s</span>
                       </span>
                     </div>
                   </button>
@@ -891,7 +891,7 @@ export function LiveArena({
                 ) : sideA?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(sideA.memCode)}`}
-                    aria-label={activeNameA}
+                    aria-hidden="true"
                     tabIndex={-1}
                     className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
                   >
@@ -989,8 +989,9 @@ export function LiveArena({
                   </span>
                 </div>
                 <span className="mono text-xs font-medium text-muted-foreground">
-                  Sets {setsA} – {setsB}
-                  {active.latestSet.setNo > 0 ? ` · Set ${active.latestSet.setNo}` : ""}
+                  {active.latestSet.setNo > 0 ? `Set ${active.latestSet.setNo}: ${ptsA}–${ptsB}` : `Pts: ${ptsA}–${ptsB}`}
+                  {" | "}
+                  Sets: {setsA}–{setsB}
                 </span>
               </div>
 
@@ -1000,7 +1001,7 @@ export function LiveArena({
                 ) : sideB?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(sideB.memCode)}`}
-                    aria-label={activeNameB}
+                    aria-hidden="true"
                     tabIndex={-1}
                     className="shrink-0 rounded-full transition-transform duration-200 hover:scale-105"
                   >

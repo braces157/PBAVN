@@ -145,8 +145,7 @@ export function TourTrendChart({
           height={height}
           viewBox={`0 0 ${chartWidth} ${height}`}
           className="block overflow-visible"
-          role="img"
-          aria-label={`Tour average trend across ${validPoints.length} events, season average ${mean.toFixed(3)}, peak ${peak.toFixed(3)}`}
+          aria-hidden="true"
         >
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -248,25 +247,9 @@ export function TourTrendChart({
             return (
               <g
                 key={p.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`${p.title}: average ${p.avg.toFixed(3)}${p.hr > 0 ? `, high run ${p.hr}` : ""}${p.prize && p.prize !== "—" ? `, prize ${p.prize}` : ""}`}
-                className="cursor-pointer outline-none focus-visible:outline-none"
+                className="cursor-pointer"
                 onMouseEnter={() => setActiveIdx(i)}
-                onFocus={() => setActiveIdx(i)}
-                onBlur={() => setActiveIdx((cur) => (cur === i ? null : cur))}
                 onClick={() => setActiveIdx((cur) => (cur === i ? null : i))}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowRight") {
-                    e.preventDefault();
-                    setActiveIdx((i + 1) % validPoints.length);
-                  } else if (e.key === "ArrowLeft") {
-                    e.preventDefault();
-                    setActiveIdx((i - 1 + validPoints.length) % validPoints.length);
-                  } else if (e.key === "Escape") {
-                    setActiveIdx(null);
-                  }
-                }}
               >
                 <rect
                   x={colLeft}
@@ -330,8 +313,37 @@ export function TourTrendChart({
           })}
         </svg>
       </div>
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        Tap or hover any event to inspect average, high run, and prize.
+      <div
+        role="group"
+        aria-label={`Tour average trend across ${validPoints.length} events, season average ${mean.toFixed(3)}, peak ${peak.toFixed(3)}`}
+        className="mt-2 flex flex-wrap items-center gap-1.5"
+      >
+        {validPoints.map((p, i) => {
+          const isActive = activeIdx === i;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => setActiveIdx((cur) => (cur === i ? null : i))}
+              onFocus={() => setActiveIdx(i)}
+              className={cn(
+                "inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isActive
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border bg-card text-foreground hover:bg-accent",
+              )}
+            >
+              <span>{p.shortLabel}</span>
+              <span className={isActive ? "text-background/85" : "text-muted-foreground"}>
+                {p.avg.toFixed(2)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted-foreground">
+        Select or hover any event to inspect average, high run, and prize.
       </p>
     </div>
   );

@@ -433,6 +433,9 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                     Season statistics
                   </p>
                   <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{seasonTitle}</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Official PBA season aggregate across all recorded events.
+                  </p>
                 </div>
                 <FilterRow
                   label="Season"
@@ -567,6 +570,9 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 seasonTitle={seasonTitle}
                 pbaType={pbaType}
                 maxEvents={3}
+                seasonMatches={hasData ? line.matches : undefined}
+                seasonWins={hasData ? line.wins : undefined}
+                seasonLosses={hasData ? line.losses : undefined}
               />
             </Suspense>
 

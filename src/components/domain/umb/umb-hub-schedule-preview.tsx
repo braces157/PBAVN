@@ -215,7 +215,7 @@ export function UmbHubSchedulePreview({
                 >
                   <UmbCountryFlag code={code} />
                   <span>{code}</span>
-                  <span className="font-mono text-[10px] opacity-80">{count}</span>
+                  <span className="font-mono text-[10px]">{count}</span>
                 </button>
               );
             })}
@@ -236,7 +236,7 @@ export function UmbHubSchedulePreview({
                 >
                   <UmbCountryFlag code={code} />
                   <span className="font-mono text-[10.5px]">{code}</span>
-                  <span className="font-mono text-[10px] opacity-70">{count}</span>
+                  <span className="font-mono text-[10px]">{count}</span>
                 </button>
               );
             })}
@@ -272,9 +272,9 @@ export function UmbHubSchedulePreview({
               return (
                 <li
                   key={m.matchNo}
-                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/45"
+                  className="flex flex-col gap-2 px-3.5 py-3 transition-colors hover:bg-accent/45 sm:flex-row sm:items-center sm:gap-3 sm:px-4"
                 >
-                  <div className="w-[104px] shrink-0 sm:w-[116px]">
+                  <div className="flex items-center justify-between gap-2 sm:block sm:w-[116px] sm:shrink-0">
                     <p
                       className={cn(
                         "font-mono text-xs font-medium tabular-nums",
@@ -305,81 +305,83 @@ export function UmbHubSchedulePreview({
                     </p>
                   </div>
 
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    {[p1, p2].map((pl, idx) => {
-                      const tbd = isPlayerTbd(pl);
-                      const won = finished && pl?.result === "WIN";
-                      const highlighted =
-                        !tbd && country !== "ALL" && umbFlagCode(pl?.nationality) === country;
-                      const playerName = formatUmbPlayerName(pl);
-                      return (
-                        <div
-                          key={`${m.matchNo}-${idx}`}
-                          className="flex items-center justify-between gap-2 text-xs"
-                        >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            {tbd ? (
-                              <span className="italic text-muted-foreground">TBD (Qualifier)</span>
-                            ) : (
-                              <>
-                                <UmbPlayerAvatar
-                                  photoUrl={pl!.photoUrl}
-                                  name={playerName}
-                                  size="xs"
-                                />
-                                <UmbCountryFlag code={pl!.nationality} />
-                                {pl!.playerNo > 0 ? (
-                                  <Link
-                                    href={`/umb/players/${pl!.playerNo}`}
-                                    prefetch={false}
-                                    className={cn(
-                                      "truncate hover:text-[var(--pba)] hover:underline",
-                                      won || highlighted
-                                        ? "font-semibold text-foreground"
-                                        : "text-muted-foreground",
-                                    )}
-                                  >
-                                    {playerName}
-                                  </Link>
-                                ) : (
-                                  <span
-                                    className={cn(
-                                      "truncate",
-                                      won || highlighted
-                                        ? "font-semibold text-foreground"
-                                        : "text-muted-foreground",
-                                    )}
-                                  >
-                                    {playerName}
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </span>
-                          <span
-                            className={cn(
-                              "shrink-0 font-mono tabular-nums",
-                              won ? "font-bold text-foreground" : "text-muted-foreground",
-                            )}
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      {[p1, p2].map((pl, idx) => {
+                        const tbd = isPlayerTbd(pl);
+                        const won = finished && pl?.result === "WIN";
+                        const highlighted =
+                          !tbd && country !== "ALL" && umbFlagCode(pl?.nationality) === country;
+                        const playerName = formatUmbPlayerName(pl);
+                        return (
+                          <div
+                            key={`${m.matchNo}-${idx}`}
+                            className="flex items-center justify-between gap-2 text-xs"
                           >
-                            {!tbd && (finished || live) ? pl!.score : ""}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              {tbd ? (
+                                <span className="italic text-muted-foreground">TBD (Qualifier)</span>
+                              ) : (
+                                <>
+                                  <UmbPlayerAvatar
+                                    photoUrl={pl!.photoUrl}
+                                    name={playerName}
+                                    size="xs"
+                                  />
+                                  <UmbCountryFlag code={pl!.nationality} />
+                                  {pl!.playerNo > 0 ? (
+                                    <Link
+                                      href={`/umb/players/${pl!.playerNo}`}
+                                      prefetch={false}
+                                      className={cn(
+                                        "break-words leading-snug hover:text-[var(--pba)] hover:underline",
+                                        won || highlighted
+                                          ? "font-semibold text-foreground"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {playerName}
+                                    </Link>
+                                  ) : (
+                                    <span
+                                      className={cn(
+                                        "break-words leading-snug",
+                                        won || highlighted
+                                          ? "font-semibold text-foreground"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {playerName}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 font-mono tabular-nums",
+                                won ? "font-bold text-foreground" : "text-muted-foreground",
+                              )}
+                            >
+                              {!tbd && (finished || live) ? pl!.score : ""}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
 
-                  {matchHref && (
-                    <Link
-                      href={matchHref}
-                      prefetch={false}
-                      className="shrink-0 text-xs font-medium text-muted-foreground transition-colors hover:text-[var(--pba)]"
-                      aria-label={m.hasRecord ? "Open match scorecard" : "Open tournament draw"}
-                      title={m.hasRecord ? "Scorecard" : "Tournament draw"}
-                    >
-                      <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </Link>
-                  )}
+                    {matchHref && (
+                      <Link
+                        href={matchHref}
+                        prefetch={false}
+                        className="inline-flex min-h-[28px] min-w-[28px] shrink-0 items-center justify-center rounded text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-[var(--pba)]"
+                        aria-label={m.hasRecord ? "Open match scorecard" : "Open tournament draw"}
+                        title={m.hasRecord ? "Scorecard" : "Tournament draw"}
+                      >
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
                 </li>
               );
             })}

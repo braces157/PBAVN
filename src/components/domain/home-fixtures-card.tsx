@@ -8,7 +8,6 @@ import { formatPlayerName, formatRoundLabel, isQualifyingRound } from "@/lib/for
 import { useFollowing } from "@/lib/following";
 import { useLocale, useTimeMode } from "@/lib/prefs";
 import { KickoffTime } from "@/components/site/kickoff-time";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { circuitTone } from "@/lib/circuit-tone";
 import type { HomeCircuit, HomeDaySlice, HomeFixtureRow } from "./home-types";
@@ -242,6 +241,9 @@ export function HomeFixturesCard({
     setUserPickedDay(true);
     setExpandedGroups({});
     setNation("ALL");
+    if (next !== "today") {
+      setLiveOnly(false);
+    }
     if (resetFilters) {
       setCircuit("ALL");
       setLiveOnly(false);
@@ -252,7 +254,7 @@ export function HomeFixturesCard({
     setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   return (
-    <section aria-label="Daily matches and fixtures" className="border-t border-border pt-4">
+    <section id="daily-fixtures" aria-label="Daily matches and fixtures" className="scroll-mt-24 border-t border-border pt-4">
       <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-foreground">
@@ -270,66 +272,80 @@ export function HomeFixturesCard({
           </p>
         </div>
 
-        <Tabs
-          value={effectiveDayKey}
-          onValueChange={(v) => selectDay(v as HomeDaySlice["key"])}
+        <div
+          role="group"
+          aria-label="Select match day"
+          className="inline-flex h-auto items-center justify-center rounded-lg bg-secondary p-1 text-muted-foreground"
         >
-          <TabsList className="h-auto p-1">
-            {days.map((d) => (
-              <TabsTrigger key={d.key} value={d.key} className="min-h-[38px] gap-1.5 px-2.5 text-xs sm:min-h-[32px]">
+          {days.map((d) => {
+            const active = effectiveDayKey === d.key;
+            return (
+              <button
+                key={d.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => selectDay(d.key)}
+                className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px] ${
+                  active
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
                 <span>{t(d.shortLabel)}</span>
                 {d.rows.length > 0 && (
                   <span className="mono text-[11px] text-muted-foreground">{d.rows.length}</span>
                 )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <Tabs
-          value={circuit}
-          onValueChange={(v) => {
-            setCircuit(v as CircuitFilter);
-            setNation("ALL");
-            setExpandedGroups({});
-          }}
-          className="max-w-full"
+        <div
+          role="group"
+          aria-label="Filter by circuit"
+          className="no-scrollbar inline-flex h-auto max-w-full items-center justify-start overflow-x-auto rounded-lg bg-secondary p-1 text-muted-foreground"
         >
-          <TabsList className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto p-1">
-            <TabsTrigger value="ALL" className="min-h-[38px] shrink-0 px-2.5 text-xs sm:min-h-[32px]">
-              {t("All")}
-            </TabsTrigger>
-            <TabsTrigger value="PBA" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
-              <span>PBA</span>
-              {circuitCounts.PBA > 0 && (
-                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.PBA}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="LPBA" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
-              <span>LPBA</span>
-              {circuitCounts.LPBA > 0 && (
-                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.LPBA}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="TEAM" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
-              <span>{t("Team")}</span>
-              {circuitCounts.TEAM > 0 && (
-                <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.TEAM}</span>
-              )}
-            </TabsTrigger>
-            {followedPlayers.length > 0 && (
-              <TabsTrigger value="FOLLOWING" className="min-h-[38px] shrink-0 gap-1 px-2.5 text-xs sm:min-h-[32px]">
-                <Star className="size-3 fill-amber-600 text-amber-600 dark:fill-amber-400 dark:text-amber-400" aria-hidden="true" />
-                <span>{t("Following")}</span>
-                {circuitCounts.FOLLOWING > 0 && (
-                  <span className="mono text-[10.5px] text-muted-foreground">{circuitCounts.FOLLOWING}</span>
+          {(
+            [
+              { key: "ALL", label: t("All"), count: 0 },
+              { key: "PBA", label: "PBA", count: circuitCounts.PBA },
+              { key: "LPBA", label: "LPBA", count: circuitCounts.LPBA },
+              { key: "TEAM", label: t("Team"), count: circuitCounts.TEAM },
+              ...(followedPlayers.length > 0
+                ? [{ key: "FOLLOWING", label: t("Following"), count: circuitCounts.FOLLOWING, star: true }]
+                : []),
+            ] as Array<{ key: CircuitFilter; label: string; count: number; star?: boolean }>
+          ).map((item) => {
+            const active = circuit === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setCircuit(item.key);
+                  setNation("ALL");
+                  setExpandedGroups({});
+                }}
+                className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[32px] ${
+                  active
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {item.star && (
+                  <Star className="size-3 fill-amber-600 text-amber-600 dark:fill-amber-400 dark:text-amber-400" aria-hidden="true" />
                 )}
-              </TabsTrigger>
-            )}
-          </TabsList>
-        </Tabs>
+                <span>{item.label}</span>
+                {item.count > 0 && (
+                  <span className="mono text-[10.5px] text-muted-foreground">{item.count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
         <div className="flex items-center gap-1.5">
           <Button
@@ -539,6 +555,18 @@ export function HomeFixturesCard({
                               <div className="mono flex flex-col items-center justify-center gap-0.5">
                                 {isNext ? (
                                   <span className="text-xs text-muted-foreground">vs</span>
+                                ) : isLive && row.homeLivePoints != null && row.awayLivePoints != null ? (
+                                  <>
+                                    <span className="inline-flex min-w-[64px] items-center justify-center gap-1 rounded bg-red-600/15 px-2 py-0.5 text-[12.5px] font-semibold text-red-700 dark:bg-red-500/20 dark:text-red-400">
+                                      <span className="text-[10px] font-medium opacity-90">
+                                        {row.liveSetNo ? `Set ${row.liveSetNo}:` : "Pts:"}
+                                      </span>
+                                      <span>{row.homeLivePoints}–{row.awayLivePoints}</span>
+                                    </span>
+                                    <span className="text-[10px] font-medium text-muted-foreground">
+                                      Sets: {row.homeScore ?? 0}–{row.awayScore ?? 0}
+                                    </span>
+                                  </>
                                 ) : (
                                   <>
                                     <span
@@ -575,19 +603,9 @@ export function HomeFixturesCard({
                                         {row.awayScore ?? 0}
                                       </span>
                                     </span>
-                                    {isFinal && row.isPointsFormat && (
-                                      <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
-                                        pts
-                                      </span>
-                                    )}
-                                    {isLive &&
-                                      row.homeLivePoints != null &&
-                                      row.awayLivePoints != null && (
-                                        <span className="text-[10px] font-medium text-red-700 dark:text-red-400">
-                                          {row.liveSetNo ? `S${row.liveSetNo} · ` : ""}
-                                          {row.homeLivePoints}–{row.awayLivePoints}
-                                        </span>
-                                      )}
+                                    <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                                      {row.isPointsFormat ? "pts" : "sets"}
+                                    </span>
                                   </>
                                 )}
                               </div>

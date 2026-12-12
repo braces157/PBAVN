@@ -48,7 +48,7 @@ import {
   type UpcomingTourCard,
 } from "./day-cards-parse";
 import { calendarEvents, type CalendarEvent } from "./calendar";
-import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName } from "./service";
+import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName, resolvePlayerAliases } from "./service";
 import { cleanPlayerName, clockLabel, isoDay, stampDay } from "../format";
 import type { TeamFixture } from "./team-matches";
 
@@ -78,6 +78,8 @@ export interface DayMatch {
   /** Display names, Latin script. */
   home: string;
   away: string;
+  homeAliases?: string[];
+  awayAliases?: string[];
   homeMemCode: string | null;
   awayMemCode: string | null;
   homeNation?: string | null;
@@ -389,16 +391,26 @@ function upcomingCardToDayMatch(
   const [a, b] = card.sides;
   const homeMem = a?.memCode ?? null;
   const awayMem = b?.memCode ?? null;
-  const href =
-    homeMem && awayMem
-      ? `/compare?a=${encodeURIComponent(homeMem)}&b=${encodeURIComponent(awayMem)}`
-      : `/schedule/${event.id}`;
+  const homeName = cleanPlayerName(a?.name) || "—";
+  const awayName = cleanPlayerName(b?.name) || "—";
+  const fixtureParams = new URLSearchParams({
+    seq: event.id,
+    round: card.round || "Scheduled",
+    home: homeName,
+    away: awayName,
+    day,
+    ...(card.clock ? { clock: card.clock } : {}),
+    ...(card.matchNo ? { match: card.matchNo } : {}),
+    ...(homeMem ? { a: homeMem } : {}),
+    ...(awayMem ? { b: awayMem } : {}),
+  });
+  const href = `/fixtures?${fixtureParams.toString()}`;
   return {
     key: `next-${tourCode}-${card.matchNo}-${homeMem ?? a?.name ?? "a"}-${awayMem ?? b?.name ?? "b"}`,
     pstCode: "",
     state: "next",
-    home: cleanPlayerName(a?.name) || "—",
-    away: cleanPlayerName(b?.name) || "—",
+    home: homeName,
+    away: awayName,
     homeMemCode: homeMem,
     awayMemCode: awayMem,
     ...(a?.nation ? { homeNation: a.nation } : {}),
@@ -608,7 +620,15 @@ export async function getDayBoard(
     ),
   );
 
-  const matches = results.flatMap((result) => result.matches);
+  const matches = results.flatMap((result) => result.matches).map((match) => {
+    const homeAliases = resolvePlayerAliases(match.homeMemCode, match.home);
+    const awayAliases = resolvePlayerAliases(match.awayMemCode, match.away);
+    return {
+      ...match,
+      ...(homeAliases.length > 0 ? { homeAliases } : {}),
+      ...(awayAliases.length > 0 ? { awayAliases } : {}),
+    };
+  });
   matches.sort((a, b) => {
     const byState = STATE_ORDER[a.state] - STATE_ORDER[b.state];
     if (byState !== 0) return byState;

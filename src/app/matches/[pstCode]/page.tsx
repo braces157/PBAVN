@@ -14,7 +14,7 @@ import {
 import { youtubeWatchUrl } from "@/lib/format";
 import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summary";
 import { LiveMatchRefresher } from "@/components/domain/match/live-match-refresher";
-import { SetNav, SetPanel } from "@/components/domain/match/set-panel";
+import { ScorecardSets } from "@/components/domain/match/set-panel";
 import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
 import type { MatchTotalRow } from "@/lib/pba/scoreboard";
@@ -287,11 +287,7 @@ export default async function MatchPage({
             playerCodes={playerCodes}
           />
 
-          <SetNav sets={analysed} sticky />
-
-          {analysed.map((set) => (
-            <SetPanel key={set.setNo} set={set} />
-          ))}
+          <ScorecardSets sets={analysed} live={context.live} />
         </div>
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">

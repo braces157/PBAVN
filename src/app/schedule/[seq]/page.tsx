@@ -5,7 +5,7 @@ import { cache } from "react";
 import { getRanking, getTournamentDetail, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
 import { getEventMatches, type BracketMatch } from "@/lib/pba/bracket";
-import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "@/lib/pba/service";
+import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName, resolvePlayerAliases, resolvePlayerCode } from "@/lib/pba/service";
 import type { TeamFixture } from "@/lib/pba/team-matches";
 import { calendarEvent, calendarEvents, type CalendarEvent } from "@/lib/pba/calendar";
 import { getLiveFeed, type LiveMatch } from "@/lib/pba/live";
@@ -189,6 +189,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
   const next = nextUp({
     fixtures,
     matches,
+    eventSeq: seq,
     seasonCode: teamEvent?.seasonCode,
     round: teamEvent ? String(teamEvent.round.라운드코드) : undefined,
   });
@@ -250,6 +251,19 @@ export default async function EventPage({ params, searchParams }: PageProps) {
         ? `/schedule/${seq}?tab=standings`
         : null;
 
+  const bracketPlayerAliases: Record<string, string[]> = {};
+  if (!isTeamLeague && matches.length > 0) {
+    for (const match of matches) {
+      for (const side of match.sides) {
+        if (!side.name) continue;
+        const key = side.memCode || side.name.trim().toLowerCase();
+        if (bracketPlayerAliases[key]) continue;
+        const aliases = resolvePlayerAliases(side.memCode, side.name);
+        if (aliases.length > 0) bracketPlayerAliases[key] = aliases;
+      }
+    }
+  }
+
   return (
     <>
       <EventHeader
@@ -303,6 +317,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               entrants={entry.entrants.players}
               livePstCodes={livePstCodes}
               initialShowAll={showAll}
+              playerAliases={bracketPlayerAliases}
             />
             <div className="grid gap-5 lg:grid-cols-2">
               <EventQuickFacts event={entry} days={days} />
@@ -986,11 +1001,13 @@ function buildFacts(detail: Awaited<ReturnType<typeof getTournamentDetail>>) {
 function nextUp({
   fixtures,
   matches,
+  eventSeq,
   seasonCode,
   round,
 }: {
   fixtures: TeamFixture[];
   matches: BracketMatch[];
+  eventSeq: string;
   seasonCode?: string;
   round?: string;
 }): NextFixture | null {
@@ -1028,12 +1045,26 @@ function nextUp({
     pendingDrawn.find((match) => match.scheduledAt && match.scheduledAt >= nowKst) ?? pendingDrawn[0];
   const homeCode = drawn.sides[0]?.memCode;
   const awayCode = drawn.sides[1]?.memCode;
+  const homeName = drawn.sides[0]?.name ?? "TBD";
+  const awayName = drawn.sides[1]?.name ?? "TBD";
+  const fixtureParams = new URLSearchParams({
+    seq: eventSeq,
+    round: drawn.round,
+    home: homeName,
+    away: awayName,
+    ...(drawn.matchNo ? { match: drawn.matchNo } : {}),
+    ...(drawn.scheduledAt ? { at: drawn.scheduledAt } : {}),
+    ...(drawn.table ? { table: drawn.table } : {}),
+    ...(homeCode ? { a: homeCode } : {}),
+    ...(awayCode ? { b: awayCode } : {}),
+  });
   return {
-    home: drawn.sides[0]?.name ?? "TBD",
-    away: drawn.sides[1]?.name ?? "TBD",
+    home: homeName,
+    away: awayName,
     at: drawn.scheduledAt,
     label: distanceLabel(drawn.scheduledAt),
-    href:
+    href: `/fixtures?${fixtureParams.toString()}`,
+    compareHref:
       homeCode && awayCode
         ? `/compare?a=${encodeURIComponent(homeCode)}&b=${encodeURIComponent(awayCode)}`
         : null,

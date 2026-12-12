@@ -9,6 +9,7 @@ import { KickoffTime, TimeModeToggle } from "@/components/site/kickoff-time";
 import type { MatchState } from "@/lib/pba/matches-on-day";
 import { circuitTone } from "@/lib/circuit-tone";
 import { flagClass } from "@/lib/flag";
+import { matchesPlayerQuery } from "@/lib/player-search";
 
 export interface TodayMatchEventSummary {
   id: string;
@@ -21,6 +22,8 @@ export interface TodayMatchItem {
   state: MatchState;
   home: string;
   away: string;
+  homeAliases?: string[];
+  awayAliases?: string[];
   homeMemCode: string | null;
   awayMemCode: string | null;
   homeNation?: string | null;
@@ -151,15 +154,6 @@ function countryLabel(iso2: string): string {
   return COUNTRY_NAME[iso2] ?? iso2;
 }
 
-function normSearch(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC")
-    .trim();
-}
-
 function shortCircuitTag(code: string | null | undefined): string {
   const upper = (code ?? "").trim().toUpperCase();
   if (upper === "PBA1") return "PBA";
@@ -214,26 +208,28 @@ export function TodayMatches({
       : "ALL";
 
   const filteredMatches = useMemo(() => {
-    const q = normSearch(query);
+    const trimmed = query.trim();
     return board.matches.filter((match) => {
       const hIso = toIso2(match.homeNation);
       const aIso = toIso2(match.awayNation);
       if (activeCountry !== "ALL" && hIso !== activeCountry && aIso !== activeCountry) {
         return false;
       }
-      if (!q) return true;
-      const haystack = normSearch(
-        [
-          match.home,
-          match.away,
-          match.round,
-          hIso ?? "",
-          hIso ? countryLabel(hIso) : "",
-          aIso ?? "",
-          aIso ? countryLabel(aIso) : "",
-        ].join(" "),
-      );
-      return haystack.includes(q);
+      if (!trimmed) return true;
+      const candidates = [
+        match.home,
+        match.away,
+        ...(match.homeAliases ?? []),
+        ...(match.awayAliases ?? []),
+      ];
+      const extra = [
+        match.round,
+        hIso ?? "",
+        hIso ? countryLabel(hIso) : "",
+        aIso ?? "",
+        aIso ? countryLabel(aIso) : "",
+      ].join(" ");
+      return matchesPlayerQuery(trimmed, candidates, extra);
     });
   }, [board.matches, activeCountry, query]);
 
@@ -479,6 +475,7 @@ function MatchLine({
           highRun={upcoming ? null : match.homeHighRun}
           sideIndex={0}
         />
+        <span className="sr-only"> vs </span>
         <SideRow
           name={match.away}
           nation={awayIso}
@@ -529,7 +526,6 @@ function MatchLine({
           prefetch={false}
           href={match.href}
           className="row-hover flex items-center gap-3 px-3.5 py-2.5"
-          aria-label={`${match.home} against ${match.away}`}
         >
           {body}
         </Link>

@@ -4,7 +4,8 @@ import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { getPlayers } from "@/lib/pba/api";
 import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import type { RawPlayer } from "@/lib/pba/types";
-import { getCurrentSeason, seasonLabel } from "@/lib/pba/service";
+import { getCurrentSeason, resolvePlayerAliases, seasonLabel } from "@/lib/pba/service";
+import { matchesPlayerQuery, squeezeSearchText } from "@/lib/player-search";
 import { normalizePlayer, leagueByCode, leagueShort, PLAYER_LEAGUES, winRate, type Player } from "@/lib/normalize";
 import { average, grouped, wonCompact, percent } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
@@ -51,26 +52,20 @@ interface PageProps {
   searchParams: Promise<{ league?: string; q?: string; initial?: string; nation?: string; sort?: string; page?: string }>;
 }
 
-function squeeze(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC")
-    .replace(/[^a-z0-9가-힣]/g, "");
-}
-
 function searchDirectoryList(rows: RawPlayer[], query: string): RawPlayer[] {
-  const term = squeeze(query);
+  const term = squeezeSearchText(query);
   const hasHangul = /[가-힣]/.test(term);
   if (!term || (!hasHangul && term.length < 2)) return [];
 
   return rows.filter((player) => {
-    const english = squeeze(player.PlayerNameEN || "");
-    const korean = squeeze(player.PlayerNameKO || "");
-    if (english.includes(term) || korean.includes(term)) return true;
-    const family = squeeze((player.PlayerNameEN || "").split(/\s+/).pop() ?? "");
-    return family.startsWith(term);
+    const aliases = resolvePlayerAliases(player.MemCode, player.PlayerNameEN || player.PlayerNameKO);
+    return matchesPlayerQuery(query, [
+      player.PlayerNameEN,
+      player.PlayerNameKO,
+      player.PlayerNameENShort,
+      player.PlayerNameKOShort,
+      ...aliases,
+    ]);
   });
 }
 
@@ -443,7 +438,7 @@ function PlayerCard({ player }: { player: Player }) {
               </Chip>
               <NationPlate code={player.nation} />
             </div>
-            <p className="mt-1.5 truncate text-sm font-semibold text-foreground group-hover:underline">
+            <p className="mt-1.5 line-clamp-2 break-words text-sm font-semibold leading-snug text-foreground group-hover:underline">
               {player.name}
             </p>
             {player.nameKo && player.nameKo !== player.name && (
