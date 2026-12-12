@@ -14,6 +14,7 @@ export interface NextFixture {
   at: string | null;
   label: string;
   href: string | null;
+  compareHref?: string | null;
 }
 
 export interface CompletedChampion {
@@ -83,14 +84,27 @@ export function NowNextStrip({
                 );
               })()}
             </p>
-            {next.href ? (
-              <Link
-                href={next.href}
-                className="mt-2 inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-0"
-              >
-                Open fixture
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+            {(next.href || next.compareHref) ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                {next.href && (
+                  <Link
+                    href={next.href}
+                    className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-foreground transition-colors hover:text-muted-foreground hover:no-underline sm:min-h-[28px]"
+                  >
+                    Open fixture
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+                {next.compareHref && (
+                  <Link
+                    href={next.compareHref}
+                    className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-[var(--pba)] transition-colors hover:underline sm:min-h-[28px]"
+                  >
+                    Compare H2H
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
             ) : null}
           </>
         ) : (

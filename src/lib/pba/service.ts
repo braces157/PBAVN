@@ -533,12 +533,44 @@ export function getPlayerNameIndex(): Map<string, string> {
 
 /** Normalized player name (KO, EN full, or EN short) → `MemCode`. */
 let playerCodeIndex: Map<string, string> | null = null;
+let playerAliasesByCodeIndex: Map<string, string[]> | null = null;
 
 export function getPlayerCodeIndex(): Map<string, string> {
   if (!playerCodeIndex) {
     playerCodeIndex = new Map(Object.entries(playerCodes as Record<string, string>));
   }
   return playerCodeIndex;
+}
+
+/** `MemCode` → all known KO, EN full, and EN short names from the prebuilt roster map. */
+export function getPlayerAliasesByCode(): Map<string, string[]> {
+  if (!playerAliasesByCodeIndex) {
+    const map = new Map<string, string[]>();
+    for (const [alias, code] of getPlayerCodeIndex()) {
+      if (!code || !alias) continue;
+      let list = map.get(code);
+      if (!list) {
+        list = [];
+        map.set(code, list);
+      }
+      if (!list.includes(alias)) list.push(alias);
+    }
+    playerAliasesByCodeIndex = map;
+  }
+  return playerAliasesByCodeIndex;
+}
+
+/** Resolve all known search aliases for a player by `MemCode` or display name. */
+export function resolvePlayerAliases(
+  memCode: string | null | undefined,
+  displayName?: string | null,
+): string[] {
+  const code = memCode || resolvePlayerCode(displayName);
+  const aliases = code ? (getPlayerAliasesByCode().get(code) ?? []) : [];
+  if (!displayName) return aliases;
+  const trimmed = displayName.trim();
+  if (!trimmed || aliases.some((a) => a.toLowerCase() === trimmed.toLowerCase())) return aliases;
+  return [trimmed, ...aliases];
 }
 
 let initialsCodeIndex: Map<string, string | null> | null = null;

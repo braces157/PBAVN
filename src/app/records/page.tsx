@@ -227,7 +227,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
         <SectionHeading
           eyebrow="Category leaders"
           title="Season Statistical Leaders"
-          description="Top five in each recorded 3-cushion category."
+          description="Official PBA full-season top five in each category (official season eligibility; period-window tables appear below)."
           action={<TextLink href="/about#rules">Rules &amp; Glossary</TextLink>}
         />
 
@@ -241,19 +241,26 @@ export default async function RecordsPage({ searchParams }: PageProps) {
           <div className="mt-4 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {categories.map((cat) => {
               const periodStat = LEADER_TO_PERIOD_STAT[cat.key];
+              const displayLabel = cat.key === "퍼펙트큐" ? "Perfect Q" : cat.label;
               return (
                 <div key={cat.key} className="overflow-hidden rounded-xl border border-border bg-card">
-                  <div className="flex items-baseline justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-2.5">
-                    <p className="text-sm font-semibold text-foreground">
-                      {cat.key === "퍼펙트큐" ? "Perfect Q" : cat.label}
-                    </p>
-                    {periodStat && (
-                      <Link
-                        href={`/records?season=${encodeURIComponent(seasonCode)}&circuit=${encodeURIComponent(circuit)}&stat=${periodStat}#season-form`}
-                        className="shrink-0 font-mono text-[11px] font-medium text-[var(--pba)] hover:underline"
-                      >
-                        Top 25 →
-                      </Link>
+                  <div className="border-b border-border bg-secondary/40 px-4 py-2.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-semibold text-foreground">{displayLabel}</p>
+                      {periodStat && (
+                        <Link
+                          href={`/records?season=${encodeURIComponent(seasonCode)}&circuit=${encodeURIComponent(circuit)}&stat=${periodStat}#season-form`}
+                          aria-label={`Top 25 by ${displayLabel.toLowerCase()}`}
+                          className="shrink-0 font-mono text-[11px] font-medium text-[var(--pba)] hover:underline"
+                        >
+                          Top 25<span aria-hidden="true"> →</span>
+                        </Link>
+                      )}
+                    </div>
+                    {cat.key === "기대득점" && (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Official full-season per-inning index
+                      </p>
                     )}
                   </div>
                   <ul className="divide-y divide-border/60">

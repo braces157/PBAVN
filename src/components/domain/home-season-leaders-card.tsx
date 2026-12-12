@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { flagClass } from "@/lib/flag";
-import { useHomeCycle } from "@/lib/home-cycle";
 import { SafeImage } from "@/components/ui/safe-image";
 
 export interface SeasonLeaderEntry {
@@ -48,22 +47,6 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
   const [activeKey, setActiveKey] = useState(categories[0]?.key ?? "");
   const [hasSwitched, setHasSwitched] = useState(false);
 
-  const advance = useCallback(() => {
-    if (categories.length <= 1) return;
-    setHasSwitched(true);
-    setActiveKey((cur) => {
-      const idx = categories.findIndex((c) => c.key === cur);
-      return categories[(idx + 1) % categories.length]?.key ?? cur;
-    });
-  }, [categories]);
-
-  const { handlers, notifyManual } = useHomeCycle({
-    id: "home-leaders",
-    slot: 2,
-    enabled: categories.length > 1,
-    onAdvance: advance,
-  });
-
   const activeIndex = Math.max(
     0,
     categories.findIndex((c) => c.key === activeKey),
@@ -73,7 +56,6 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
 
   const selectCategory = (key: string) => {
     if (key === active.key) return;
-    notifyManual();
     setHasSwitched(true);
     setActiveKey(key);
   };
@@ -86,7 +68,6 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
   return (
     <div
       className="relative mb-1 overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-sm transition-shadow duration-300 hover:shadow-md dark:border-white/10 dark:bg-[#0a0c11] dark:text-white dark:shadow-[0_20px_44px_-26px_rgba(0,0,0,0.9)] dark:hover:border-white/20 dark:hover:shadow-[0_24px_52px_-24px_rgba(0,0,0,0.95)]"
-      {...handlers}
     >
       <div
         className="pointer-events-none absolute inset-0 opacity-35 dark:opacity-100"

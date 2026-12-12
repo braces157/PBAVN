@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { MatchSet, SetInnings } from "@/lib/pba/scoreboard-parse";
 import { totalLabel, type ComparisonRow } from "@/lib/match";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ProgressionChart, type ProgressionSeries } from "./match/progression-chart";
 
 interface LiveDetailPayload {
@@ -33,6 +32,7 @@ export function LiveArenaAnalytics({
   freshTick?: number;
   onBreakerDetected?: (breaker: number | null, setNo: number) => void;
 }) {
+  const baseId = useId();
   const [tab, setTab] = useState<AnalyticsTab>("race");
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
   const [detail, setDetail] = useState<LiveDetailPayload | null>(null);
@@ -134,16 +134,52 @@ export function LiveArenaAnalytics({
     },
   ];
 
+  const analyticsTabs: Array<{ id: AnalyticsTab; label: string }> = [
+    { id: "race", label: "Point Race" },
+    { id: "stats", label: "H2H Stats" },
+    { id: "innings", label: "Inning Log" },
+  ];
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-2.5">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as AnalyticsTab)}>
-          <TabsList className="h-auto">
-            <TabsTrigger value="race">Point Race</TabsTrigger>
-            <TabsTrigger value="stats">H2H Stats</TabsTrigger>
-            <TabsTrigger value="innings">Inning Log</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div
+          role="tablist"
+          aria-label="Live match analytics"
+          className="inline-flex h-auto items-center justify-center rounded-lg bg-secondary p-1 text-muted-foreground"
+        >
+          {analyticsTabs.map((item, idx) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                id={`${baseId}-tab-${item.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`${baseId}-panel`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(item.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const step = e.key === "ArrowRight" ? 1 : -1;
+                    const next = analyticsTabs[(idx + step + analyticsTabs.length) % analyticsTabs.length];
+                    setTab(next.id);
+                    document.getElementById(`${baseId}-tab-${next.id}`)?.focus();
+                  }
+                }}
+                className={`inline-flex min-h-[34px] cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-[28px] ${
+                  active
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {setList.length > 1 && (
             <div className="flex items-center gap-1" role="group" aria-label="Select set">
@@ -176,7 +212,12 @@ export function LiveArenaAnalytics({
         </div>
       </div>
 
-      <div className="p-4">
+      <div
+        id={`${baseId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${baseId}-tab-${tab}`}
+        className="p-4"
+      >
         {error && activeDetail && (
           <div
             role="status"

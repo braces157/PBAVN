@@ -281,7 +281,7 @@ export default async function UmbHubPage() {
                     </Link>
                   }
                 />
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className={cn("mt-3 grid grid-cols-1 gap-3", previewTables.length > 1 && "sm:grid-cols-2")}>
                   {previewTables.map((table) => {
                     const isPaused = table.status === "paused";
                     const isScheduled = table.status === "scheduled";
@@ -355,11 +355,11 @@ export default async function UmbHubPage() {
                                   )}
                                 />
                                 <UmbPlayerAvatar photoUrl={pl.photoUrl} name={pl.name || "TBD"} size="xs" />
-                                <span className="truncate text-xs font-medium text-foreground">
+                                <span className="min-w-0 break-words text-xs font-medium leading-snug text-foreground">
                                   {pl.name || "TBD"}
                                 </span>
                                 {!isScheduled && pl.currentRun > 0 && (
-                                  <span className="rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                  <span className="rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
                                     +{pl.currentRun}
                                   </span>
                                 )}
@@ -451,15 +451,15 @@ export default async function UmbHubPage() {
                           <UmbPlayerAvatar photoUrl={row.photoUrl} name={row.name} size="xs" />
                         )}
                         <UmbCountryFlag code={row.federation} />
-                        <div className="min-w-0">
+                        <div className="flex min-w-0 flex-col items-start gap-0.5">
                           {row.playerNo ? (
                             <Link
                               href={`/umb/players/${row.playerNo}`}
                               prefetch={false}
-                              className="block truncate font-medium text-foreground hover:text-[var(--pba)] hover:underline"
+                              className="inline-flex min-h-[26px] max-w-full items-center truncate font-medium text-foreground hover:text-[var(--pba)] hover:underline"
                               title={row.name}
                             >
-                              {row.name}
+                              <span className="truncate">{row.name}</span>
                             </Link>
                           ) : (
                             <p className="truncate font-medium text-foreground" title={row.name}>
@@ -470,9 +470,9 @@ export default async function UmbHubPage() {
                             <Link
                               href={`/players/${encodeURIComponent(row.pbaMemCode)}`}
                               prefetch={false}
-                              className="font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                              className="inline-flex min-h-[26px] items-center rounded border border-[var(--pba)]/25 bg-[var(--pba)]/8 px-1.5 font-mono text-[10.5px] font-semibold text-[var(--pba)] hover:bg-[var(--pba)]/15 hover:no-underline"
                             >
-                              PBA Profile →
+                              PBA Profile <span aria-hidden="true" className="ml-0.5">→</span>
                             </Link>
                           )}
                         </div>

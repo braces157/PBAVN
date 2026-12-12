@@ -312,7 +312,7 @@ export function UmbPlayerMatches({
                           className={cn(
                             "inline-grid size-6 shrink-0 place-items-center rounded-md font-mono text-[11px] font-bold uppercase",
                             won
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                              ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                               : draw
                                 ? "bg-secondary text-muted-foreground"
                                 : "bg-red-500/12 text-red-700 dark:text-red-400",

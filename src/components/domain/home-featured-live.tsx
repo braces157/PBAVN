@@ -43,6 +43,19 @@ function formatCountdown(clock: string): string | null {
   return mins > 0 ? `Starts in ${hrs}h ${mins}m` : `Starts in ${hrs}h`;
 }
 
+function compactStageLabel(label: string): string {
+  const lower = label.trim().toLowerCase();
+  if (lower === "quarter-final" || lower === "quarterfinal") return "QF";
+  if (lower === "semi-final" || lower === "semifinal") return "SF";
+  if (lower === "round of 16") return "R16";
+  if (lower === "round of 32") return "R32";
+  if (lower === "round of 64") return "R64";
+  if (lower === "round of 128") return "R128";
+  if (lower === "round of 256") return "R256";
+  if (lower === "team league") return "TLG";
+  return label;
+}
+
 function StageAvatar({
   name,
   photo,
@@ -82,7 +95,7 @@ function StageAvatar({
 
   const badge = (
     <span
-      className={`relative inline-grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-900/95 font-sans text-xs font-semibold text-zinc-200 shadow-[0_10px_24px_rgba(0,0,0,0.65)] transition-[transform,border-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:size-14 sm:text-sm ${
+      className={`relative inline-grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-900/95 font-sans text-xs font-semibold text-zinc-200 shadow-[0_10px_24px_rgba(0,0,0,0.65)] transition-[transform,border-color,box-shadow,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:size-12 sm:text-sm ${
         atTable
           ? activeRing
           : leading
@@ -108,7 +121,7 @@ function StageAvatar({
     return (
       <Link
         href={`/players/${encodeURIComponent(memCode)}`}
-        aria-label={name}
+        aria-hidden="true"
         tabIndex={-1}
         className="group/avatar shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
       >
@@ -262,7 +275,7 @@ export function HomeFeaturedLive({
       />
 
       <div className="relative z-10 flex flex-col justify-between">
-        <div className="flex items-center justify-between gap-2 px-3.5 pt-3 pb-1.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 sm:flex-nowrap sm:px-5 sm:pt-3">
           <div className="flex min-w-0 items-stretch gap-2 sm:gap-2.5">
             {/* On-air bar: the only live signal, no chips */}
             <span
@@ -271,7 +284,7 @@ export function HomeFeaturedLive({
             />
 
             <div className="min-w-0 leading-tight">
-              <div className="flex min-w-0 items-baseline gap-2">
+              <div className="flex min-w-0 items-baseline gap-1.5 sm:gap-2">
                 <span className={`shrink-0 text-sm font-black tracking-[-0.01em] ${circuitText}`}>
                   {featured.circuit === "LPBA"
                     ? "LPBA"
@@ -279,7 +292,12 @@ export function HomeFeaturedLive({
                       ? "Team League"
                       : "PBA"}
                 </span>
-                <span className="truncate text-sm font-semibold text-white">{featured.roundLabel}</span>
+                <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-white sm:hidden">
+                  {compactStageLabel(featured.roundLabel)}
+                </span>
+                <span className="hidden truncate text-sm font-semibold text-white sm:inline">
+                  {featured.roundLabel}
+                </span>
               </div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-300 sm:flex-nowrap sm:text-zinc-400">
                 <span className="shrink-0 font-semibold text-red-400">Live</span>
@@ -365,12 +383,12 @@ export function HomeFeaturedLive({
         </h1>
 
         <div
-          className={`px-4 pt-4 sm:px-6 sm:pt-5 ${
-            hasMultipleTables ? "pb-24 sm:pb-28" : "pb-28 sm:pb-36"
+          className={`px-3.5 pt-3 sm:px-5 sm:pt-5 ${
+            hasMultipleTables ? "pb-3 sm:pb-24" : "pb-4 sm:pb-28"
           }`}
         >
-          <div className="mx-auto grid max-w-[740px] grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5">
-            <div className="flex min-w-0 items-center justify-center gap-3 sm:justify-end">
+          <div className="mx-auto grid max-w-[740px] grid-cols-1 items-center gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3.5">
+            <div className="flex min-w-0 items-center justify-center gap-2.5 sm:justify-end">
               <StageAvatar
                 name={fA?.name ?? "Player 1"}
                 photo={fA?.photo}
@@ -382,22 +400,22 @@ export function HomeFeaturedLive({
                 ballTone="white"
               />
               <div className="min-w-0 text-left sm:text-right">
-                <span className="block min-h-[16px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                <span className="block min-h-[15px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
                   {nameA.given || "\u00A0"}
                 </span>
                 {fA?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(fA.memCode)}`}
-                    className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
+                    className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[18px] xl:text-[20px]"
                   >
                     {nameA.surname}
                   </Link>
                 ) : (
-                  <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
+                  <span className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[18px] xl:text-[20px]">
                     {nameA.surname}
                   </span>
                 )}
-                <div className="mono mt-1 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                <div className="mono mt-0.5 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:mt-1 sm:justify-end">
                   <span
                     className="inline-block size-2 rounded-full bg-[#fbfaf6] shadow-[0_0_5px_rgba(255,255,255,0.6)] ring-1 ring-black/40"
                     title="White cue ball"
@@ -410,7 +428,7 @@ export function HomeFeaturedLive({
                   )}
                 </div>
                 {(fAvgA || fA?.highRun != null) && (
-                  <div className="mono mt-1 flex items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:justify-end">
+                  <div className="mono mt-1 hidden items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:flex sm:justify-end">
                     {fAvgA && (
                       <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
@@ -430,7 +448,7 @@ export function HomeFeaturedLive({
 
             <div className="flex flex-col items-center">
               <div
-                className="mono flex items-center justify-center gap-2 drop-shadow-[0_3px_20px_rgba(0,0,0,0.72)] sm:gap-2.5"
+                className="mono flex items-center justify-center gap-1.5 drop-shadow-[0_3px_20px_rgba(0,0,0,0.72)] sm:gap-2"
                 aria-live="polite"
               >
                 <span
@@ -454,15 +472,15 @@ export function HomeFeaturedLive({
                   ) : null}
                 </span>
                 <span
-                  className={`text-5xl font-bold leading-none tracking-[-0.04em] sm:text-[62px] ${
+                  className={`text-4xl font-bold leading-none tracking-[-0.04em] sm:text-[52px] ${
                     fScoreA > fScoreB ? "text-[#e53935]" : "text-white"
                   }`}
                 >
                   <RollingNumber value={fScoreA} />
                 </span>
-                <span className="text-2xl font-light text-zinc-400 sm:text-3xl" aria-hidden="true">–</span>
+                <span className="text-xl font-light text-zinc-400 sm:text-2xl" aria-hidden="true">–</span>
                 <span
-                  className={`text-5xl font-bold leading-none tracking-[-0.04em] sm:text-[62px] ${
+                  className={`text-4xl font-bold leading-none tracking-[-0.04em] sm:text-[52px] ${
                     fScoreB > fScoreA ? "text-[#e53935]" : "text-white"
                   }`}
                 >
@@ -490,19 +508,24 @@ export function HomeFeaturedLive({
                 </span>
               </div>
 
-              <div className="mono mt-2 flex flex-wrap items-center justify-center gap-2 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
-                <span className="font-medium tracking-[0.14em] text-zinc-100">
-                  SETS {fSetsA} – {fSetsB}
+              <div className="mono mt-1.5 flex flex-wrap items-center justify-center gap-2 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:mt-2">
+                <span className="font-semibold text-zinc-100">
+                  {featured.latestSetNo > 0 ? `Set ${featured.latestSetNo}: ${fScoreA}–${fScoreB}` : `Pts: ${fScoreA}–${fScoreB}`}
                 </span>
-                <span className="text-zinc-400" aria-hidden="true">·</span>
-                <span className="font-normal text-zinc-200">
-                  {featured.latestSetNo > 0 ? `Set ${featured.latestSetNo}` : "In Play"}
-                  {(fA?.innings ?? fB?.innings) != null && ` · ${fA?.innings ?? fB?.innings} inn`}
+                <span className="text-zinc-400" aria-hidden="true">|</span>
+                <span className="font-medium tracking-[0.08em] text-zinc-200">
+                  Sets: {fSetsA}–{fSetsB}
                 </span>
+                {(fA?.innings ?? fB?.innings) != null && (
+                  <>
+                    <span className="text-zinc-400" aria-hidden="true">·</span>
+                    <span className="font-normal text-zinc-300">{fA?.innings ?? fB?.innings} inn</span>
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="flex min-w-0 items-center justify-center gap-3 sm:flex-row-reverse sm:justify-end">
+            <div className="flex min-w-0 items-center justify-center gap-2.5 sm:flex-row-reverse sm:justify-end">
               <StageAvatar
                 name={fB?.name ?? "Player 2"}
                 photo={fB?.photo}
@@ -514,22 +537,22 @@ export function HomeFeaturedLive({
                 ballTone="yellow"
               />
               <div className="min-w-0 text-left">
-                <span className="block min-h-[16px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                <span className="block min-h-[15px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
                   {nameB.given || "\u00A0"}
                 </span>
                 {fB?.memCode ? (
                   <Link
                     href={`/players/${encodeURIComponent(fB.memCode)}`}
-                    className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[22px] sm:leading-tight"
+                    className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[18px] xl:text-[20px]"
                   >
                     {nameB.surname}
                   </Link>
                 ) : (
-                  <span className="block truncate text-lg font-semibold uppercase tracking-[0.03em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[22px] sm:leading-tight">
+                  <span className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] sm:text-[18px] xl:text-[20px]">
                     {nameB.surname}
                   </span>
                 )}
-                <div className="mono mt-1 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                <div className="mono mt-0.5 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:mt-1">
                   <span
                     className="inline-block size-2 rounded-full bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.6)] ring-1 ring-black/40"
                     title="Yellow cue ball"
@@ -542,7 +565,7 @@ export function HomeFeaturedLive({
                   )}
                 </div>
                 {(fAvgB || fB?.highRun != null) && (
-                  <div className="mono mt-1 flex items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
+                  <div className="mono mt-1 hidden items-center justify-start gap-3 whitespace-nowrap text-xs drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:flex">
                     {fAvgB && (
                       <span className="whitespace-nowrap">
                         <span className="font-normal text-zinc-300 sm:text-zinc-400">AVG</span>{" "}
@@ -565,6 +588,14 @@ export function HomeFeaturedLive({
               {featured.completedSets.map((p, i) => `S${i + 1} ${p[0]}–${p[1]}`).join(" · ")}
             </div>
           )}
+          <div className="mt-2.5 flex justify-center sm:hidden">
+            <a
+              href="#daily-fixtures"
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-medium text-zinc-100 backdrop-blur-xs hover:bg-white/10 hover:no-underline"
+            >
+              <span>Today&apos;s matches &amp; results ↓</span>
+            </a>
+          </div>
         </div>
 
         {hasMultipleTables && (

@@ -6,9 +6,9 @@ import { normalizeArticle } from "@/lib/normalize";
 import { translateArticleSummaries, translatePlainTitles } from "@/lib/translate";
 import { asset, isRealAsset } from "@/lib/pba/http";
 import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
-import { fmtDate, grouped, safeHttpUrl, youtubeId } from "@/lib/format";
+import { fmtDate, grouped, safeHttpUrl, stripTags, youtubeId } from "@/lib/format";
 import { PageHeader } from "@/components/domain/filter-bar";
-import { splitNewsHeadline } from "@/lib/news";
+import { dedupeSummaryHeadline, splitNewsHeadline } from "@/lib/news";
 import { circuitTone } from "@/lib/circuit-tone";
 import {
   NewsGalleryGrid,
@@ -294,7 +294,9 @@ function LeadPressCard({
   article: SummarizedArticle;
   rawImage: string | null;
 }) {
-  const { tag, kicker, headline } = splitNewsHeadline(article.title);
+  const categoryContext = `${article.summary ?? ""} ${stripTags(article.body).slice(0, 800)}`;
+  const { tag, kicker, headline } = splitNewsHeadline(article.title, categoryContext);
+  const summary = dedupeSummaryHeadline(article.summary, headline);
   const visibleKicker = displayKicker(kicker, tag.label);
   const imgSrc = (rawImage ? eventArtUrl(rawImage, 768) : null) ?? article.image;
   const imgSrcSet = eventArtSrcSet(rawImage, [1200, 1600]);
@@ -345,9 +347,9 @@ function LeadPressCard({
           <h2 className="mt-3 text-xl font-semibold leading-snug tracking-tight text-foreground group-hover:underline sm:text-2xl">
             {headline}
           </h2>
-          {article.summary && (
+          {summary && (
             <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-              {article.summary}
+              {summary}
             </p>
           )}
         </div>
@@ -373,7 +375,9 @@ function PressCard({
   rawImage: string | null;
   variant?: "featured" | "standard";
 }) {
-  const { tag, kicker, headline } = splitNewsHeadline(article.title);
+  const categoryContext = `${article.summary ?? ""} ${stripTags(article.body).slice(0, 800)}`;
+  const { tag, kicker, headline } = splitNewsHeadline(article.title, categoryContext);
+  const summary = dedupeSummaryHeadline(article.summary, headline);
   const visibleKicker = displayKicker(kicker, tag.label);
   const imgSrc = (rawImage ? eventArtUrl(rawImage, 512) : null) ?? article.image;
   const imgSrcSet = eventArtSrcSet(rawImage, [768, 1200]);
@@ -428,9 +432,9 @@ function PressCard({
           >
             {headline}
           </h2>
-          {article.summary && (
+          {summary && (
             <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-              {article.summary}
+              {summary}
             </p>
           )}
         </div>

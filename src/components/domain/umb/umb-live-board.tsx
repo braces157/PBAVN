@@ -309,7 +309,7 @@ function LiveTableCard({
                       {player.nationality && <UmbCountryFlag code={player.nationality} />}
                       <span
                         className={cn(
-                          "truncate text-sm group-hover:text-white group-hover:underline",
+                          "break-words text-sm leading-snug group-hover:text-white group-hover:underline",
                           active ? "font-semibold text-white" : "font-medium text-zinc-200",
                         )}
                       >
@@ -327,7 +327,7 @@ function LiveTableCard({
                       {player.nationality && <UmbCountryFlag code={player.nationality} />}
                       <span
                         className={cn(
-                          "truncate text-sm",
+                          "break-words text-sm leading-snug",
                           active ? "font-semibold text-white" : "font-medium text-zinc-200",
                         )}
                         title={player.name}
@@ -992,8 +992,12 @@ export function UmbLiveBoard({
           {feed.tables.length > 0 ? (
             <div
               className={cn(
-                "mt-6 grid grid-cols-1 gap-3.5 md:grid-cols-2",
-                compactGrid && "xl:grid-cols-4",
+                "mt-6 grid grid-cols-1 gap-3.5",
+                feed.tables.length === 1
+                  ? "max-w-3xl"
+                  : compactGrid && feed.tables.length >= 3
+                    ? "md:grid-cols-2 xl:grid-cols-4"
+                    : "md:grid-cols-2",
               )}
             >
               {feed.tables.map((table) => (
@@ -1077,7 +1081,7 @@ export function UmbLiveBoard({
                       )}
                     >
                       <span>All days</span>
-                      <span className="font-mono text-[10px] opacity-75">
+                      <span className="font-mono text-[10px]">
                         {countryFilteredPool.length}
                       </span>
                     </button>
@@ -1114,7 +1118,7 @@ export function UmbLiveBoard({
                             />
                           )}
                           <span>{d.header.shortLabel}</span>
-                          <span className="font-mono text-[10px] opacity-75">{d.count}</span>
+                          <span className="font-mono text-[10px]">{d.count}</span>
                         </button>
                       );
                     })}

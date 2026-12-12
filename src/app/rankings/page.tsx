@@ -269,32 +269,33 @@ export default async function RankingsPage({ searchParams }: PageProps) {
           />
         ) : (
           <>
-            <div className="grid gap-3.5 sm:grid-cols-3">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3 sm:gap-3.5">
               {podium.map((row, index) => {
                 const displayName = cleanPlayerName(pick(row.PlayerNameEN, row.PlayerNameKO));
                 const avatarSrc = isRealAsset(row.ImgURL) ? asset(row.ImgURL) : null;
                 return (
                   <div
                     key={row.MemCode}
-                    className="group relative flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40"
+                    className="group relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-border bg-card p-3 transition-colors hover:bg-accent/40 sm:gap-3 sm:p-4"
                   >
                     <Link
                       href={`/players/${row.MemCode}`}
-                      className="flex min-w-0 flex-1 items-center gap-3 hover:no-underline"
+                      className="flex min-w-0 flex-1 items-center gap-2.5 hover:no-underline sm:gap-3"
                     >
                       <RankBadge rank={row.Rank || index + 1} />
                       <PlayerAvatar
                         path={row.ImgURL}
                         src={avatarSrc}
                         name={displayName}
-                        size="md"
+                        size="sm"
                         ring={index === 0}
+                        className="sm:h-11 sm:w-11"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-foreground group-hover:underline">
+                        <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-foreground group-hover:underline">
                           {displayName}
                         </p>
-                        <div className="mt-1 flex items-center gap-1.5">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <NationPlate code={row.NationCode} />
                           <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
                             {metric === "prize"
@@ -304,7 +305,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                         </div>
                       </div>
                     </Link>
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <div className="flex shrink-0 flex-col items-end gap-1">
                       <Badge
                         variant={index === 0 ? "default" : "secondary"}
                         className="font-mono text-[11px] tabular-nums"

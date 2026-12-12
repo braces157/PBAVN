@@ -170,7 +170,7 @@ export function PeriodTable({
         </table>
       </div>
       <p className="border-t border-border bg-secondary/40 px-4 py-2 font-mono text-[11px] text-muted-foreground">
-        Top 25 · {isRateCategory ? "min. 3 matches" : "all qualified players"}
+        Top 25 · Period-window table · {isRateCategory ? "min. 3 matches" : "all qualified players"} · figures reflect the active date window and may differ from full-season category cards
       </p>
     </div>
   );

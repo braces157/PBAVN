@@ -226,6 +226,36 @@ check(
 );
 
 await navigate("/rankings");
+const quocSpace = await evaluate(`
+  (() => {
+    const input = document.querySelector('main input[type="search"], main input[type="text"], main input:not([type])');
+    if (!input) return -1;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'Quoc Nguyen');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  })()
+`);
+await new Promise((resolve) => setTimeout(resolve, 400));
+const quocSpaceRows = await evaluate(`document.querySelectorAll('table.stat-table tbody tr').length`);
+await evaluate(`
+  (() => {
+    const input = document.querySelector('main input[type="search"], main input[type="text"], main input:not([type])');
+    if (!input) return;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, 'Quoc-Nguyen');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()
+`);
+await new Promise((resolve) => setTimeout(resolve, 400));
+const quocHyphenRows = await evaluate(`document.querySelectorAll('table.stat-table tbody tr').length`);
+check(
+  "rankings search treats spaced and hyphenated names identically (PBA-26)",
+  quocSpace === true && quocHyphenRows > 0 && quocHyphenRows < 10 && quocSpaceRows === quocHyphenRows,
+  `space=${quocSpaceRows}, hyphen=${quocHyphenRows}`,
+);
+
+await navigate("/rankings");
 const target = await evaluate(`
   (() => {
     const cell = document.querySelector('table.stat-table tbody tr').querySelectorAll('td')[3];
@@ -242,7 +272,7 @@ check("clicking a non-link cell opens the detail page", /^\/players\//.test(path
 
 await navigate("/");
 await waitFor(
-  `location.pathname === "/" && document.readyState === "complete" && Boolean(document.querySelector('button[aria-label="Search players"], input[role="combobox"]'))`,
+  `location.pathname === "/" && document.readyState === "complete" && Boolean(document.querySelector('[data-search-trigger="desktop"], button[aria-label="Search players"], input[role="combobox"]'))`,
 );
 await evaluate(`
   (() => {
@@ -251,7 +281,9 @@ await evaluate(`
       existing.focus();
       return true;
     }
-    const trigger = document.querySelector('button[aria-label="Search players"]');
+    const trigger =
+      document.querySelector('[data-search-trigger="desktop"]') ||
+      document.querySelector('button[aria-label="Search players"]');
     if (trigger) trigger.click();
     return Boolean(trigger);
   })()
@@ -273,6 +305,33 @@ const options = await waitFor(`
 `);
 check("header search suggests players", Array.isArray(options) && options.length > 0, options?.[0]);
 check("search ignores the hyphen in a name", /Ga-young KIM/i.test(options?.[0] ?? ""), options?.[0]);
+
+await send("Input.dispatchKeyEvent", {
+  type: "keyDown",
+  key: "Escape",
+  code: "Escape",
+  windowsVirtualKeyCode: 27,
+  nativeVirtualKeyCode: 27,
+});
+await send("Input.dispatchKeyEvent", {
+  type: "keyUp",
+  key: "Escape",
+  code: "Escape",
+  windowsVirtualKeyCode: 27,
+  nativeVirtualKeyCode: 27,
+});
+await new Promise((resolve) => setTimeout(resolve, 350));
+const escCheck = await evaluate(`
+  (() => ({
+    open: Boolean(document.querySelector('[role="dialog"]')),
+    restoredToTrigger: document.activeElement?.getAttribute?.('data-search-trigger') === 'desktop',
+  }))()
+`);
+check(
+  "Escape closes header search and restores focus to trigger (PBA-39)",
+  escCheck.open === false && escCheck.restoredToTrigger === true,
+  JSON.stringify(escCheck),
+);
 
 await navigate("/teams/players");
 const teamLinks = await waitFor(
@@ -350,6 +409,10 @@ for (const route of [
   "/live",
   "/players",
   "/rankings",
+  "/schedule",
+  "/umb",
+  "/compare",
+  "/about",
   "/teams",
   "/teams/players",
   "/teams/matches",
@@ -361,7 +424,7 @@ for (const route of [
   "/schedule/tour2026051210390860",
   "/schedule/tour2026061613163363",
 ]) {
-  await navigate(route, 5000);
+  await navigate(route, 4000);
   const overflow = await evaluate(`
     (() => {
       document.documentElement.style.overflowX = 'visible';
@@ -374,6 +437,26 @@ for (const route of [
   `);
   check(
     `no horizontal overflow at 390px on ${route}`,
+    overflow.scroll <= overflow.client + 1,
+    `${overflow.scroll}/${overflow.client}`,
+  );
+}
+
+await viewport(320, 720, true);
+for (const route of ["/", "/rankings", "/schedule", "/umb", "/compare"]) {
+  await navigate(route, 3500);
+  const overflow = await evaluate(`
+    (() => {
+      document.documentElement.style.overflowX = 'visible';
+      document.body.style.overflowX = 'visible';
+      return {
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      };
+    })()
+  `);
+  check(
+    `no horizontal overflow at 320px on ${route}`,
     overflow.scroll <= overflow.client + 1,
     `${overflow.scroll}/${overflow.client}`,
   );

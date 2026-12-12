@@ -28,7 +28,7 @@ import {
 import { average, grouped, hasHangul, percent } from "@/lib/format";
 import { circuitTone } from "@/lib/circuit-tone";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/media";
-import { EmptyState, KeyValue, SectionHeading, Stat, TextLink } from "@/components/ui/primitives";
+import { EmptyState, KeyValue, SectionHeading, TextLink } from "@/components/ui/primitives";
 import { FilterRow } from "@/components/domain/filter-bar";
 import { TeamStatGrid } from "@/components/domain/standings-table";
 import { FixtureList, type FixtureClub } from "@/components/domain/fixture-list";
@@ -298,9 +298,24 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             </div>
             {standing && (
               <dl className="grid grid-cols-3 gap-4 border-t border-border pt-3 sm:flex sm:gap-7 sm:border-t-0 sm:pt-0">
-                <Stat label="Points" value={grouped(standing.points)} accent />
-                <Stat label="Record" value={`${standing.wins}–${standing.losses}`} />
-                <Stat label="Set ratio" value={standing.setRatio ? standing.setRatio.toFixed(3) : "—"} />
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">Points</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-[var(--win)]">
+                    {grouped(standing.points)}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">Record</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-foreground">
+                    {`${standing.wins}–${standing.losses}`}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">Set ratio</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-foreground">
+                    {standing.setRatio ? standing.setRatio.toFixed(3) : "—"}
+                  </dd>
+                </div>
               </dl>
             )}
           </div>

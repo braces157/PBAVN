@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/components/ui/primitives";
-import { dateParts, isoDay, parseIsoDay, startOfWeek } from "@/lib/format";
+import { dateParts, groupDaysByWeekAndMonth } from "@/lib/format";
 import { RailFocus } from "./rail-focus";
 
 export function DateRail({
@@ -28,18 +28,7 @@ export function DateRail({
     );
   }
 
-  const weeks: { key: string; label: string; days: string[] }[] = [];
-  for (const day of days) {
-    const monday = startOfWeek(day);
-    const key = monday ? (isoDay(monday) ?? day) : day;
-    const existing = weeks.find((week) => week.key === key);
-    if (existing) existing.days.push(day);
-    else {
-      const label2 =
-        parseIsoDay(day)?.toLocaleDateString("en-GB", { month: "short", year: "numeric" }) ?? "";
-      weeks.push({ key, label: label2, days: [day] });
-    }
-  }
+  const weeks = groupDaysByWeekAndMonth(days);
 
   return (
     <nav
@@ -54,7 +43,7 @@ export function DateRail({
       <div className="rail-scroll max-h-[calc(100vh-200px)] overflow-x-hidden" data-rail-scroll={scrollerId}>
         <RailFocus id={`day-${selected}`} />
         {weeks.map((week, index) => {
-          const showMonth = index === 0 || week.label !== weeks[index - 1]?.label;
+          const showMonth = index === 0 || week.monthKey !== weeks[index - 1]?.monthKey;
           return (
             <div key={week.key} className="border-b border-border/60 last:border-b-0">
               {showMonth && week.label && (

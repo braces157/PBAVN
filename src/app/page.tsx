@@ -44,7 +44,7 @@ import { photoUrl } from "@/lib/photo";
 import { SafeImage } from "@/components/ui/safe-image";
 import { clubBadge } from "@/components/ui/media";
 import { matchTeamByNameOrLogo } from "@/lib/team-links";
-import { splitNewsHeadline } from "@/lib/news";
+import { dedupeSummaryHeadline, splitNewsHeadline } from "@/lib/news";
 import { translateArticleSummaries } from "@/lib/translate";
 import { HomeArenaHub } from "@/components/domain/home-arena-hub";
 import { HomeRankingsCard } from "@/components/domain/home-rankings-card";
@@ -497,8 +497,9 @@ export default async function HomePage() {
   };
 
   const toLeadStory = (art: (typeof articles)[number]): HomeLeadStory => {
-    const split = splitNewsHeadline(art.title);
-    const excerpt = art.summary && !hasHangul(art.summary) ? art.summary : "";
+    const split = splitNewsHeadline(art.title, art.summary);
+    const rawExcerpt = art.summary && !hasHangul(art.summary) ? art.summary : "";
+    const excerpt = dedupeSummaryHeadline(rawExcerpt, split.headline);
     return {
       seq: art.seq,
       title: split.headline,

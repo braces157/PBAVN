@@ -18,7 +18,7 @@ import { fmtRange, grouped, isoDay, kstDay, parseIsoDay, relativeDay, shiftIsoDa
 import { ArrowRight } from "lucide-react";
 import { DateRail, DateStrip } from "@/components/domain/date-rail";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
-import { Panel, EmptyState, LiveChip, Stat, cn } from "@/components/ui/primitives";
+import { Panel, EmptyState, LiveChip, cn } from "@/components/ui/primitives";
 import { TodayMatches, type TodayMatchesBoard } from "@/components/domain/today-matches";
 import { TimeModeToggle } from "@/components/site/kickoff-time";
 import { flagClass } from "@/lib/flag";
@@ -166,9 +166,11 @@ export default async function SchedulePage({ searchParams }: PageProps) {
       </PageHeader>
 
       <div className="wrap pb-10 pt-5">
-        <Suspense fallback={null}>
-          <ActiveUmbBannerSection />
-        </Suspense>
+        {!requestedDay && (
+          <Suspense fallback={null}>
+            <ActiveUmbBannerSection />
+          </Suspense>
+        )}
 
         <div className="mb-3 lg:hidden">
           <DateStrip
@@ -194,6 +196,27 @@ export default async function SchedulePage({ searchParams }: PageProps) {
           </aside>
 
           <div className="min-w-0 space-y-5">
+            {requestedDay && (
+              <Suspense
+                key={`${focusDay}-${league}-top`}
+                fallback={
+                  <Panel title="Matches on this day" meta="loading fixtures…">
+                    <div className="space-y-1 py-2" aria-hidden="true">
+                      {[0, 1, 2].map((row) => (
+                        <div key={row} className="flex animate-pulse items-center gap-3 px-4 py-2.5">
+                          <span className="h-3 w-10 rounded bg-secondary" />
+                          <span className="h-3 flex-1 rounded bg-secondary" />
+                          <span className="h-3 w-6 rounded bg-secondary" />
+                        </div>
+                      ))}
+                    </div>
+                  </Panel>
+                }
+              >
+                <DayMatchesPanel day={focusDay} events={scoped} />
+              </Suspense>
+            )}
+
             <Panel
               title={relativeDay(focusDay)}
               meta={`${focusDay} · ${onFocus.length} event${onFocus.length === 1 ? "" : "s"}`}
@@ -225,24 +248,32 @@ export default async function SchedulePage({ searchParams }: PageProps) {
               )}
             </Panel>
 
-            <Suspense
-              key={`${focusDay}-${league}`}
-              fallback={
-                <Panel title="Matches on this day" meta="loading fixtures…">
-                  <div className="space-y-1 py-2" aria-hidden="true">
-                    {[0, 1, 2].map((row) => (
-                      <div key={row} className="flex animate-pulse items-center gap-3 px-4 py-2.5">
-                        <span className="h-3 w-10 rounded bg-secondary" />
-                        <span className="h-3 flex-1 rounded bg-secondary" />
-                        <span className="h-3 w-6 rounded bg-secondary" />
-                      </div>
-                    ))}
-                  </div>
-                </Panel>
-              }
-            >
-              <DayMatchesPanel day={focusDay} events={scoped} />
-            </Suspense>
+            {!requestedDay && (
+              <Suspense
+                key={`${focusDay}-${league}`}
+                fallback={
+                  <Panel title="Matches on this day" meta="loading fixtures…">
+                    <div className="space-y-1 py-2" aria-hidden="true">
+                      {[0, 1, 2].map((row) => (
+                        <div key={row} className="flex animate-pulse items-center gap-3 px-4 py-2.5">
+                          <span className="h-3 w-10 rounded bg-secondary" />
+                          <span className="h-3 flex-1 rounded bg-secondary" />
+                          <span className="h-3 w-6 rounded bg-secondary" />
+                        </div>
+                      ))}
+                    </div>
+                  </Panel>
+                }
+              >
+                <DayMatchesPanel day={focusDay} events={scoped} />
+              </Suspense>
+            )}
+
+            {requestedDay && (
+              <Suspense fallback={null}>
+                <ActiveUmbBannerSection />
+              </Suspense>
+            )}
 
             {liveExtra.length > 0 && (
               <Panel title="Other live events" meta={String(liveExtra.length)}>
@@ -277,16 +308,33 @@ export default async function SchedulePage({ searchParams }: PageProps) {
             <Panel title="Season summary">
               <dl className="grid grid-cols-2 gap-px bg-border/70">
                 <div className="bg-card p-3.5">
-                  <Stat label="Events" value={grouped(scoped.length)} />
+                  <dt className="text-xs font-medium text-muted-foreground">Events</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-foreground">
+                    {grouped(scoped.length)}
+                  </dd>
                 </div>
                 <div className="bg-card p-3.5">
-                  <Stat label="Live" value={grouped(liveNow.length)} accent={liveNow.length > 0} />
+                  <dt className="text-xs font-medium text-muted-foreground">Live</dt>
+                  <dd
+                    className={cn(
+                      "mono mt-0.5 text-lg font-semibold leading-tight tracking-tight",
+                      liveNow.length > 0 ? "text-[var(--win)]" : "text-foreground",
+                    )}
+                  >
+                    {grouped(liveNow.length)}
+                  </dd>
                 </div>
                 <div className="bg-card p-3.5">
-                  <Stat label="Upcoming" value={grouped(upcoming.length)} />
+                  <dt className="text-xs font-medium text-muted-foreground">Upcoming</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-foreground">
+                    {grouped(upcoming.length)}
+                  </dd>
                 </div>
                 <div className="bg-card p-3.5">
-                  <Stat label="Completed" value={grouped(done.length)} />
+                  <dt className="text-xs font-medium text-muted-foreground">Completed</dt>
+                  <dd className="mono mt-0.5 text-lg font-semibold leading-tight tracking-tight text-foreground">
+                    {grouped(done.length)}
+                  </dd>
                 </div>
               </dl>
             </Panel>
@@ -458,6 +506,8 @@ function toClientBoard(board: DayBoard): TodayMatchesBoard {
       state: match.state,
       home: match.home,
       away: match.away,
+      ...(match.homeAliases ? { homeAliases: match.homeAliases } : {}),
+      ...(match.awayAliases ? { awayAliases: match.awayAliases } : {}),
       homeMemCode: match.homeMemCode,
       awayMemCode: match.awayMemCode,
       homeNation: match.homeNation ?? null,
@@ -524,8 +574,20 @@ function EventRow({ event, live = false }: { event: CalendarEvent; live?: boolea
         </span>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-medium text-foreground">{event.title}</span>
-        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-[1px] font-mono text-[10px] font-bold uppercase tracking-wide",
+              circuitTone(event.league).badge,
+            )}
+          >
+            {leagueShort(event.league)}
+          </span>
+          <span className="line-clamp-2 min-w-0 break-words text-[13.5px] font-medium leading-snug text-foreground">
+            {event.title}
+          </span>
+        </span>
+        <span className="mt-1 block truncate text-xs text-muted-foreground">
           {fmtRange(event.start, event.end)}
           <span className="mx-1.5 text-border">·</span>
           {event.venue}

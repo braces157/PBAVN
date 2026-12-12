@@ -12,7 +12,12 @@ import { ArrowLeft, ArrowRight, ExternalLink, Languages } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { ShareButton } from "@/components/ui/share-button";
 import { DataStatus } from "@/components/site/data-status";
-import { detectNewsCategory, splitNewsHeadline } from "@/lib/news";
+import {
+  dedupeLeadingBodyHeadline,
+  detectNewsCategory,
+  harmonizeBodyNamesWithHeadline,
+  splitNewsHeadline,
+} from "@/lib/news";
 import { circuitTone } from "@/lib/circuit-tone";
 import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
 
@@ -80,9 +85,12 @@ export default async function ArticlePage({ params }: PageProps) {
   });
   if (!loaded) notFound();
 
-  const { article, body: rawBody } = loaded;
-  const body = dedupeLeadingBodyImage(rawBody, article.image);
-  const { tag, kicker, headline } = splitNewsHeadline(article.title);
+  const { raw, article, body: rawBody } = loaded;
+  const dedupedImageBody = dedupeLeadingBodyImage(rawBody, article.image);
+  const categoryContext = `${stripTags(raw.TITLE)} ${stripTags(raw.CONTENT).slice(0, 1000)} ${stripTags(dedupedImageBody).slice(0, 1000)}`;
+  const { tag, kicker, headline } = splitNewsHeadline(article.title, categoryContext);
+  const harmonizedBody = harmonizeBodyNamesWithHeadline(headline, dedupedImageBody);
+  const body = dedupeLeadingBodyHeadline(harmonizedBody, headline);
   const visibleKicker = displayKicker(kicker, tag.label);
 
   const currentIdx = recent.list.findIndex((item) => item.SEQ === article.seq);
@@ -92,10 +100,10 @@ export default async function ArticlePage({ params }: PageProps) {
 
   const otherItems = recent.list.filter((item) => item.SEQ !== article.seq);
   const sameCategory = otherItems.filter(
-    (item) => detectNewsCategory(stripTags(item.TITLE)).label === tag.label,
+    (item) => detectNewsCategory(stripTags(item.TITLE), stripTags(item.CONTENT).slice(0, 600)).label === tag.label,
   );
   const fallbackOthers = otherItems.filter(
-    (item) => detectNewsCategory(stripTags(item.TITLE)).label !== tag.label,
+    (item) => detectNewsCategory(stripTags(item.TITLE), stripTags(item.CONTENT).slice(0, 600)).label !== tag.label,
   );
   const related = [...sameCategory, ...fallbackOthers].slice(0, 3);
   const sameCategoryRelated = sameCategory.length > 0;
@@ -176,7 +184,7 @@ export default async function ArticlePage({ params }: PageProps) {
             )}
           </div>
 
-          <h1 className="mt-3 max-w-[28ch] text-balance text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
+          <h1 className="mt-3 max-w-[46ch] text-balance text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-3xl">
             {headline}
           </h1>
         </div>
@@ -281,7 +289,10 @@ export default async function ArticlePage({ params }: PageProps) {
             </h2>
             <div className="mt-3 divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card">
               {related.map((item, index) => {
-                const relSplit = splitNewsHeadline(relatedTitles[index] || stripTags(item.TITLE));
+                const relSplit = splitNewsHeadline(
+                  relatedTitles[index] || stripTags(item.TITLE),
+                  stripTags(item.CONTENT).slice(0, 600),
+                );
                 return (
                   <Link
                     key={item.SEQ}

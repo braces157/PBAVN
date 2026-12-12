@@ -18,6 +18,10 @@ interface HistoryProps {
   pbaType: string;
   /** Maximum recent tournaments to display inline on the profile page. */
   maxEvents?: number;
+  /** Official season aggregate counts for transparent reconciliation with the indexed bracket log. */
+  seasonMatches?: number;
+  seasonWins?: number;
+  seasonLosses?: number;
 }
 
 const COLUMNS = 7;
@@ -52,6 +56,9 @@ export async function ProfileMatchHistory({
   seasonTitle,
   pbaType,
   maxEvents = 3,
+  seasonMatches,
+  seasonWins,
+  seasonLosses,
 }: HistoryProps) {
   const { history, failures } = await trackFailures(async () => {
     const history = await getPlayerMatchHistory({ memCode, nameEn, nameEnShort, seasonCode, pbaType });
@@ -81,6 +88,12 @@ export async function ProfileMatchHistory({
   const losses = played.length - wins;
   const recentForm = played.slice(0, 5);
 
+  const hasSeasonGap =
+    played.length > 0 &&
+    typeof seasonMatches === "number" &&
+    seasonMatches > 0 &&
+    played.length !== seasonMatches;
+
   return (
     <Panel
       id="matches"
@@ -90,7 +103,8 @@ export async function ProfileMatchHistory({
         played.length > 0 ? (
           <span className="inline-flex flex-wrap items-center gap-2">
             <span>
-              {seasonTitle} · <span className="text-emerald-700 dark:text-emerald-400">{wins}W</span>{" "}
+              Indexed bracket log · {seasonTitle} ·{" "}
+              <span className="text-emerald-700 dark:text-emerald-400">{wins}W</span>{" "}
               <span className="text-rose-700 dark:text-rose-400">{losses}L</span>
             </span>
             {recentForm.length > 0 && (
@@ -126,6 +140,16 @@ export async function ProfileMatchHistory({
       action={<TextLink href={allHref}>Full page</TextLink>}
     >
       {failures.length > 0 && <DataStatus failures={failures} className="m-3" />}
+      {hasSeasonGap && (
+        <p className="border-b border-border/60 bg-secondary/40 px-4 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+          Showing {played.length} indexed bracket {played.length === 1 ? "match" : "matches"} ({wins}W–{losses}L) out of{" "}
+          {seasonMatches} official season {seasonMatches === 1 ? "match" : "matches"}
+          {typeof seasonWins === "number" && typeof seasonLosses === "number"
+            ? ` (${seasonWins}W–${seasonLosses}L)`
+            : ""}
+          . Season totals include all recorded rounds, qualifiers, and newly finished events before individual scorecards are indexed.
+        </p>
+      )}
 
       {everyTourFailed ? (
         <EmptyState

@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { scorePlayerMatch, squeezeSearchText } from "@/lib/player-search";
 
 interface IndexRow {
   c: string;
@@ -34,33 +35,13 @@ function circuitLabel(code: string): string {
   return CIRCUIT_LABELS[code] ?? code;
 }
 
-function squeeze(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC")
-    .replace(/[^a-z0-9가-힣]/g, "");
-}
-
 function rankMatches(rows: IndexRow[], query: string): IndexRow[] {
-  const needle = squeeze(query);
+  const needle = squeezeSearchText(query);
   const isHangul = /[가-힣]/.test(needle);
   if (needle.length < (isHangul ? 1 : 2)) return [];
   const scored: { row: IndexRow; score: number }[] = [];
   for (const row of rows) {
-    const en = squeeze(row.e);
-    const ko = squeeze(row.k);
-    const family = squeeze((row.e.split(/\s+/).pop() ?? "") || "");
-    let score = 0;
-    if (ko === needle) score = 140;
-    else if (family === needle) score = 120;
-    else if (ko.startsWith(needle)) score = 115;
-    else if (family.startsWith(needle)) score = 110;
-    else if (en === needle) score = 135;
-    else if (en.startsWith(needle)) score = 95;
-    else if (en.includes(needle) || ko.includes(needle)) score = 60;
-    else if (squeeze(row.c).startsWith(needle)) score = 45;
+    const score = scorePlayerMatch(query, { en: row.e, ko: row.k, code: row.c });
     if (score > 0) {
       const tier = TIER_BONUS[row.l] ?? 0;
       const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
@@ -88,6 +69,7 @@ function PlayerAutocomplete({
   loading,
   onFocusLoad,
   onChange,
+  onSelectOption,
 }: {
   id: string;
   placeholder: string;
@@ -98,6 +80,7 @@ function PlayerAutocomplete({
   loading: boolean;
   onFocusLoad: () => void;
   onChange: (next: PickerValue) => void;
+  onSelectOption?: (next: PickerValue) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
@@ -129,6 +112,12 @@ function PlayerAutocomplete({
 
   const showDropdown =
     open && (/[가-힣]/.test(value.label) ? value.label.trim().length >= 1 : value.label.trim().length >= 2);
+  const listboxId = `${id}-listbox`;
+  const hasRenderedListbox = showDropdown && !(loading && !rows) && matches.length > 0;
+  const activeOptionId =
+    hasRenderedListbox && cursor >= 0 && matches[cursor] && (!excludeCode || matches[cursor].c !== excludeCode)
+      ? `${id}-option-${matches[cursor].c}`
+      : undefined;
 
   return (
     <div ref={wrapRef} className="relative">
@@ -137,11 +126,14 @@ function PlayerAutocomplete({
         <input
           id={id}
           type="text"
+          role="combobox"
           value={value.label}
           autoComplete="off"
           placeholder={placeholder}
           aria-label={ariaLabel}
-          aria-expanded={showDropdown}
+          aria-expanded={hasRenderedListbox}
+          aria-controls={hasRenderedListbox ? listboxId : undefined}
+          aria-activedescendant={activeOptionId}
           aria-autocomplete="list"
           onFocus={() => {
             onFocusLoad();
@@ -175,7 +167,9 @@ function PlayerAutocomplete({
               const picked = cursor >= 0 ? matches[cursor] : undefined;
               if (picked && (!excludeCode || picked.c !== excludeCode)) {
                 e.preventDefault();
-                onChange({ code: picked.c, label: picked.e || picked.k });
+                const next = { code: picked.c, label: picked.e || picked.k };
+                onChange(next);
+                onSelectOption?.(next);
                 setOpen(false);
               }
             }
@@ -201,54 +195,60 @@ function PlayerAutocomplete({
           ) : matches.length === 0 ? (
             <p className="px-3 py-3 text-xs text-muted-foreground">No matching player found.</p>
           ) : (
-            <ul role="listbox" className="max-h-64 divide-y divide-border/50 overflow-y-auto py-1">
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label={`${ariaLabel} suggestions`}
+              className="max-h-64 divide-y divide-border/50 overflow-y-auto py-1"
+            >
               {matches.map((row, idx) => {
                 const disabled = Boolean(excludeCode && row.c === excludeCode);
                 return (
                   <li
                     key={row.c}
+                    id={`${id}-option-${row.c}`}
                     role="option"
                     aria-selected={!disabled && idx === cursor}
                     aria-disabled={disabled || undefined}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      if (disabled) return;
+                      const next = { code: row.c, label: row.e || row.k };
+                      onChange(next);
+                      onSelectOption?.(next);
+                      setOpen(false);
+                    }}
+                    onMouseEnter={() => {
+                      if (!disabled) setCursor(idx);
+                    }}
+                    className={`flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors sm:min-h-0 ${
+                      disabled
+                        ? "cursor-not-allowed opacity-50"
+                        : idx === cursor
+                          ? "cursor-pointer bg-accent text-accent-foreground"
+                          : "cursor-pointer hover:bg-accent/60"
+                    }`}
                   >
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        if (disabled) return;
-                        onChange({ code: row.c, label: row.e || row.k });
-                        setOpen(false);
-                      }}
-                      className={`flex min-h-10 w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors sm:min-h-0 ${
-                        disabled
-                          ? "cursor-not-allowed opacity-50"
-                          : idx === cursor
-                            ? "cursor-pointer bg-accent text-accent-foreground"
-                            : "cursor-pointer hover:bg-accent/60"
-                      }`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium text-foreground">{row.e || row.k}</span>
-                        {row.k && <span className="block truncate text-[11px] text-muted-foreground">{row.k}</span>}
-                      </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {disabled ? (
-                          <Badge variant="secondary" className="text-[10px]">
-                            Selected
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-foreground">{row.e || row.k}</span>
+                      {row.k && <span className="block truncate text-[11px] text-muted-foreground">{row.k}</span>}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {disabled ? (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Selected
+                        </Badge>
+                      ) : (
+                        <>
+                          {row.r && row.r > 0 ? (
+                            <span className="mono text-[10.5px] text-muted-foreground">#{row.r}</span>
+                          ) : null}
+                          <Badge variant="outline" className="text-[10px]">
+                            {circuitLabel(row.l)}
                           </Badge>
-                        ) : (
-                          <>
-                            {row.r && row.r > 0 ? (
-                              <span className="mono text-[10.5px] text-muted-foreground">#{row.r}</span>
-                            ) : null}
-                            <Badge variant="outline" className="text-[10px]">
-                              {circuitLabel(row.l)}
-                            </Badge>
-                          </>
-                        )}
-                      </span>
-                    </button>
+                        </>
+                      )}
+                    </span>
                   </li>
                 );
               })}
@@ -270,6 +270,7 @@ export function ComparePicker({
   seasonParam?: string;
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [p1, setP1] = useState<PickerValue>(initialA);
   const [p2, setP2] = useState<PickerValue>(initialB);
   const [error, setError] = useState<string | null>(null);
@@ -315,7 +316,7 @@ export function ComparePicker({
         next2.code || (rows && next2.label.trim() ? rankMatches(rows, next2.label)[0]?.c ?? "" : "");
       if (
         (code1 && code2 && code1 === code2) ||
-        (!code1 && !code2 && next1.label.trim() && squeeze(next1.label) === squeeze(next2.label))
+        (!code1 && !code2 && next1.label.trim() && squeezeSearchText(next1.label) === squeezeSearchText(next2.label))
       ) {
         setError("Select two different players to compare.");
         return;
@@ -325,7 +326,9 @@ export function ComparePicker({
       else if (next1.label.trim()) params.set("q1", next1.label.trim());
       if (code2) params.set("b", code2);
       else if (next2.label.trim()) params.set("q2", next2.label.trim());
-      router.push(`/compare${params.toString() ? `?${params.toString()}` : ""}`);
+      startTransition(() => {
+        router.push(`/compare${params.toString() ? `?${params.toString()}` : ""}`);
+      });
     },
     [rows, router, seasonParam],
   );
@@ -346,6 +349,12 @@ export function ComparePicker({
     }
   };
 
+  const hasPendingDraft =
+    p1.code !== initialA.code ||
+    p2.code !== initialB.code ||
+    p1.label.trim() !== initialA.label.trim() ||
+    p2.label.trim() !== initialB.label.trim();
+
   return (
     <form onSubmit={submit} className="max-w-2xl">
       <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr_auto]">
@@ -361,6 +370,11 @@ export function ComparePicker({
           onChange={(next) => {
             setP1(next);
             setError(null);
+          }}
+          onSelectOption={(next) => {
+            if (next.code && p2.code && next.code !== p2.code) {
+              navigateWith(next, p2);
+            }
           }}
         />
         <button
@@ -386,14 +400,34 @@ export function ComparePicker({
             setP2(next);
             setError(null);
           }}
+          onSelectOption={(next) => {
+            if (p1.code && next.code && p1.code !== next.code) {
+              navigateWith(p1, next);
+            }
+          }}
         />
         <button
           type="submit"
+          aria-busy={isPending}
           className="inline-flex h-10 cursor-pointer items-center justify-center rounded-md bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 sm:h-9"
         >
-          Compare
+          {isPending ? "Comparing…" : "Compare"}
         </button>
       </div>
+      {isPending && (
+        <p role="status" className="mt-2 text-xs font-medium text-muted-foreground">
+          Loading comparison for {p1.label || "Player one"} vs {p2.label || "Player two"}…
+        </p>
+      )}
+      {!isPending && !error && hasPendingDraft && (p1.label.trim() || p2.label.trim()) && (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {p1.code && !p2.code
+            ? `Selected ${p1.label} — choose Player two to load head-to-head stats.`
+            : !p1.code && p2.code
+              ? `Selected ${p2.label} — choose Player one to load head-to-head stats.`
+              : "Selection updated — click Compare to refresh head-to-head stats."}
+        </p>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-xs font-medium text-destructive">
           {error}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from "lucide-react";
 import { flagClass } from "@/lib/flag";
+import { matchesPlayerQuery } from "@/lib/player-search";
 import { SafeImage } from "./safe-image";
 import { cn } from "./primitives";
 
@@ -307,35 +308,21 @@ export function DataTable({
   const selectedIsExtra = Boolean(nation && extraNations.some(([code]) => code === nation));
 
   const filtered = useMemo(() => {
-    const normQuery = query
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .normalize("NFC");
-    if (!normQuery && !nation) return rows;
+    const trimmed = query.trim();
+    if (!trimmed && !nation) return rows;
     return rows.filter((row) => {
       if (nation && (row.nationCode ?? "").trim().toUpperCase() !== nation) return false;
-      if (!normQuery) return true;
-      const haystack = (
-        row.searchText ??
-        Object.values(row.cells)
-          .map((c) => {
-            if (typeof c === "string" || typeof c === "number") return String(c);
-            if (c && typeof c === "object" && "kind" in c) {
-              if (c.kind === "person") return `${c.name} ${c.sub ?? ""}`;
-              if (c.kind === "nation") return c.code;
-              if ("text" in c) return c.text;
-            }
-            return "";
-          })
-          .join(" ")
-      )
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .normalize("NFC");
-      return haystack.includes(normQuery);
+      if (!trimmed) return true;
+      const cellTexts = Object.values(row.cells).map((c) => {
+        if (typeof c === "string" || typeof c === "number") return String(c);
+        if (c && typeof c === "object" && "kind" in c) {
+          if (c.kind === "person") return `${c.name} ${c.sub ?? ""}`;
+          if (c.kind === "nation") return c.code;
+          if ("text" in c) return c.text;
+        }
+        return "";
+      });
+      return matchesPlayerQuery(trimmed, [row.searchText, ...cellTexts]);
     });
   }, [rows, query, nation]);
 

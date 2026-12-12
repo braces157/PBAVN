@@ -399,7 +399,7 @@ export default async function ComparePage({ searchParams }: PageProps) {
                           All-Time →
                         </span>
                       </div>
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+                      <div className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3">
                         <span className="flex min-w-0 items-center gap-2.5">
                           <PlayerAvatar
                             path={a.ImgURL}
@@ -407,23 +407,23 @@ export default async function ComparePage({ searchParams }: PageProps) {
                             name={cleanPlayerName(pick(a.PlayerNameEN, a.PlayerNameKO))}
                             size="sm"
                           />
-                          <span className="truncate text-sm font-medium text-foreground group-hover:underline">
+                          <span className="break-words text-sm font-medium leading-snug text-foreground group-hover:underline">
                             {cleanPlayerName(pick(a.PlayerNameEN, a.PlayerNameKO))}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-[11px] font-medium uppercase text-muted-foreground">
+                        <span className="shrink-0 font-mono text-[11px] font-medium uppercase text-muted-foreground sm:text-center">
                           vs
                         </span>
-                        <span className="flex min-w-0 items-center justify-end gap-2.5">
-                          <span className="truncate text-right text-sm font-medium text-foreground group-hover:underline">
-                            {cleanPlayerName(pick(b.PlayerNameEN, b.PlayerNameKO))}
-                          </span>
+                        <span className="flex min-w-0 items-center gap-2.5 sm:flex-row-reverse">
                           <PlayerAvatar
                             path={b.ImgURL}
                             src={isRealAsset(b.ImgURL) ? asset(b.ImgURL) : null}
                             name={cleanPlayerName(pick(b.PlayerNameEN, b.PlayerNameKO))}
                             size="sm"
                           />
+                          <span className="break-words text-sm font-medium leading-snug text-foreground group-hover:underline sm:text-right">
+                            {cleanPlayerName(pick(b.PlayerNameEN, b.PlayerNameKO))}
+                          </span>
                         </span>
                       </div>
                     </Link>
@@ -800,7 +800,7 @@ function CompareCard({
             ? `No player found for ${code}`
             : query
               ? `No player matched “${query}”`
-              : `${label} — search a name above`}
+              : `${label} — select a player above to compare`}
         </p>
       </div>
     );

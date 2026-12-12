@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Chip, cn } from "@/components/ui/primitives";
 import { InningTable } from "./inning-table";
 import { ProgressionChart } from "./progression-chart";
@@ -22,7 +22,7 @@ const BALL_DOTS = [
   "bg-amber-600 dark:bg-amber-400",
 ];
 
-export function SetPanel({ set }: { set: AnalysedSet }) {
+export function SetPanel({ set, isLive = false }: { set: AnalysedSet; isLive?: boolean }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const winnerIdx = set.winner;
   const winner = winnerIdx === null ? null : set.sides[winnerIdx];
@@ -42,6 +42,9 @@ export function SetPanel({ set }: { set: AnalysedSet }) {
           <h2 id={`set-${set.setNo}-title`} className="text-sm font-semibold text-foreground">
             Set {set.setNo}
           </h2>
+          {isLive && (
+            <Chip tone="live">Live set</Chip>
+          )}
           {set.gameType && (
             <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
               {set.target !== null ? `Race to ${set.target}${isDecider ? " · Decider" : ""}` : set.gameType}
@@ -163,7 +166,9 @@ export function SetPanel({ set }: { set: AnalysedSet }) {
         </div>
       ) : (
         <p className="border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
-          Turn-by-turn detail was not published for this set.
+          {isLive
+            ? `Set ${set.setNo} turn-by-turn inning detail has not been published yet — current set score is shown above.`
+            : `Turn-by-turn inning detail was not published for Set ${set.setNo}.`}
         </p>
       )}
     </section>
@@ -246,5 +251,137 @@ export function SetNav({ sets, sticky = false }: { sets: AnalysedSet[]; sticky?:
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * Scorecard set stack.
+ *
+ * In live multi-set matches, defaults to the current in-play set at the top so
+ * mobile fans do not scroll past completed sets and charts to reach live play.
+ * Completed sets and an "All sets" view stay one tap away.
+ */
+export function ScorecardSets({
+  sets,
+  live = false,
+}: {
+  sets: AnalysedSet[];
+  live?: boolean;
+}) {
+  const currentLiveSet =
+    live && sets.length > 0
+      ? ([...sets].reverse().find((s) => s.winner === null) ?? sets[sets.length - 1])
+      : null;
+  const currentLiveSetNo = currentLiveSet?.setNo ?? null;
+  const userPinnedRef = useRef(false);
+  const [selected, setSelected] = useState<number | "all">(
+    live && currentLiveSetNo !== null && sets.length > 1 ? currentLiveSetNo : "all",
+  );
+
+  useEffect(() => {
+    if (!live || sets.length <= 1 || currentLiveSetNo === null) return;
+    if (!userPinnedRef.current) {
+      setSelected(currentLiveSetNo);
+    }
+  }, [live, sets.length, currentLiveSetNo]);
+
+  const chooseSet = (next: number | "all") => {
+    userPinnedRef.current = true;
+    setSelected(next);
+  };
+
+  if (!live || sets.length <= 1) {
+    return (
+      <>
+        <SetNav sets={sets} sticky />
+        {sets.map((set) => (
+          <SetPanel
+            key={set.setNo}
+            set={set}
+            isLive={Boolean(live && currentLiveSet && set.setNo === currentLiveSet.setNo)}
+          />
+        ))}
+      </>
+    );
+  }
+
+  const orderedSets = [...sets].sort((a, b) => {
+    if (currentLiveSet) {
+      if (a.setNo === currentLiveSet.setNo) return -1;
+      if (b.setNo === currentLiveSet.setNo) return 1;
+    }
+    return b.setNo - a.setNo;
+  });
+
+  const visibleSets =
+    selected === "all"
+      ? orderedSets
+      : orderedSets.filter((s) => s.setNo === selected);
+
+  const missingTurnSets = sets.filter((s) => !s.hasTurns).map((s) => `Set ${s.setNo}`);
+
+  return (
+    <>
+      <div
+        role="group"
+        aria-label="Select scorecard set"
+        className="no-scrollbar sticky top-16 z-30 -mx-1 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-background/95 px-3 py-2 shadow-xs backdrop-blur-md"
+      >
+        {orderedSets.map((set) => {
+          const isCurrent = currentLiveSet?.setNo === set.setNo;
+          const active = selected === set.setNo;
+          return (
+            <button
+              key={set.setNo}
+              type="button"
+              aria-pressed={active}
+              onClick={() => chooseSet(set.setNo)}
+              className={cn(
+                "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1",
+                active
+                  ? "border-foreground bg-foreground text-background shadow-xs"
+                  : "border-border bg-secondary/50 text-foreground hover:bg-secondary",
+              )}
+            >
+              <span className="font-semibold">
+                Set {set.setNo}
+                {isCurrent ? " · Live" : ""}
+              </span>
+              <span className={cn("text-[11px]", active ? "text-background/85" : "text-muted-foreground")}>
+                {set.sides.map((side) => side.points).join("–")}
+              </span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          aria-pressed={selected === "all"}
+          onClick={() => chooseSet("all")}
+          className={cn(
+            "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1",
+            selected === "all"
+              ? "border-foreground bg-foreground text-background shadow-xs"
+              : "border-border bg-card text-muted-foreground hover:text-foreground",
+          )}
+        >
+          All sets ({sets.length})
+        </button>
+      </div>
+
+      {missingTurnSets.length > 0 && (
+        <p className="rounded-lg border border-border bg-secondary/35 px-3.5 py-2 text-xs text-muted-foreground">
+          Partial inning data: turn-by-turn sheet is not yet published for{" "}
+          <strong className="font-semibold text-foreground">{missingTurnSets.join(", ")}</strong>. Live scores remain shown above.
+        </p>
+      )}
+
+      {visibleSets.map((set) => (
+        <SetPanel
+          key={set.setNo}
+          set={set}
+          isLive={Boolean(currentLiveSet && set.setNo === currentLiveSet.setNo)}
+        />
+      ))}
+    </>
   );
 }

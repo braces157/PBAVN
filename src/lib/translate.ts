@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { unstable_cache } from "next/cache";
 import { excerpt, stripTags } from "./format";
+import { normalizeNewsPlayerNames } from "./news";
 import type { Article } from "./normalize";
 
 const HANGUL_RE = /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/;
@@ -691,12 +692,14 @@ export function extractArticleLead(html: string | null | undefined, title: strin
 }
 
 function polishPbaEnglish(text: string): string {
-  return text
-    .replace(/\b(?:Srong|Thong|Slong)\s+Piavib?\b/gi, "Sruong Pheavy")
-    .replace(/\b(?:Srong|Slong)\b/g, "Sruong Pheavy")
-    .replace(/\bHwons\b/gi, "Huons")
-    .replace(/\bHanacard\b/gi, "Hana Card")
-    .replace(/\bCrown\s*Haitai\b/gi, "Crown Haitai");
+  return normalizeNewsPlayerNames(
+    text
+      .replace(/\b(?:Srong|Thong|Slong)\s+Piavib?\b/gi, "Sruong Pheavy")
+      .replace(/\b(?:Srong|Slong)\b/g, "Sruong Pheavy")
+      .replace(/\bHwons\b/gi, "Huons")
+      .replace(/\bHanacard\b/gi, "Hana Card")
+      .replace(/\bCrown\s*Haitai\b/gi, "Crown Haitai"),
+  );
 }
 
 export async function translateArticleSummaries(

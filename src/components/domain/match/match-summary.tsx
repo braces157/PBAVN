@@ -54,9 +54,16 @@ export function MatchHeader({
   const setsWon = Array.from({ length: sides }, (_, index) => summary.setsWon[index] ?? 0);
   const pointsFormat = isSingleGamePointsMatch(analysed);
   const raceTarget = analysed[0]?.target ?? null;
+  const activeLiveSet =
+    live && !pointsFormat && analysed.length > 0
+      ? ([...analysed].reverse().find((s) => s.winner === null) ?? analysed[analysed.length - 1])
+      : null;
+  const liveSetPoints = activeLiveSet
+    ? Array.from({ length: sides }, (_, index) => activeLiveSet.sides[index]?.points ?? 0)
+    : null;
   const displayScores = pointsFormat
     ? Array.from({ length: sides }, (_, index) => summary.totalPoints[index] ?? 0)
-    : setsWon;
+    : liveSetPoints ?? setsWon;
   const maxWon = setsWon.length > 0 ? Math.max(...setsWon) : 0;
   const maxPts = displayScores.length > 0 ? Math.max(...displayScores) : 0;
   const majorityWon = setsWon.some((won) => won * 2 > analysed.length);
@@ -118,11 +125,11 @@ export function MatchHeader({
       </div>
 
       {sides === 2 ? (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-5 sm:gap-5 sm:px-6">
+        <dl className="grid grid-cols-1 items-center gap-3 bg-card px-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5 sm:px-6">
           <div className="min-w-0">
             <dt
               className={cn(
-                "flex min-w-0 items-center gap-2 text-base font-semibold sm:text-lg",
+                "flex min-w-0 items-center gap-2 text-base font-semibold leading-snug sm:text-lg",
                 sideWon(0) ? "font-bold text-zinc-950 dark:text-white" : "text-zinc-900 dark:text-zinc-100",
               )}
             >
@@ -134,12 +141,12 @@ export function MatchHeader({
               {playerCodes?.[0] ? (
                 <Link
                   href={`/players/${encodeURIComponent(playerCodes[0])}`}
-                  className="truncate underline-offset-2 transition-colors hover:underline"
+                  className="break-words underline-offset-2 transition-colors hover:underline"
                 >
                   {names[0] || "Player 1"}
                 </Link>
               ) : (
-                <span className="truncate">{names[0] || "Player 1"}</span>
+                <span className="break-words">{names[0] || "Player 1"}</span>
               )}
             </dt>
             {summary.average[0] !== null && summary.average[0] !== undefined && (
@@ -162,8 +169,19 @@ export function MatchHeader({
             )}
           </div>
           <div>
-            <dt className="sr-only">{pointsFormat ? "Points score" : "Sets score"}</dt>
+            <dt className="sr-only">
+              {pointsFormat
+                ? "Points score"
+                : activeLiveSet
+                  ? `Set ${activeLiveSet.setNo} points and sets won`
+                  : "Sets score"}
+            </dt>
             <dd className="flex flex-col items-center rounded-lg border border-border bg-secondary/50 px-3.5 py-2 sm:px-4">
+              {activeLiveSet && (
+                <span className="mb-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-400">
+                  Set {activeLiveSet.setNo}
+                </span>
+              )}
               <div className="flex items-center gap-2 sm:gap-3">
                 <span
                   className={cn(
@@ -191,29 +209,37 @@ export function MatchHeader({
                   {displayScores[1]}
                 </span>
               </div>
-              {pointsFormat && (
+              {pointsFormat ? (
                 <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
                   Points
+                </span>
+              ) : activeLiveSet ? (
+                <span className="mt-1 font-mono text-[11px] font-medium text-muted-foreground">
+                  Sets: {setsWon[0]}–{setsWon[1]}
+                </span>
+              ) : (
+                <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                  Sets
                 </span>
               )}
             </dd>
           </div>
-          <div className="min-w-0 text-right">
+          <div className="min-w-0 sm:text-right">
             <dt
               className={cn(
-                "flex min-w-0 items-center justify-end gap-2 text-base font-semibold sm:text-lg",
+                "flex min-w-0 items-center gap-2 text-base font-semibold leading-snug sm:justify-end sm:text-lg",
                 sideWon(1) ? "font-bold text-red-700 dark:text-red-400" : "text-red-700 dark:text-red-400",
               )}
             >
               {playerCodes?.[1] ? (
                 <Link
                   href={`/players/${encodeURIComponent(playerCodes[1])}`}
-                  className="truncate underline-offset-2 transition-colors hover:underline"
+                  className="break-words underline-offset-2 transition-colors hover:underline"
                 >
                   {names[1] || "Player 2"}
                 </Link>
               ) : (
-                <span className="truncate">{names[1] || "Player 2"}</span>
+                <span className="break-words">{names[1] || "Player 2"}</span>
               )}
               <span
                 className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[1])}

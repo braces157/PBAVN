@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { flagClass } from "@/lib/flag";
 import { circuitTone } from "@/lib/circuit-tone";
+import { scorePlayerMatch, squeezeSearchText } from "@/lib/player-search";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
 import { Button } from "./button";
 import { Badge } from "./badge";
@@ -79,28 +80,6 @@ function circuitLabel(code: string): string {
   return upper || "PBA";
 }
 
-function foldAscii(value: string): string {
-  return value
-    .replace(/[đĐ]/g, "d")
-    .replace(/[ıİ]/g, "i")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC");
-}
-
-function squeeze(value: string): string {
-  return foldAscii(value).replace(/[^a-z0-9가-힣]/g, "");
-}
-
-function tokenize(value: string): string[] {
-  return foldAscii(value)
-    .replace(/[^a-z0-9가-힣]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -114,73 +93,27 @@ function isSafeHttpsUrl(url: string | null | undefined): url is string {
 
 interface IndexedRow {
   row: IndexRow;
-  en: string;
-  ko: string;
-  family: string;
-  tokens: string[];
-  code: string;
 }
 
 interface IndexedUmbPlayer {
   player: UmbSearchPlayer;
-  en: string;
-  ko: string;
-  nick: string;
-  family: string;
-  tokens: string[];
-  idText: string;
 }
 
 function buildSearchIndex(rows: IndexRow[]): IndexedRow[] {
-  return rows.map((row) => ({
-    row,
-    en: squeeze(row.e),
-    ko: squeeze(row.k),
-    family: squeeze(row.e.split(/\s+/).pop() ?? ""),
-    tokens: tokenize(`${row.e} ${row.k}`),
-    code: squeeze(row.c),
-  }));
+  return rows.map((row) => ({ row }));
 }
 
 function buildUmbSearchIndex(players: UmbSearchPlayer[]): IndexedUmbPlayer[] {
-  return players.map((player) => {
-    const enTokens = tokenize(player.nameEn);
-    const family = enTokens[enTokens.length - 1] ?? "";
-    return {
-      player,
-      en: squeeze(player.nameEn),
-      ko: squeeze(player.nameKo),
-      nick: squeeze(player.nick),
-      family,
-      tokens: tokenize(`${player.nameEn} ${player.nick} ${player.nameKo}`),
-      idText: String(player.id),
-    };
-  });
-}
-
-function allTokensMatch(queryTokens: string[], targetTokens: string[]): boolean {
-  if (queryTokens.length < 2 || targetTokens.length === 0) return false;
-  return queryTokens.every((qt) => targetTokens.some((tt) => tt.startsWith(qt) || (qt.length >= 3 && tt.includes(qt))));
+  return players.map((player) => ({ player }));
 }
 
 function searchPlayers(indexed: IndexedRow[], query: string, limit: number): IndexRow[] {
-  const needle = squeeze(query);
+  const needle = squeezeSearchText(query);
   const isHangul = /[가-힣]/.test(needle);
   if (needle.length < (isHangul ? 1 : 2)) return [];
-  const qTokens = tokenize(query);
   const scored: { row: IndexRow; score: number }[] = [];
-  for (const item of indexed) {
-    const { row, en, ko, family, tokens, code } = item;
-    let score = 0;
-    if (ko === needle) score = 140;
-    else if (family === needle) score = 120;
-    else if (ko.startsWith(needle)) score = 115;
-    else if (family.startsWith(needle)) score = 110;
-    else if (en === needle) score = 135;
-    else if (en.startsWith(needle)) score = 95;
-    else if (en.includes(needle) || ko.includes(needle)) score = 60;
-    else if (allTokensMatch(qTokens, tokens)) score = 88;
-    else if (code.startsWith(needle)) score = 45;
+  for (const { row } of indexed) {
+    const score = scorePlayerMatch(query, { en: row.e, ko: row.k, code: row.c });
     if (score > 0) {
       const tier = TIER_BONUS[row.l] ?? 0;
       const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
@@ -194,23 +127,17 @@ function searchPlayers(indexed: IndexedRow[], query: string, limit: number): Ind
 }
 
 function searchUmbPlayers(indexed: IndexedUmbPlayer[], query: string, limit: number): UmbSearchPlayer[] {
-  const needle = squeeze(query);
+  const needle = squeezeSearchText(query);
   const isHangul = /[가-힣]/.test(needle);
   if (needle.length < (isHangul ? 1 : 2)) return [];
-  const qTokens = tokenize(query);
   const scored: { player: UmbSearchPlayer; score: number }[] = [];
-  for (const item of indexed) {
-    const { player, en, ko, nick, family, tokens, idText } = item;
-    let score = 0;
-    if (ko && ko === needle) score = 140;
-    else if (en === needle) score = 135;
-    else if (family === needle) score = 122;
-    else if (ko && ko.startsWith(needle)) score = 115;
-    else if (family.startsWith(needle)) score = 110;
-    else if (en.startsWith(needle) || (nick && nick.startsWith(needle))) score = 96;
-    else if (allTokensMatch(qTokens, tokens)) score = 92;
-    else if (en.includes(needle) || (ko && ko.includes(needle)) || (nick && nick.includes(needle))) score = 65;
-    else if (idText === needle) score = 45;
+  for (const { player } of indexed) {
+    const score = scorePlayerMatch(query, {
+      en: player.nameEn,
+      ko: player.nameKo,
+      nick: player.nick,
+      code: String(player.id),
+    });
     if (score > 0) {
       const avgBoost = player.average && player.average > 0 ? Math.min(player.average * 12, 28) : 0;
       const matchBoost = Math.min(Math.log2(player.matches + 1) * 4, 24);
@@ -228,13 +155,13 @@ function searchUmbPlayers(indexed: IndexedUmbPlayer[], query: string, limit: num
 }
 
 function filterRoutes(query: string) {
-  const needle = squeeze(query);
+  const needle = squeezeSearchText(query);
   if (!needle) return QUICK_ROUTES;
   return QUICK_ROUTES.filter(
     (item) =>
-      squeeze(item.label).includes(needle) ||
-      squeeze(item.hint).includes(needle) ||
-      squeeze(item.href).includes(needle),
+      squeezeSearchText(item.label).includes(needle) ||
+      squeezeSearchText(item.hint).includes(needle) ||
+      squeezeSearchText(item.href).includes(needle),
   );
 }
 
@@ -248,6 +175,8 @@ export function CommandSearch() {
   const [error, setError] = useState(false);
   const inFlightRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const desktopTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const navigatingRef = useRef(false);
 
@@ -280,10 +209,11 @@ export function CommandSearch() {
     }
   }, [rows, umbRows]);
 
-  const handleOpenChange = useCallback((next: boolean) => {
+  const handleOpenChange = useCallback((next: boolean, trigger?: HTMLElement | null) => {
     if (next) {
       lastFocusRef.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        trigger ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       navigatingRef.current = false;
     }
     setOpen(next);
@@ -342,44 +272,64 @@ export function CommandSearch() {
   return (
     <>
       <Button
+        ref={desktopTriggerRef}
         type="button"
         variant="outline"
-        onClick={() => handleOpenChange(true)}
+        data-search-trigger="desktop"
+        onClick={(e) => handleOpenChange(true, e.currentTarget)}
         onMouseEnter={() => void loadIndex()}
         onFocus={() => void loadIndex()}
         className="hidden h-9 w-[210px] justify-between px-3 text-xs font-normal text-muted-foreground sm:inline-flex xl:w-[196px] 2xl:w-[220px]"
-        aria-label="Search players"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5">
-          <Search className="size-3.5 shrink-0" />
+          <Search className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Search players…</span>
         </span>
-        <kbd className="mono pointer-events-none inline-flex h-5 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1.5 text-[10px] font-medium text-muted-foreground">
+        <kbd
+          aria-hidden="true"
+          className="mono pointer-events-none inline-flex h-5 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1.5 text-[10px] font-medium text-muted-foreground"
+        >
           ⌘K
         </kbd>
       </Button>
 
       <Button
+        ref={mobileTriggerRef}
         type="button"
         variant="outline"
         size="icon"
-        onClick={() => handleOpenChange(true)}
+        data-search-trigger="mobile"
+        onClick={(e) => handleOpenChange(true, e.currentTarget)}
         onMouseEnter={() => void loadIndex()}
         onFocus={() => void loadIndex()}
         className="h-10 w-10 sm:hidden"
         aria-label="Search players"
         title="Search players"
       >
-        <Search className="size-4" />
+        <Search className="size-4" aria-hidden="true" />
       </Button>
 
-      <Dialog open={open} onOpenChange={handleOpenChange}>
+      <Dialog open={open} onOpenChange={(next) => handleOpenChange(next)}>
         <DialogContent
           className="p-0"
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            handleOpenChange(false);
+          }}
           onCloseAutoFocus={(event) => {
-            if (!navigatingRef.current && lastFocusRef.current) {
-              event.preventDefault();
-              lastFocusRef.current.focus();
+            if (!navigatingRef.current) {
+              const target =
+                (lastFocusRef.current && lastFocusRef.current.isConnected && lastFocusRef.current.offsetParent !== null
+                  ? lastFocusRef.current
+                  : null) ??
+                (desktopTriggerRef.current && desktopTriggerRef.current.offsetParent !== null
+                  ? desktopTriggerRef.current
+                  : null) ??
+                mobileTriggerRef.current;
+              if (target) {
+                event.preventDefault();
+                target.focus();
+              }
             }
           }}
         >
@@ -389,6 +339,13 @@ export function CommandSearch() {
           </DialogDescription>
           <Command
             shouldFilter={false}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                handleOpenChange(false);
+              }
+            }}
             className="flex min-h-0 flex-1 flex-col overflow-hidden bg-popover text-popover-foreground"
           >
             <div className="flex items-center gap-2 border-b border-border px-3.5">
