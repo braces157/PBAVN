@@ -11,7 +11,7 @@ import type { Page, Params } from "@/lib/mobile/presentation";
 export const dynamic = "force-dynamic";
 
 const pages = new Map<string, (q: Params) => Promise<Page>>([
-  ["calendar",calendar], ["schedule",schedule], ["event",event], ["world-event",worldEvent],
+  ["calendar",calendar], ["schedule",schedule], ["event",event], ["world-event",worldEvent], ["world-schedule",worldEvent],
   ["rankings",rankings], ["records",records], ["teams",teams], ["fixture",fixture],
   ["score",score], ["world-score",worldScore], ["watch",broadcasts],
   ["athlete",athlete], ["world-player",worldPlayer], ["compare",comparison],
@@ -30,6 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ topi
   const q: Params = Object.fromEntries(search);
   if (search.size > 14 || [...search].some(([k,v]) => k.length > 20 || v.length > 100) ||
     (ids[topic] && !ids[topic].test(q.id || "")) || (q.game && !/^\d{1,10}$/.test(q.game)) ||
+    (topic === "world-schedule" && q.id && !ids["world-event"].test(q.id)) ||
     (topic === "compare" && (!ids.athlete.test(q.a || "") || !ids.athlete.test(q.b || "") || q.a === q.b))) {
     return NextResponse.json({ error:"Invalid selection" },{ status:400 });
   }

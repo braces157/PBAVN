@@ -137,6 +137,7 @@ function fixtureState(fixture: TeamFixture, day: string, now: string): MatchStat
 function fixtureToDayMatch(
   fixture: TeamFixture,
   event: CalendarEvent,
+  roundCode: string,
   day: string,
   now: string,
 ): DayMatch {
@@ -162,7 +163,7 @@ function fixtureToDayMatch(
     round: "Team League",
     matchNo: fixture.gameNo ?? "—",
     href: fixture.gameNo
-      ? `/teams/matches/${fixture.gameNo}?season=${encodeURIComponent(event.season)}`
+      ? `/teams/matches/${fixture.gameNo}?season=${encodeURIComponent(event.season)}&round=${encodeURIComponent(roundCode)}`
       : null,
     event,
   };
@@ -184,7 +185,7 @@ async function teamLeagueMatches(
 
   const matches = teamEvent.fixtures
     .filter((fixture) => stampDay(fixture.playedAt) === day)
-    .map((fixture) => fixtureToDayMatch(fixture, event, day, now));
+    .map((fixture) => fixtureToDayMatch(fixture, event, roundCode, day, now));
   return { matches, failed: false };
 }
 

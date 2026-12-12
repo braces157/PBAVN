@@ -4,7 +4,7 @@ import { getEventMatches, type BracketMatch } from "@/lib/pba/bracket";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
 import { getPlayerNameIndex, resolveKoreanName } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
-import { getUmbTournamentMatches, getUmbTournaments } from "@/lib/umb/service";
+import { getUmbScheduleData, getUmbTournaments } from "@/lib/umb/service";
 import type { UmbMatch } from "@/lib/umb/types";
 import { isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
 import { leagueName, normalizeEvent } from "@/lib/normalize";
@@ -23,12 +23,13 @@ export function bracketRow(m: BracketMatch | TourMatch): Row {
     title: join(m.round, "table" in m && m.table ? "Table " + m.table : "", live ? "Live" : ""),
     subtitle: history ? m.tourTitle : undefined,
     at: kst(m.scheduledAt),
-    note: !kst(m.scheduledAt) ? m.scheduledAt || (history ? m.tourStartDate ?? "" : "") : undefined,
+    note: !kst(m.scheduledAt) ? join(history ? m.tourStartDate : "", m.scheduledAt ? m.scheduledAt + " KST" : "") : undefined,
     sides: m.sides.map(s => ({
       name: resolveKoreanName(s.name, names) || "TBD", player: pba(s.memCode),
       score: played ? str(s.sets) : "", winner: s.won, note: matchMeta(s.average, s.highRun),
     })),
-    to: /^\d+$/.test(m.pstCode) ? link("score", { id: m.pstCode, live: live ? 1 : undefined }) : undefined,
+    to: /^\d+$/.test(m.pstCode) ? link("score", { id: m.pstCode, live: live ? 1 : undefined,
+      a:m.sides[0]?.memCode,b:m.sides[1]?.memCode }) : undefined,
   };
 }
 
@@ -67,7 +68,8 @@ export async function calendar(q: Params): Promise<Page> {
         rows: entries.map(t => ({ title: t.titleEn || t.titleKo, subtitle: join(t.cityEn, t.countryCode),
           note: fmtRange(t.startDate,t.endDate), photo: t.logoUrl, to: link("world-event", { id: t.gameNo }) })) });
     }
-    return { title: "UMB tournaments", filters, partial: !reachable, sections };
+    return { title: "UMB tournaments", filters, partial: !reachable, sections,
+      actions: [{ title:"Player schedule",to:"world-schedule" },{ title:"World rankings",to:"rankings?league=UMB" }] };
   }
 
   const { season, seasonFilter } = await seasonFor(q);
@@ -104,7 +106,7 @@ export async function schedule(q: Params): Promise<Page> {
       const id = m.pstCode || href?.pathname.split("/").at(-1);
       const to = id && /^\d+$/.test(id)
         ? team ? link("fixture", { id, season: m.event?.season, round: href?.searchParams.get("round") })
-          : link("score", { id, live: state === "live" ? 1 : undefined })
+          : link("score", { id, live: state === "live" ? 1 : undefined, a:m.homeMemCode,b:m.awayMemCode })
         : m.event ? link("event", { id: m.event.id }) : undefined;
       return {
         title: join(m.event && leagueName(m.event.league), m.round), subtitle: m.event?.title, at: kst(m.at),
@@ -118,7 +120,7 @@ export async function schedule(q: Params): Promise<Page> {
   sections.push({ title: "Events on this day", rows: events.map(e => ({ title: e.title, subtitle: e.venue, to: link("event", { id: e.id }) })) });
   return { title: "Daily schedule", subtitle: "Dates in Korea · Times in your time zone", partial: board.partial,
     filters: [filter("league","Circuit",league,options), filter("day", "Day", date, [])], sections,
-    actions: [{ title: "UMB schedule", to: "calendar?league=UMB" }], refresh: date === kstDay() ? 90 : undefined };
+    actions: [{ title: "UMB schedule", to: "world-schedule" }], refresh: date === kstDay() ? 90 : undefined };
 }
 
 export async function event(q: Params): Promise<Page> {
@@ -169,7 +171,10 @@ export async function event(q: Params): Promise<Page> {
 }
 
 export async function worldEvent(q: Params): Promise<Page> {
-  const { reachable, tournament: t, matches } = await getUmbTournamentMatches(Number(q.id));
+  const { reachable, selectedTournament: t, matches, tournaments } = await getUmbScheduleData(
+    q.id ? Number(q.id) : undefined, {includeLiveTables:false});
+  if (q.id && t?.gameNo !== Number(q.id)) return {title:"UMB event", sections:[], partial:!reachable,
+    empty:"This event is unavailable."};
   const days = [opt("all","All days"), ...Array.from(new Set(matches.map(m => m.datetime.slice(0,10))))
     .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().map(d => opt(d, fmtDate(d)))];
   const stages = [opt("all","All stages"), ...Array.from(new Set(matches.map(m => m.stageName).filter(Boolean))).map(s => opt(s,s))];
@@ -180,10 +185,16 @@ export async function worldEvent(q: Params): Promise<Page> {
   const selected = matches.filter(m => (day === "all" || m.datetime.startsWith(day)) && (stage === "all" || m.stageName === stage)
     && (country === "all" || m.players.some(p => p.nationality === country)));
   const sections: Section[] = [];
-  for (const name of new Set(selected.map(m => m.stageName))) {
+  const grouped = [...new Set(selected.map(m => m.stageName))];
+  if (t?.status === "FINISHED") grouped.reverse();
+  for (const name of grouped) {
     sections.push({ title: name || "Matches", rows: selected.filter(m => m.stageName === name).map(worldRow) });
   }
   return { title: t?.titleEn || t?.titleKo || "UMB event", subtitle: t ? join(t.cityEn,t.countryCode,fmtRange(t.startDate,t.endDate)) : undefined,
-    partial: !reachable, sections, filters: [filter("day","Day",day,days),filter("stage","Stage",stage,stages),filter("country","Country",country,countries)],
+    venueTimeZone:t?.venueTimeZone,
+    partial: !reachable, sections, filters: [
+      filter("day","Day",day,days),filter("stage","Stage",stage,stages),filter("country","Country",country,countries),
+      ...(t ? [filter("id","Tournament",str(t.gameNo),tournaments.map(event => opt(event.gameNo,event.titleEn || event.titleKo)),["day","stage","country"])] : []),
+    ],
     refresh: t?.status === "PLAYING" ? 60 : undefined };
 }

@@ -22,7 +22,7 @@ export type Section = {
 };
 export type Page = {
   title: string; subtitle?: string; image?: string | null; filters?: Filter[]; actions?: Link[];
-  sections: Section[]; hero?: Side[]; partial?: boolean; empty?: string; refresh?: number;
+  sections: Section[]; hero?: Side[]; partial?: boolean; empty?: string; refresh?: number; venueTimeZone?: string | null;
 };
 
 export const str = (value: unknown) => String(value ?? "").trim();

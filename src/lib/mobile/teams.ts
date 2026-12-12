@@ -3,6 +3,7 @@ import { getBoutInnings, getFixtureBouts, getRoundFixtures, FIXTURES_IN_PLAY_TTL
 import { getPlayerNameIndex, getTeamBoard, resolveKoreanName, resolveOfficialTeamPlayer, resolvePlayerCode, englishRoundStatus } from "@/lib/pba/service";
 import { matchMatrix, normalizeTeam, normalizeTeamPlayer, normalizeTeamProfile } from "@/lib/normalize";
 import { eventArtUrl } from "@/lib/event-art";
+import { matchRosterPlayer, matchTeamByNameOrLogo } from "@/lib/team-links";
 import { fmtRange } from "@/lib/format";
 import { avg, comp, facts, filter, join, kst, link, metric, opt, pba, pct, pick, str, type Params, type Page, type Section } from "./presentation";
 
@@ -106,10 +107,11 @@ export async function teams(q: Params): Promise<Page> {
     }) });
   }
   if (view === "fixtures" || view === "club") {
-    const rows = fixtures.filter(f => !club || f.home.clubCode === club || f.away.clubCode === club);
+    const rows = fixtures.filter(f => !club || f.home.clubCode === club || f.away.clubCode === club)
+      .sort((a,b) => (a.playedAt || "").localeCompare(b.playedAt || ""));
     sections.push({ title:"Round fixtures", rows:rows.map(f => ({
       title:f.played ? "Result" : "Fixture", at:kst(f.playedAt),
-      sides:[f.home,f.away].map(s => ({ name:name(s.clubCode,s.name),score:str(s.sets),winner:s.won,
+      sides:[f.home,f.away].map(s => ({ name:name(s.clubCode,s.name),score:f.played ? str(s.sets) : "",winner:s.won,
         note:s.average ? "AVG " + avg(s.average) : undefined })),
       to:f.gameNo ? link("fixture",{season, round:roundCode,id:f.gameNo}) : undefined,
     })) });
@@ -128,10 +130,21 @@ export async function fixture(q: Params): Promise<Page> {
   ]);
   if (!match) return { title:"Team fixture",sections:[],empty:"No games published for this fixture." };
   const game = roundGames.find(g => g.gameNo === q.id);
-  const clubs = new Map(board.standings.map(normalizeTeam).map(t=>[t.code,t.name]));
+  const standings = board.standings.map(normalizeTeam);
   const names = getPlayerNameIndex();
+  const clubs = [match.homeName,match.awayName].map((n,i) => {
+    const code = (i ? game?.away : game?.home)?.clubCode;
+    return standings.find(t => t.code === code) ?? matchTeamByNameOrLogo(standings,n,i ? match.awayLogo : match.homeLogo);
+  });
+  const players = board.players.map(normalizeTeamPlayer).map(p => resolveOfficialTeamPlayer(p,names))
+    .filter(p => p.code).map(p => ({ code:p.code,name:p.name,nameEn:p.nameEn,team:p.teamCode,rawKo:p.raw.이름 || p.raw.외국이름 }));
+  const roster = clubs.map(club => players.filter(p => p.team === club?.code));
+  const player = (n:string,i:number) => {
+    const found = matchRosterPlayer(n,roster[i]) ?? matchRosterPlayer(n,players);
+    return { title:found?.name || resolveKoreanName(n,names), player:pba(found?.code || resolvePlayerCode(n)) };
+  };
   const hero = [match.homeName,match.awayName].map((n,i) => ({
-    name:clubs.get((i ? game?.away.clubCode : game?.home.clubCode) ?? "") || n, score:str(i ? match.awaySets : match.homeSets),
+    name:clubs[i]?.name || n, score:str(i ? match.awaySets : match.homeSets), winner:(i ? game?.away : game?.home)?.won,
     note:"AVG " + avg(i ? match.awayAverage : match.homeAverage),
     photo:eventArtUrl(i ? match.awayLogo : match.homeLogo,128),
   }));
@@ -139,20 +152,21 @@ export async function fixture(q: Params): Promise<Page> {
   const chosen = pick(opts,q.set);
   const bout = match.bouts.find(b => str(b.setNo) === chosen?.value);
   const sections: Section[] = [{ title:"Games", rows:match.bouts.map(b => ({
-    title:join("Game " + b.setNo,b.format),at:kst(b.playedAt),
-    sides:b.sides.map(s => ({ name:s.names.map(n => resolveKoreanName(n,names)).join(" / ") || "TBD",score:str(s.points),
+    title:join("Game " + b.setNo,b.format?.replace(/^GP(9|11|15)$/, "Race to $1")),at:kst(b.playedAt),
+    sides:b.sides.map((s,i) => ({ name:s.names.map(n => player(n,i).title).join(" / ") || "TBD",score:str(s.points),
       winner:s.won, note:join("AVG " + avg(s.average),"HR " + metric(s.highRun), metric(s.innings) + " inn") })),
     to:link("fixture",{season,round:roundCode,id:q.id,set:b.setNo}),
   })) }];
   if (bout) {
     const innings = await getBoutInnings(bout.tgCode);
     sections.push({ title:"Game " + bout.setNo + " · Players",rows:bout.sides.flatMap((s,i) =>
-      s.names.map(n => ({title:resolveKoreanName(n,names),player:pba(resolvePlayerCode(n)),subtitle:hero[i]?.name}))) });
+      s.names.map(n => ({...player(n,i),subtitle:hero[i]?.name}))) });
     if (innings) sections.push({ title:"Game " + bout.setNo + " · Innings",kind:"innings",labels:hero.map(p=>p.name),
       rows:innings.rows.map(r => ({ ...comp(str(r.inning),r.sides[0]?.total,r.sides[1]?.total),
         note:r.sides.map(s=>s ? "+" + s.score : "–").join("  /  ") })) });
   }
-  return { title:"Team fixture",subtitle:join("Round " + round.라운드,game?.playedAt),hero,sections,
+  return { title:"Team fixture",subtitle:join("Round " + round.라운드,game?.playedAt ? game.playedAt + " KST" : ""),hero,sections,
     filters:chosen ? [filter("set","Innings",chosen.value,opts)] : [],
-    actions:[{title:"All fixtures",to:link("teams",{view:"fixtures",season,round:roundCode})}] };
+    actions:[{title:"All fixtures",to:link("teams",{view:"fixtures",season,round:roundCode})}],
+    refresh:round.진행상황 === "진행중" && !game?.played ? 30 : undefined };
 }

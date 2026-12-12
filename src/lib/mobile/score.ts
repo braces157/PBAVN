@@ -1,6 +1,6 @@
 import { getScorecard, getSetInnings, IN_PLAY } from "@/lib/pba/scoreboard";
 import { analyseSet, compareTotals, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
-import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "@/lib/pba/service";
+import { getPlayerNameIndex, resolveKoreanName, resolveMatchPlayerCodes } from "@/lib/pba/service";
 import { getUmbLiveFeed, getUmbMatchRecord, getUmbTournamentMatches } from "@/lib/umb/service";
 import { soopStreamUrl, soopVodUrl, isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
 import { getLiveFeed } from "@/lib/pba/live";
@@ -15,29 +15,37 @@ export async function score(q: Params): Promise<Page> {
   const summary = summariseMatch(sets);
   const points = isSingleGamePointsMatch(sets);
   const names = getPlayerNameIndex();
-  const people = sets[0].sides.map((s,i) => ({
-    name: resolveKoreanName(s.name, names) || "Player " + (i + 1), player: pba(resolvePlayerCode(s.name)),
-    score: str((points ? summary.totalPoints : summary.setsWon)[i]),
-    note: "AVG " + avg(summary.average[i]),
-  }));
-  const labels = people.map(p => p.name);
   const setOptions = sets.map(s => opt(s.setNo,"Set " + s.setNo));
   const chosen = pick(setOptions, q.set ?? setOptions.at(-1)?.value);
   const raw = card.sets.find(s => str(s.setNo) === chosen.value)!;
-  const innings = await getSetInnings(raw.pcgmCode, ttl);
+  // A draw carries the actual member codes. A terminal-only link may only have initials.
+  const entrants = [q.a,q.b].map(code => pba(code) ? code : undefined);
+  const [innings,codes] = await Promise.all([
+    getSetInnings(raw.pcgmCode, ttl),
+    entrants.every(Boolean) ? entrants : resolveMatchPlayerCodes(sets[0].sides.map(s => s.name)),
+  ]);
+  const totals = compareTotals(card.totals);
+  const result = totals.find(r => r.label === "Result");
+  const scores = points ? summary.totalPoints : summary.setsWon;
+  const people = sets[0].sides.map((s,i) => ({
+    name: resolveKoreanName(s.name, names) || "Player " + (i + 1), player: pba(entrants[i] || codes[i]),
+    score: str(scores[i]), winner:!live && (result ? (i ? result.right : result.left) === "Win" : scores[i] > scores[1-i]),
+    note: "AVG " + avg(summary.average[i]),
+  }));
+  const labels = people.map(p => p.name);
   const set = analyseSet(raw, innings);
   const sections: Section[] = [
     { title: points ? "Race to " + sets[0].target : "Set scores", rows: sets.map(s => ({
       title: "Set " + s.setNo, subtitle: s.target ? "Race to " + s.target : undefined,
       sides: s.sides.map((p,i) => ({ name: labels[i] || p.name, winner: p.won, score: str(p.points),
         note: join(p.innings + " inn", "AVG " + avg(p.average), p.highRun != null ? "HR " + p.highRun : "", p.broke ? "Break" : "") })),
-      to: link("score", { id: q.id, live: q.live, set: s.setNo }),
+      to: link("score", { id: q.id, live: q.live, a:entrants[0], b:entrants[1], set: s.setNo }),
     })) },
     { title: "Match totals", kind: "compare", labels, rows: [
       comp("Points", summary.totalPoints[0], summary.totalPoints[1]),
       comp("Innings", summary.totalInnings[0], summary.totalInnings[1]),
       comp("Average", avg(summary.average[0]), avg(summary.average[1])),
-      ...compareTotals(card.totals).filter(r => !["Points", "Innings", "Average"].includes(r.label))
+      ...totals.filter(r => !/^(point|inning|set)s?$|^(average|avg|set score|sets won)$/i.test(r.label))
         .map(r => comp(r.label, r.left, r.right)),
     ] },
   ];
@@ -53,7 +61,9 @@ export async function score(q: Params): Promise<Page> {
     caption: "Cumulative score after each visit",
     rows: innings.rows.map(r => ({ ...comp(str(r.inning), r.sides[0]?.total,r.sides[1]?.total),
       note: r.sides.map(s => s ? "+" + (s.onePoint + 2*s.twoPoint) : "–").join("  /  ") })) });
+  const [first,second] = people.map(p => p.player?.slice(4));
   return { title: "Scorecard", subtitle: join(points ? "Points" : "Sets won", summary.playedOn, live ? "Live" : ""),
+    actions:first && second && first !== second ? [{title:"Head to head",to:link("compare",{a:first,b:second})}] : [],
     hero: people, sections, filters: [filter("set","Innings",chosen.value,setOptions)], refresh: live ? 15 : undefined };
 }
 

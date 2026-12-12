@@ -31,15 +31,25 @@ if (process.env.PBA_OFFLINE !== "1") {
   }
   const event = await get("event?id=tour2026051309394944");
   const final = event.sections.find(s => s.title === "Final")?.rows[0];
-  assert.equal(final?.to,"score?id=99929");
+  assert.equal(final?.to,"score?id=99929&a=M0022049&b=M0024073");
   const result = await get(final.to);
   assert.deepEqual(result.hero.map(p => p.score),["4","2"]);
+  assert.deepEqual(result.hero.map(p => p.player),["pba:M0022049","pba:M0024073"]);
   assert.ok(result.sections.some(s => s.kind === "innings"));
+  const set = await get(result.sections[0].rows[0].to);
+  assert.ok(set.sections.some(s => s.title === "Set 1 · Innings"));
+  const schedule = await get("world-schedule?id=221&country=VIE");
+  assert.ok(schedule.sections.length && schedule.sections.every(s => s.rows.every(r=>r.sides.some(p=>p.nation==="VIE"))));
+  const teamDay = await get("schedule?day=2026-11-06&league=TLG");
+  assert.ok(teamDay.sections.flatMap(s=>s.rows).some(r=>r.to?.includes("round=94")));
   const world = await get("world-score?id=24003&game=221");
   assert.deepEqual(world.hero.map(p => p.score),["50","47"]);
   assert.ok(world.sections.some(s => s.kind === "innings"));
   const fixtures = await get("teams?season=2026&round=94&view=fixtures");
+  const times = fixtures.sections[0].rows.map(r => r.at);
+  assert.deepEqual(times,[...times].sort());
   const detail = await get(fixtures.sections[0].rows[0].to);
   assert.ok(detail.sections.some(s => s.title === "Games"));
+  assert.ok(detail.sections.find(s=>s.title.endsWith("Players")).rows.some(r=>r.player));
 }
 console.log("Mobile contract checks passed.");
