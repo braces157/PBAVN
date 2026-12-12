@@ -5,6 +5,9 @@ import { kstDay, shiftIsoDay } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 export interface UpcomingLite {
+  circuit?: string;
+  eventId?: string;
+  eventTitle?: string;
   day: "today" | "tomorrow";
   iso: string;
   clock: string;
@@ -33,6 +36,7 @@ async function buildUpcomingJson(today: string): Promise<string> {
       .map((m) => ({
         day,
         iso,
+        ...(m.event ? { circuit: m.event.league, eventId: m.event.id, eventTitle: m.event.title } : {}),
         clock: m.clock ?? "",
         round: m.round,
         href:
