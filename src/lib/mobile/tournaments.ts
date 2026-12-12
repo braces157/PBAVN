@@ -6,7 +6,7 @@ import { getPlayerNameIndex, resolveKoreanName } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
 import { getUmbScheduleData, getUmbTournaments } from "@/lib/umb/service";
 import type { UmbMatch } from "@/lib/umb/types";
-import { isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
+import { describeUmbStage, isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
 import { leagueName, normalizeEvent } from "@/lib/normalize";
 import { cleanPlayerName, fmtDate, fmtRange, isoDay, kstDay, parseIsoDay } from "@/lib/format";
 import { avg, cash, facts, filter, join, kst, leagues, link, metric, opt, pba, pick, seasonFor, str, umb, type Page, type Params, type Row, type Section } from "./presentation";
@@ -23,7 +23,8 @@ export function bracketRow(m: BracketMatch | TourMatch): Row {
     title: join(m.round, "table" in m && m.table ? "Table " + m.table : "", live ? "Live" : ""),
     subtitle: history ? m.tourTitle : undefined,
     at: kst(m.scheduledAt),
-    note: !kst(m.scheduledAt) ? join(history ? m.tourStartDate : "", m.scheduledAt ? m.scheduledAt + " KST" : "") : undefined,
+    note: !kst(m.scheduledAt) ? join(history && m.tourStartDate ? "Event started " + fmtDate(m.tourStartDate) : "",
+      m.scheduledAt ? m.scheduledAt + " KST" : "") : undefined,
     sides: m.sides.map(s => ({
       name: resolveKoreanName(s.name, names) || "TBD", player: pba(s.memCode),
       score: played ? str(s.sets) : "", winner: s.won, note: matchMeta(s.average, s.highRun),
@@ -33,11 +34,18 @@ export function bracketRow(m: BracketMatch | TourMatch): Row {
   };
 }
 
+function worldStage(name: string) {
+  const stage = describeUmbStage("",name);
+  const labels: Record<string,string> = { SF:"Semi-final", QF:"Quarter-final", "FINAL-16":"Round of 16", L32:"Round of 32" };
+  return labels[stage.key] ?? stage.label;
+}
+
 export function worldRow(m: UmbMatch): Row {
   const finished = isMatchFinished(m);
   const live = isMatchLive(m);
   return {
-    title: join(m.stageName, m.groupName, m.tableNo > 0 ? "Table " + m.tableNo : "", live ? "Live" : ""),
+    title: join(worldStage(m.stageName), m.groupName && m.stageType !== "FINALS" ? "Group " + m.groupName : "",
+      m.tableNo > 0 ? "Table " + m.tableNo : "", live ? "Live" : ""),
     at: m.kickoffIso,
     note: !m.kickoffIso ? m.datetime : undefined,
     sides: m.players.map(p => ({
@@ -177,7 +185,7 @@ export async function worldEvent(q: Params): Promise<Page> {
     empty:"This event is unavailable."};
   const days = [opt("all","All days"), ...Array.from(new Set(matches.map(m => m.datetime.slice(0,10))))
     .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().map(d => opt(d, fmtDate(d)))];
-  const stages = [opt("all","All stages"), ...Array.from(new Set(matches.map(m => m.stageName).filter(Boolean))).map(s => opt(s,s))];
+  const stages = [opt("all","All stages"), ...Array.from(new Set(matches.map(m => m.stageName).filter(Boolean))).map(s => opt(s,worldStage(s)))];
   const countries = [opt("all","All countries"), ...Array.from(new Set(matches.flatMap(m => m.players.map(p => p.nationality).filter(Boolean)))).sort().map(c => opt(c,c))];
   const day = pick(days,q.day).value;
   const stage = pick(stages,q.stage).value;
@@ -188,7 +196,7 @@ export async function worldEvent(q: Params): Promise<Page> {
   const grouped = [...new Set(selected.map(m => m.stageName))];
   if (t?.status === "FINISHED") grouped.reverse();
   for (const name of grouped) {
-    sections.push({ title: name || "Matches", rows: selected.filter(m => m.stageName === name).map(worldRow) });
+    sections.push({ title: worldStage(name), rows: selected.filter(m => m.stageName === name).map(worldRow) });
   }
   return { title: t?.titleEn || t?.titleKo || "UMB event", subtitle: t ? join(t.cityEn,t.countryCode,fmtRange(t.startDate,t.endDate)) : undefined,
     venueTimeZone:t?.venueTimeZone,

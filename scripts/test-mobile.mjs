@@ -39,6 +39,7 @@ if (process.env.PBA_OFFLINE !== "1") {
   const set = await get(result.sections[0].rows[0].to);
   assert.ok(set.sections.some(s => s.title === "Set 1 · Innings"));
   const schedule = await get("world-schedule?id=221&country=VIE");
+  assert.equal(schedule.sections[0].title,"Final");
   assert.ok(schedule.sections.length && schedule.sections.every(s => s.rows.every(r=>r.sides.some(p=>p.nation==="VIE"))));
   const teamDay = await get("schedule?day=2026-11-06&league=TLG");
   assert.ok(teamDay.sections.flatMap(s=>s.rows).some(r=>r.to?.includes("round=94")));
@@ -51,5 +52,10 @@ if (process.env.PBA_OFFLINE !== "1") {
   const detail = await get(fixtures.sections[0].rows[0].to);
   assert.ok(detail.sections.some(s => s.title === "Games"));
   assert.ok(detail.sections.find(s=>s.title.endsWith("Players")).rows.some(r=>r.player));
+  const history = await get("athlete?id=M0022049&season=2026&view=history");
+  assert.ok(history.sections[0].rows.some(r=>r.to?.startsWith("score?id=99929")));
+  const athlete = await get("athlete?id=M0017113&season=2026");
+  const stops = athlete.sections.find(s=>s.title==="Tour results");
+  assert.ok(stops?.rows.length && stops.rows.every(r => r.subtitle !== "0 W · 0 L"));
 }
 console.log("Mobile contract checks passed.");

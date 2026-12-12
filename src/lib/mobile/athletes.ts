@@ -1,7 +1,7 @@
 import { getHeadToHead, getPlayerCareerRank, getPlayerChampionships, getPlayerSeasonRank, getPlayerSeasonStats, getPlayerTourStats } from "@/lib/pba/api";
 import type { RawHeadToHead } from "@/lib/pba/types";
 import { aggregateH2H } from "@/lib/pba/head-to-head";
-import { getPlayerCached, getPlayerMatchHistory, getPlayerTeamClub, getSeasonCircuitRanks } from "@/lib/pba/service";
+import { getPlayerCached, getPlayerMatchHistory, getPlayerTeamClub, getSeasonCircuitRanks, translateKoreanTourTitle } from "@/lib/pba/service";
 import { getUmbPlayerProfile } from "@/lib/umb/service";
 import { findUmbPlayerInIndex } from "@/lib/umb/player-index";
 import { leagueName, normalizePlayer, normalizePlayerStat, statLeagueCode, type PlayerStatLine } from "@/lib/normalize";
@@ -83,8 +83,10 @@ export async function athlete(q: Params): Promise<Page> {
   }
   sections.push({ title: "Tour results", rows: tours.map(t => {
     const s = normalizePlayerStat(t);
-    return { title: t.TourTitleEn || t.TourTitle || "Tour " + t.TourCode, subtitle: record(s.wins,s.losses),
-      note: join("High run " + s.highRun, cash(t.상금)), value: avg(s.average), detail: "average",
+    return { title: translateKoreanTourTitle(t.TourTitleEn || t.TourTitle) || "Tour " + t.TourCode,
+      subtitle: join(s.matches ? s.matches + " matches" : "", t.하이런 != null ? "HR " + s.highRun : "", cash(t.상금)),
+      note: join(t.뱅크샷비율 != null ? "Bank " + pct(s.bankShotRate) : "", t.공격성공률 != null ? "Attack " + pct(s.attackRate) : ""),
+      value: avg(t.에버리지), detail: "average",
       to: t.TourCode ? link("rankings",{ league: pbaType, season, tour: t.TourCode }) : undefined };
   }) }, { title: "Championships", rows: titles.map(t => ({ title: t.TourTitleEn || t.TourTitle, subtitle: t.SeasonTitle })) });
   return { title: "Player statistics", hero, actions, sections, filters: [seasonFilter] };
