@@ -43,6 +43,11 @@ if (process.env.PBA_OFFLINE !== "1") {
   assert.ok(schedule.sections.length && schedule.sections.every(s => s.rows.every(r=>r.sides.some(p=>p.nation==="VIE"))));
   const teamDay = await get("schedule?day=2026-11-06&league=TLG");
   assert.ok(teamDay.sections.flatMap(s=>s.rows).some(r=>r.to?.includes("round=94")));
+  const day = await get("schedule?day=2026-12-12");
+  const winner = day.sections.flatMap(s=>s.rows).find(r=>r.result?.href==="/matches/99929");
+  assert.equal(winner.result.circuit,"LPBA1");
+  assert.equal(winner.sides[0].score,"4");
+  assert.ok(winner.sides[0].average>0);
   const world = await get("world-score?id=24003&game=221");
   assert.deepEqual(world.hero.map(p => p.score),["50","47"]);
   assert.ok(world.sections.some(s => s.kind === "innings"));

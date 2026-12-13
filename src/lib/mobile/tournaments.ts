@@ -118,9 +118,13 @@ export async function schedule(q: Params): Promise<Page> {
         : m.event ? link("event", { id: m.event.id }) : undefined;
       return {
         title: join(m.event && leagueName(m.event.league), m.round), subtitle: m.event?.title, at: kst(m.at),
+        result:state === "final" && m.event && m.href
+          ? {circuit:m.event.league,round:m.round,href:m.href} : undefined,
         sides: [
-          { name: m.home, nation: m.homeNation, player: pba(m.homeMemCode), winner: m.homeWon, score: str(m.homeSets), note: matchMeta(m.homeAverage, m.homeHighRun) },
-          { name: m.away, nation: m.awayNation, player: pba(m.awayMemCode), winner: m.awayWon, score: str(m.awaySets), note: matchMeta(m.awayAverage, m.awayHighRun) },
+          { name: m.home, nation: m.homeNation, player: pba(m.homeMemCode), winner: m.homeWon, score: str(m.homeSets),
+            average:m.homeAverage, highRun:m.homeHighRun, note: matchMeta(m.homeAverage, m.homeHighRun) },
+          { name: m.away, nation: m.awayNation, player: pba(m.awayMemCode), winner: m.awayWon, score: str(m.awaySets),
+            average:m.awayAverage, highRun:m.awayHighRun, note: matchMeta(m.awayAverage, m.awayHighRun) },
         ], to,
       };
     }),

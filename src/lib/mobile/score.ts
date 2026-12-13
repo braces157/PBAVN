@@ -62,7 +62,9 @@ export async function score(q: Params): Promise<Page> {
     rows: innings.rows.map(r => ({ ...comp(str(r.inning), r.sides[0]?.total,r.sides[1]?.total),
       note: r.sides.map(s => s ? "+" + (s.onePoint + 2*s.twoPoint) : "–").join("  /  ") })) });
   const [first,second] = people.map(p => p.player?.slice(4));
-  return { title: "Scorecard", subtitle: join(points ? "Points" : "Sets won", summary.playedOn, live ? "Live" : ""),
+  const date = summary.playedOn?.replace(/^(\d{2})-(\d{2})$/,(_,month,day) =>
+    Number(day) + " " + new Intl.DateTimeFormat("en-GB",{month:"short",timeZone:"UTC"}).format(Date.UTC(2000,Number(month)-1,1)));
+  return { title: "Scorecard", subtitle: join(points ? "Points" : "Sets won", date, live ? "Live" : ""),
     actions:first && second && first !== second ? [{title:"Head to head",to:link("compare",{a:first,b:second})}] : [],
     hero: people, sections, filters: [filter("set","Innings",chosen.value,setOptions)], refresh: live ? 15 : undefined };
 }

@@ -10,11 +10,13 @@ export type Filter = { key: string; label: string; value: string; options: Choic
 export type Side = {
   name: string; score?: string; player?: string; nation?: string | null;
   photo?: string | null; winner?: boolean; note?: string;
+  average?: number | null; highRun?: number | null;
 };
 export type Row = {
   title: string; subtitle?: string; note?: string; to?: string; rank?: number;
   value?: string; detail?: string; nation?: string | null; photo?: string | null; player?: string;
   sides?: Side[]; at?: string | null; left?: string; right?: string; image?: string | null;
+  result?: { circuit:string; round:string; href:string };
 };
 export type Section = {
   title: string; caption?: string; rows: Row[]; kind?: "rank" | "facts" | "story" | "compare" | "innings";

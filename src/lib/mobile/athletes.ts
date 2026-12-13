@@ -84,7 +84,8 @@ export async function athlete(q: Params): Promise<Page> {
   sections.push({ title: "Tour results", rows: tours.map(t => {
     const s = normalizePlayerStat(t);
     return { title: translateKoreanTourTitle(t.TourTitleEn || t.TourTitle) || "Tour " + t.TourCode,
-      subtitle: join(s.matches ? s.matches + " matches" : "", t.하이런 != null ? "HR " + s.highRun : "", cash(t.상금)),
+      subtitle: join(s.matches ? s.matches + (s.matches === 1 ? " match" : " matches") : "",
+        t.하이런 != null ? "HR " + s.highRun : "", cash(t.상금)),
       note: join(t.뱅크샷비율 != null ? "Bank " + pct(s.bankShotRate) : "", t.공격성공률 != null ? "Attack " + pct(s.attackRate) : ""),
       value: avg(t.에버리지), detail: "average",
       to: t.TourCode ? link("rankings",{ league: pbaType, season, tour: t.TourCode }) : undefined };
