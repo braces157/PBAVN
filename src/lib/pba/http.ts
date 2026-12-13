@@ -62,12 +62,19 @@ const ALLOWED_UPSTREAM_HOSTS = new Set([
 
 function assertAllowedUpstream(url: string): URL {
   const parsed = new URL(url);
+  if (parsed.username || parsed.password) {
+    throw new Error("PBA_UPSTREAM_CREDENTIALS_DISALLOWED");
+  }
   const host = parsed.hostname.toLowerCase();
   if (!ALLOWED_UPSTREAM_HOSTS.has(host)) {
     throw new Error(`PBA_UPSTREAM_DISALLOWED_HOST_${host}`);
   }
   if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && host === "team.pbatour.org")) {
     throw new Error(`PBA_UPSTREAM_DISALLOWED_PROTOCOL_${parsed.protocol}`);
+  }
+  const expectedPort = parsed.protocol === "https:" ? "443" : "80";
+  if (parsed.port && parsed.port !== expectedPort) {
+    throw new Error(`PBA_UPSTREAM_DISALLOWED_PORT_${parsed.port}`);
   }
   return parsed;
 }

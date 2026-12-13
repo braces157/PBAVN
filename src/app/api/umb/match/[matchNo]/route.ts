@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUmbMatchRecord } from "@/lib/umb/service";
+import { allowFreshBypass, hasSafeQueryShape } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,12 @@ export async function GET(
   }
 
   const { searchParams } = new URL(request.url);
-  const fresh = searchParams.get("fresh") === "1";
+  if (!hasSafeQueryShape(searchParams, { maxEntries: 4, maxKeyLength: 16, maxValueLength: 32 })) {
+    return NextResponse.json({ error: "Invalid query" }, { status: 400 });
+  }
+
+  const requestedFresh = searchParams.get("fresh") === "1";
+  const fresh = requestedFresh && allowFreshBypass(`umb-match:${matchNo}`, 5_000);
   const result = await getUmbMatchRecord(matchNo, { fresh, shortCache: fresh });
 
   if (result.reachable && !result.record) {

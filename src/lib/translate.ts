@@ -11,9 +11,38 @@ const MEMORY_CACHE_LIMIT = 2000;
 const REQUEST_TIMEOUT_MS = 6_000;
 const COOLDOWN_MS = 120_000; // 2 minutes on 429/quota
 
+const ALLOWED_TRANSLATE_HOSTS = new Set([
+  "translate.googleapis.com",
+  "simplytranslate.org",
+  "api.mymemory.translated.net",
+  "translation.googleapis.com",
+  "api-free.deepl.com",
+  "api.deepl.com",
+  "generativelanguage.googleapis.com",
+]);
+
+function assertAllowedTranslateUrl(url: string): URL {
+  const parsed = new URL(url);
+  if (parsed.username || parsed.password) {
+    throw new Error("TRANSLATE_CREDENTIALS_DISALLOWED");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`TRANSLATE_DISALLOWED_PROTOCOL_${parsed.protocol}`);
+  }
+  if (parsed.port && parsed.port !== "443") {
+    throw new Error(`TRANSLATE_DISALLOWED_PORT_${parsed.port}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (!ALLOWED_TRANSLATE_HOSTS.has(host)) {
+    throw new Error(`TRANSLATE_DISALLOWED_HOST_${host}`);
+  }
+  return parsed;
+}
+
 const translateAgent = new HttpsAgent({
   keepAlive: true,
   maxSockets: 4,
+  rejectUnauthorized: true,
 });
 
 const memoryCache = new Map<string, { value: string; expires: number }>();
@@ -60,7 +89,13 @@ function httpsJsonRequest(
   options: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string } = {},
 ): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const target = new URL(url);
+    let target: URL;
+    try {
+      target = assertAllowedTranslateUrl(url);
+    } catch (err) {
+      reject(err);
+      return;
+    }
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
 

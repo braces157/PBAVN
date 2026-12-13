@@ -44,6 +44,7 @@ import {
   type NextFixture,
 } from "@/components/domain/now-next";
 import { groupFixturesByMatchday } from "@/lib/team-fixtures";
+import { isValidSeqId } from "@/lib/security";
 
 export const revalidate = 300;
 
@@ -64,6 +65,7 @@ function detailCalendarEntry(detail: RawTournamentDetail, seq: string): Calendar
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { seq } = await params;
+  if (!isValidSeqId(seq)) return { title: "Event not found" };
   const entry = calendarEvent(seq);
   if (!entry) {
     const detail = await loadDetail(seq);
@@ -91,6 +93,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function EventPage({ params, searchParams }: PageProps) {
   const [{ seq }, search] = await Promise.all([params, searchParams]);
+  if (!isValidSeqId(seq)) notFound();
 
   const calendarMatch = calendarEvent(seq);
   const { detail, liveFeedMaybe, initFailures } = await trackFailures(async () => {

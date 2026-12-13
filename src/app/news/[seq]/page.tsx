@@ -19,6 +19,7 @@ import {
   splitNewsHeadline,
 } from "@/lib/news";
 import { circuitTone } from "@/lib/circuit-tone";
+import { isValidSeqId } from "@/lib/security";
 import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
 
 export const revalidate = 900;
@@ -40,6 +41,7 @@ const loadArticle = cache(async (seq: string) => {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { seq } = await params;
+  if (!isValidSeqId(seq)) return { title: "Article not found" };
   const loaded = await loadArticle(seq);
   if (!loaded) return { title: "Article not found" };
 
@@ -79,6 +81,7 @@ function displayKicker(kicker: string | null, tagLabel: string): string | null {
 
 export default async function ArticlePage({ params }: PageProps) {
   const { seq } = await params;
+  if (!isValidSeqId(seq)) notFound();
   const { loaded, recent, failures } = await trackFailures(async () => {
     const [loaded, recent] = await Promise.all([loadArticle(seq), getPressList(1, 24)]);
     return { loaded, recent, failures: getRequestFailures() };

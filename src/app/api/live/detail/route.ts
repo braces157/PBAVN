@@ -1,21 +1,27 @@
 import { NextResponse } from "next/server";
 import { IN_PLAY, getScorecard, getSetInnings } from "@/lib/pba/scoreboard";
 import { analyseSet, compareTotals } from "@/lib/match";
+import { allowFreshBypass, hasSafeQueryShape, isValidPstCode } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
+  if (!hasSafeQueryShape(searchParams, { maxEntries: 6, maxKeyLength: 16, maxValueLength: 32 })) {
+    return NextResponse.json({ error: "Invalid query" }, { status: 400 });
+  }
+
   const pstCode = (searchParams.get("pstCode") ?? "").trim();
-  const fresh = searchParams.get("fresh") === "1";
+  const requestedFresh = searchParams.get("fresh") === "1";
   const requestedSetParam = searchParams.get("set");
   const requestedSet =
     requestedSetParam && /^\d{1,2}$/.test(requestedSetParam) ? Number(requestedSetParam) : null;
 
-  if (!/^\d{1,12}$/.test(pstCode)) {
+  if (!isValidPstCode(pstCode)) {
     return NextResponse.json({ error: "Invalid match code" }, { status: 400 });
   }
 
+  const fresh = requestedFresh && allowFreshBypass(`pba-detail:${pstCode}`, 5_000);
   const ttl = fresh ? 0 : IN_PLAY;
   const scorecard = await getScorecard(pstCode, ttl);
   const sets = scorecard.sets;

@@ -1,7 +1,9 @@
 import { ImageResponse } from "next/og";
 import { getPlayerCached } from "@/lib/pba/service";
 import { leagueByCode, normalizePlayer, winRate } from "@/lib/normalize";
+import { isValidMemCode } from "@/lib/security";
 
+export const revalidate = 3600;
 export const alt = "PBA Hub — Player Profile";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -18,8 +20,20 @@ export default async function PlayerOpenGraphImage({
   params: Promise<{ memCode: string }>;
 }) {
   const { memCode } = await params;
+  if (!isValidMemCode(memCode)) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=300, s-maxage=300" },
+    });
+  }
   const raw = await getPlayerCached(memCode).catch(() => null);
-  const player = raw ? normalizePlayer(raw) : null;
+  if (!raw) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=60, s-maxage=300" },
+    });
+  }
+  const player = normalizePlayer(raw);
   const displayName = latinOnly(player?.name, "PBA Player Profile");
   const league = latinOnly(player ? leagueByCode(player.league).name : "PBA Tour", "PBA Tour");
   const division = player?.gender === "F" ? "Women's 3-Cushion" : "Men's 3-Cushion";

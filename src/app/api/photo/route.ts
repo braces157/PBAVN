@@ -13,6 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { fetchBinary, peekBinaryCache } from "@/lib/pba/http";
+import { createConcurrencyGate, hasSafeQueryShape } from "@/lib/security";
 
 export const runtime = "nodejs";
 
@@ -23,11 +24,14 @@ const UPLOAD_SRC =
 /** Snap requested widths to a small allowlist to prevent cache-key explosion. */
 const ALLOWED_WIDTHS = [64, 128, 256, 384, 512, 768, 1200, 1600] as const;
 
+const MAX_SRC_LENGTH = 240;
 const RESULT_CACHE_LIMIT = 800;
+const RESULT_CACHE_MAX_BYTES = 48 * 1024 * 1024;
 const RESULT_TTL_MS = 6 * 60 * 60 * 1000;
 const RESULT_STALE_MS = 24 * 60 * 60 * 1000;
-const NEGATIVE_TTL_MS = 60 * 1000;
-const MAX_INPUT_PIXELS = 25_000_000;
+const NEGATIVE_TTL_MS = 5 * 60 * 1000;
+const MAX_INPUT_PIXELS = 16_000_000;
+const encodeGate = createConcurrencyGate(6);
 
 interface Rendered {
   freshUntil: number;
@@ -37,6 +41,7 @@ interface Rendered {
 }
 
 const rendered = new Map<string, Rendered>();
+let renderedBytes = 0;
 const negativeCache = new Map<string, number>();
 const resolvedCandidateCache = new Map<string, string>();
 const inFlight = new Map<string, Promise<Rendered | null>>();
@@ -59,13 +64,34 @@ function evict<T>(map: Map<string, T>, limit: number, expired: (v: T) => boolean
 
 function storeRendered(key: string, entry: Rendered): void {
   const now = Date.now();
-  evict(rendered, RESULT_CACHE_LIMIT, (v) => v.staleUntil <= now);
+  const prev = rendered.get(key);
+  if (prev) {
+    renderedBytes = Math.max(0, renderedBytes - prev.body.byteLength);
+    rendered.delete(key);
+  }
+  for (const [k, v] of rendered) {
+    if (v.staleUntil <= now) {
+      renderedBytes = Math.max(0, renderedBytes - v.body.byteLength);
+      rendered.delete(k);
+    }
+  }
+  while (
+    rendered.size >= RESULT_CACHE_LIMIT ||
+    (renderedBytes + entry.body.byteLength > RESULT_CACHE_MAX_BYTES && rendered.size > 0)
+  ) {
+    const oldest = rendered.keys().next().value;
+    if (oldest === undefined) break;
+    const oldEntry = rendered.get(oldest);
+    if (oldEntry) renderedBytes = Math.max(0, renderedBytes - oldEntry.body.byteLength);
+    rendered.delete(oldest);
+  }
   rendered.set(key, entry);
+  renderedBytes += entry.body.byteLength;
 }
 
 function storeNegative(key: string): void {
   const now = Date.now();
-  evict(negativeCache, 400, (exp) => exp <= now);
+  evict(negativeCache, 1200, (exp) => exp <= now);
   negativeCache.set(key, now + NEGATIVE_TTL_MS);
 }
 
@@ -76,7 +102,7 @@ const SAFE_IMAGE_HEADERS = {
 
 const HIT_HEADERS = {
   ...SAFE_IMAGE_HEADERS,
-  "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+  "Cache-Control": "public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 function snapWidth(raw: string | null): number {
@@ -118,9 +144,12 @@ function ancestorsOf(path: string): string[] {
 }
 
 async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<Buffer | null> {
+  const release = encodeGate.tryAcquire();
+  if (!release) return null;
   try {
     const { default: sharp } = await getSharp();
-    return await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
+    // `pages: 1` prevents multi-frame animated GIF decompression bombs.
+    return await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 })
       .rotate()
       .resize({ width, withoutEnlargement: true, fit: "inside", kernel: "lanczos3" })
       .webp(
@@ -131,6 +160,8 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
       .toBuffer();
   } catch {
     return null;
+  } finally {
+    release();
   }
 }
 
@@ -215,14 +246,20 @@ async function resolveAndRender(
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  if (!hasSafeQueryShape(params, { maxEntries: 6, maxKeyLength: 16, maxValueLength: MAX_SRC_LENGTH })) {
+    return new NextResponse(null, {
+      status: 400,
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600, s-maxage=3600" },
+    });
+  }
   const src = params.get("src") ?? "";
-  const isPlayer = PLAYER_SRC.test(src);
-  const isUpload = !isPlayer && UPLOAD_SRC.test(src);
+  const isPlayer = src.length <= MAX_SRC_LENGTH && PLAYER_SRC.test(src);
+  const isUpload = !isPlayer && src.length <= MAX_SRC_LENGTH && UPLOAD_SRC.test(src);
 
   if ((!isPlayer && !isUpload) || hasUnsafeSegments(src)) {
     return new NextResponse(null, {
       status: 400,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600" },
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600, s-maxage=3600" },
     });
   }
 
@@ -249,7 +286,7 @@ export async function GET(request: Request) {
   if (negExp && negExp > now) {
     return new NextResponse(null, {
       status: 404,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=60" },
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=60, s-maxage=300" },
     });
   }
 
@@ -264,8 +301,11 @@ export async function GET(request: Request) {
   const result = await pending;
   if (!result) {
     return new NextResponse(null, {
-      status: 503,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "no-store" },
+      status: 404,
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "public, max-age=30, s-maxage=60",
+      },
     });
   }
 

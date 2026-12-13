@@ -23,6 +23,7 @@ import { H2HMeetings, H2HMeetingsSkeleton } from "@/components/domain/h2h-meetin
 import { ShareButton } from "@/components/ui/share-button";
 import type { RawHeadToHead } from "@/lib/pba/types";
 import { aggregateH2H } from "@/lib/pba/head-to-head";
+import { isValidMemCode } from "@/lib/security";
 
 export const revalidate = 900;
 
@@ -62,8 +63,8 @@ function squeezeName(value: string): string {
 const COMPARE_TIER: Record<string, number> = { PBA1: 30, LPBA1: 28, PBA2: 10, PBA3: 4 };
 
 async function resolveCode(code?: string, query?: string): Promise<string | null> {
-  if (code) return code;
-  const term = (query ?? "").trim();
+  if (code) return isValidMemCode(code) ? code : null;
+  const term = (query ?? "").trim().slice(0, 80);
   if (!term) return null;
   const needle = squeezeName(term);
   if (!needle) return null;
@@ -126,9 +127,11 @@ export default async function ComparePage({ searchParams }: PageProps) {
     const sharedType = pbaTypeA === pbaTypeB ? pbaTypeA : null;
 
     const [statA, statB, h2h, pbaSuggestions, lpbaSuggestions] = await Promise.all([
-      codeA ? getPlayerSeasonStats({ memCode: codeA, seasonCode, pbaType: pbaTypeA }) : null,
-      codeB && !isSamePlayer ? getPlayerSeasonStats({ memCode: codeB, seasonCode, pbaType: pbaTypeB }) : null,
-      codeA && codeB && !isSamePlayer && sharedType
+      playerA && codeA ? getPlayerSeasonStats({ memCode: codeA, seasonCode, pbaType: pbaTypeA }) : null,
+      playerB && codeB && !isSamePlayer
+        ? getPlayerSeasonStats({ memCode: codeB, seasonCode, pbaType: pbaTypeB })
+        : null,
+      playerA && playerB && codeA && codeB && !isSamePlayer && sharedType
         ? isAllSeasons
           ? Promise.all(
               seasons.map((s) =>
