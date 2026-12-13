@@ -39,6 +39,7 @@ import { FilterRow } from "@/components/domain/filter-bar";
 import { ProfileMatchHistory, ProfileMatchHistorySkeleton } from "@/components/domain/player-match-history";
 import { TourTrendChart, type TourTrendPoint } from "@/components/domain/tour-trend-chart";
 import { DataStatus } from "@/components/site/data-status";
+import { isValidMemCode } from "@/lib/security";
 import { findUmbPresenceForPbaPlayer } from "@/lib/umb/service";
 import type { UmbMatch, UmbMatchPlayer, UmbPlayerBridge } from "@/lib/umb/types";
 
@@ -51,6 +52,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { memCode } = await params;
+  if (!isValidMemCode(memCode)) return { title: "Player not found" };
   const raw = await getPlayerCached(memCode);
   if (!raw) return { title: "Player not found" };
   const player = normalizePlayer(raw);
@@ -67,6 +69,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PlayerProfilePage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
+  if (!isValidMemCode(memCode)) notFound();
   const { season: seasonParam } = await searchParams;
 
   const [raw, seasons, currentSeason] = await Promise.all([

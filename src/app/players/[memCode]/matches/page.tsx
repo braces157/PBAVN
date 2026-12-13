@@ -11,6 +11,7 @@ import { average, fmtDate, percent } from "@/lib/format";
 import { ArrowLeft, ArrowRight, Trophy } from "lucide-react";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { DataStatus } from "@/components/site/data-status";
+import { isValidMemCode } from "@/lib/security";
 import { EmptyState, Stat, cn } from "@/components/ui/primitives";
 
 export const revalidate = 900;
@@ -42,6 +43,7 @@ function isShootoutMatch(match: TourMatch, memCode: string): boolean {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { memCode } = await params;
+  if (!isValidMemCode(memCode)) return { title: "Match history" };
   const raw = await getPlayerCached(memCode);
   if (!raw) return { title: "Match history" };
   const player = normalizePlayer(raw);
@@ -434,6 +436,7 @@ async function HistorySection({
 
 export default async function PlayerMatchesPage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
+  if (!isValidMemCode(memCode)) notFound();
   const { season: seasonParam, result: resultParam } = await searchParams;
 
   const [raw, seasons, currentSeason] = await Promise.all([

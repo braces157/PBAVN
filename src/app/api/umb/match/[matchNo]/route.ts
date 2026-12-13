@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUmbMatchRecord } from "@/lib/umb/service";
+import { allowFreshBypass, hasSafeQueryShape } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,12 @@ export async function GET(
   }
 
   const { searchParams } = new URL(request.url);
-  const fresh = searchParams.get("fresh") === "1";
+  if (!hasSafeQueryShape(searchParams, { maxEntries: 4, maxKeyLength: 16, maxValueLength: 32 })) {
+    return NextResponse.json({ error: "Invalid query" }, { status: 400 });
+  }
+
+  const requestedFresh = searchParams.get("fresh") === "1";
+  const fresh = requestedFresh && allowFreshBypass(`umb-match:${matchNo}`, 5_000);
   const result = await getUmbMatchRecord(matchNo, { fresh, shortCache: fresh });
 
   if (result.reachable && !result.record) {
@@ -29,7 +35,7 @@ export async function GET(
       {
         status: 404,
         headers: {
-          "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=60",
+          "Cache-Control": requestedFresh ? "no-store" : "public, max-age=0, s-maxage=60",
         },
       },
     );
@@ -44,7 +50,7 @@ export async function GET(
   return NextResponse.json(result, {
     headers: {
       "Cache-Control":
-        !fresh && result.reachable && isCompletedRecord
+        !requestedFresh && result.reachable && isCompletedRecord
           ? "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400"
           : "no-store",
     },

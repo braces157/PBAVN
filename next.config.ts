@@ -6,7 +6,14 @@ function securityHeaders(isDev: boolean) {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+    { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+    { key: "X-DNS-Prefetch-Control", value: "off" },
+    { key: "Origin-Agent-Cluster", value: "?1" },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=()",
+    },
     {
       key: "Strict-Transport-Security",
       value: "max-age=63072000; includeSubDomains",
@@ -25,6 +32,7 @@ function securityHeaders(isDev: boolean) {
         "font-src 'self' data:",
         "connect-src 'self'",
         "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+        ...(!isDev ? ["upgrade-insecure-requests"] : []),
       ].join("; "),
     },
   ];
@@ -36,6 +44,7 @@ const nextConfig = (phase: string): NextConfig => {
     distDir: isDev ? ".next-dev" : ".next",
     reactStrictMode: true,
     poweredByHeader: false,
+    images: { unoptimized: true },
     eslint: { ignoreDuringBuilds: true },
     experimental: {
       // The PBA feeds are large JSON documents; keep them out of client bundles.

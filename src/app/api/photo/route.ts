@@ -12,7 +12,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { fetchBinary, peekBinaryCache } from "@/lib/pba/http";
+import { fetchBinaryResult, peekBinaryCache } from "@/lib/pba/http";
+import { createConcurrencyGate, hasSafeQueryShape } from "@/lib/security";
 
 export const runtime = "nodejs";
 
@@ -23,11 +24,14 @@ const UPLOAD_SRC =
 /** Snap requested widths to a small allowlist to prevent cache-key explosion. */
 const ALLOWED_WIDTHS = [64, 128, 256, 384, 512, 768, 1200, 1600] as const;
 
+const MAX_SRC_LENGTH = 240;
 const RESULT_CACHE_LIMIT = 800;
+const RESULT_CACHE_MAX_BYTES = 48 * 1024 * 1024;
 const RESULT_TTL_MS = 6 * 60 * 60 * 1000;
 const RESULT_STALE_MS = 24 * 60 * 60 * 1000;
-const NEGATIVE_TTL_MS = 60 * 1000;
-const MAX_INPUT_PIXELS = 25_000_000;
+const NEGATIVE_TTL_MS = 5 * 60 * 1000;
+const MAX_INPUT_PIXELS = 16_000_000;
+const encodeGate = createConcurrencyGate(6);
 
 interface Rendered {
   freshUntil: number;
@@ -36,10 +40,22 @@ interface Rendered {
   contentType: string;
 }
 
+type EncodeResult =
+  | { status: "ok"; body: Buffer }
+  | { status: "overloaded" }
+  | { status: "invalid" };
+
+type ResolveResult =
+  | { status: "ok"; rendered: Rendered }
+  | { status: "overloaded" }
+  | { status: "transient" }
+  | { status: "missing" };
+
 const rendered = new Map<string, Rendered>();
+let renderedBytes = 0;
 const negativeCache = new Map<string, number>();
 const resolvedCandidateCache = new Map<string, string>();
-const inFlight = new Map<string, Promise<Rendered | null>>();
+const inFlight = new Map<string, Promise<ResolveResult>>();
 let sharpLoader: Promise<typeof import("sharp")> | null = null;
 
 function getSharp() {
@@ -59,13 +75,34 @@ function evict<T>(map: Map<string, T>, limit: number, expired: (v: T) => boolean
 
 function storeRendered(key: string, entry: Rendered): void {
   const now = Date.now();
-  evict(rendered, RESULT_CACHE_LIMIT, (v) => v.staleUntil <= now);
+  const prev = rendered.get(key);
+  if (prev) {
+    renderedBytes = Math.max(0, renderedBytes - prev.body.byteLength);
+    rendered.delete(key);
+  }
+  for (const [k, v] of rendered) {
+    if (v.staleUntil <= now) {
+      renderedBytes = Math.max(0, renderedBytes - v.body.byteLength);
+      rendered.delete(k);
+    }
+  }
+  while (
+    rendered.size >= RESULT_CACHE_LIMIT ||
+    (renderedBytes + entry.body.byteLength > RESULT_CACHE_MAX_BYTES && rendered.size > 0)
+  ) {
+    const oldest = rendered.keys().next().value;
+    if (oldest === undefined) break;
+    const oldEntry = rendered.get(oldest);
+    if (oldEntry) renderedBytes = Math.max(0, renderedBytes - oldEntry.body.byteLength);
+    rendered.delete(oldest);
+  }
   rendered.set(key, entry);
+  renderedBytes += entry.body.byteLength;
 }
 
 function storeNegative(key: string): void {
   const now = Date.now();
-  evict(negativeCache, 400, (exp) => exp <= now);
+  evict(negativeCache, 1200, (exp) => exp <= now);
   negativeCache.set(key, now + NEGATIVE_TTL_MS);
 }
 
@@ -76,7 +113,7 @@ const SAFE_IMAGE_HEADERS = {
 
 const HIT_HEADERS = {
   ...SAFE_IMAGE_HEADERS,
-  "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+  "Cache-Control": "public, max-age=604800, s-maxage=604800, stale-while-revalidate=2592000",
 };
 
 function snapWidth(raw: string | null): number {
@@ -117,10 +154,13 @@ function ancestorsOf(path: string): string[] {
   ];
 }
 
-async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<Buffer | null> {
+async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<EncodeResult> {
+  const release = encodeGate.tryAcquire();
+  if (!release) return { status: "overloaded" };
   try {
     const { default: sharp } = await getSharp();
-    return await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
+    // `pages: 1` prevents multi-frame animated GIF decompression bombs.
+    const body = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 })
       .rotate()
       .resize({ width, withoutEnlargement: true, fit: "inside", kernel: "lanczos3" })
       .webp(
@@ -129,8 +169,11 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
           : { quality: 90, smartSubsample: true, effort: 2 },
       )
       .toBuffer();
+    return { status: "ok", body };
   } catch {
-    return null;
+    return { status: "invalid" };
+  } finally {
+    release();
   }
 }
 
@@ -140,7 +183,7 @@ async function resolveAndRender(
   isPlayer: boolean,
   isUpload: boolean,
   width: number,
-): Promise<Rendered | null> {
+): Promise<ResolveResult> {
   const keepAlpha = isUpload && /\/(?:tournament|sponsor|team)\//i.test(src);
   const resolvedKey = `${src}@${width <= 128 ? "s" : "b"}`;
   const remembered = resolvedCandidateCache.get(resolvedKey);
@@ -153,14 +196,15 @@ async function resolveAndRender(
     ? [remembered, ...baseCandidates.filter((c) => c !== remembered)]
     : baseCandidates;
 
-  const tryEncode = async (candidate: string, body: Buffer): Promise<Rendered | null> => {
-    const webp = await toWebp(body, width, keepAlpha);
-    if (!webp) return null;
+  const tryEncode = async (candidate: string, body: Buffer): Promise<ResolveResult | null> => {
+    const encoded = await toWebp(body, width, keepAlpha);
+    if (encoded.status === "overloaded") return { status: "overloaded" };
+    if (encoded.status !== "ok") return null;
     const now = Date.now();
     const entry: Rendered = {
       freshUntil: now + RESULT_TTL_MS,
       staleUntil: now + RESULT_TTL_MS + RESULT_STALE_MS,
-      body: webp,
+      body: encoded.body,
       contentType: "image/webp",
     };
     if (resolvedCandidateCache.size >= 1500) {
@@ -169,29 +213,34 @@ async function resolveAndRender(
     }
     resolvedCandidateCache.set(resolvedKey, candidate);
     storeRendered(key, entry);
-    return entry;
+    return { status: "ok", rendered: entry };
   };
 
   // Fast path: check in-RAM binary cache synchronously in priority order.
   for (const candidate of candidates) {
     const warm = peekBinaryCache(`https://pbatour.org/resources/upload${candidate}`);
     if (warm) {
-      const entry = await tryEncode(candidate, warm.body);
-      if (entry) return entry;
+      const encoded = await tryEncode(candidate, warm.body);
+      if (encoded) return encoded;
     }
   }
+
+  let sawTransient = false;
 
   // Remembered winner or single candidate: single direct fetch before fanning out.
   if (remembered || candidates.length === 1) {
     const first = candidates[0];
-    const asset = await fetchBinary(`https://pbatour.org/resources/upload${first}`);
-    if (asset) {
-      const entry = await tryEncode(first, asset.body);
-      if (entry) return entry;
+    const fetched = await fetchBinaryResult(`https://pbatour.org/resources/upload${first}`);
+    if (fetched.status === "ok") {
+      const encoded = await tryEncode(first, fetched.asset.body);
+      if (encoded) return encoded;
+    } else if (fetched.status === "transient") {
+      sawTransient = true;
     }
     if (candidates.length === 1) {
+      if (sawTransient) return { status: "transient" };
       storeNegative(key);
-      return null;
+      return { status: "missing" };
     }
   }
 
@@ -200,29 +249,40 @@ async function resolveAndRender(
   const fetched = await Promise.all(
     rest.map(async (candidate) => ({
       candidate,
-      asset: await fetchBinary(`https://pbatour.org/resources/upload${candidate}`),
+      result: await fetchBinaryResult(`https://pbatour.org/resources/upload${candidate}`),
     })),
   );
-  for (const { candidate, asset } of fetched) {
-    if (!asset) continue;
-    const entry = await tryEncode(candidate, asset.body);
-    if (entry) return entry;
+  for (const { candidate, result } of fetched) {
+    if (result.status === "transient") {
+      sawTransient = true;
+      continue;
+    }
+    if (result.status !== "ok") continue;
+    const encoded = await tryEncode(candidate, result.asset.body);
+    if (encoded) return encoded;
   }
 
+  if (sawTransient) return { status: "transient" };
   storeNegative(key);
-  return null;
+  return { status: "missing" };
 }
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  if (!hasSafeQueryShape(params, { maxEntries: 6, maxKeyLength: 16, maxValueLength: MAX_SRC_LENGTH })) {
+    return new NextResponse(null, {
+      status: 400,
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600, s-maxage=3600" },
+    });
+  }
   const src = params.get("src") ?? "";
-  const isPlayer = PLAYER_SRC.test(src);
-  const isUpload = !isPlayer && UPLOAD_SRC.test(src);
+  const isPlayer = src.length <= MAX_SRC_LENGTH && PLAYER_SRC.test(src);
+  const isUpload = !isPlayer && src.length <= MAX_SRC_LENGTH && UPLOAD_SRC.test(src);
 
   if ((!isPlayer && !isUpload) || hasUnsafeSegments(src)) {
     return new NextResponse(null, {
       status: 400,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600" },
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=3600, s-maxage=3600" },
     });
   }
 
@@ -249,7 +309,7 @@ export async function GET(request: Request) {
   if (negExp && negExp > now) {
     return new NextResponse(null, {
       status: 404,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=60" },
+      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "public, max-age=60, s-maxage=300" },
     });
   }
 
@@ -262,14 +322,36 @@ export async function GET(request: Request) {
   }
 
   const result = await pending;
-  if (!result) {
+  if (result.status === "overloaded") {
     return new NextResponse(null, {
       status: 503,
-      headers: { ...SAFE_IMAGE_HEADERS, "Cache-Control": "no-store" },
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "no-store",
+        "Retry-After": "2",
+      },
+    });
+  }
+  if (result.status === "transient") {
+    return new NextResponse(null, {
+      status: 503,
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (result.status !== "ok") {
+    return new NextResponse(null, {
+      status: 404,
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "public, max-age=30, s-maxage=60",
+      },
     });
   }
 
-  return new NextResponse(new Uint8Array(result.body), {
-    headers: { ...HIT_HEADERS, "Content-Type": result.contentType },
+  return new NextResponse(new Uint8Array(result.rendered.body), {
+    headers: { ...HIT_HEADERS, "Content-Type": result.rendered.contentType },
   });
 }

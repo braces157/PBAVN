@@ -1,7 +1,9 @@
 import { ImageResponse } from "next/og";
 import { getScorecard } from "@/lib/pba/scoreboard";
 import { analyseSet, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
+import { isValidPstCode } from "@/lib/security";
 
+export const revalidate = 300;
 export const alt = "PBA Hub — Match Scorecard";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -12,7 +14,13 @@ export default async function MatchOpenGraphImage({
   params: Promise<{ pstCode: string }>;
 }) {
   const { pstCode } = await params;
-  const scorecard = /^\d{1,12}$/.test(pstCode) ? await getScorecard(pstCode).catch(() => null) : null;
+  if (!isValidPstCode(pstCode)) {
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "public, max-age=300, s-maxage=300" },
+    });
+  }
+  const scorecard = await getScorecard(pstCode).catch(() => null);
   const analysed = scorecard ? scorecard.sets.map((s) => analyseSet(s, null)) : [];
   const summary = analysed.length > 0 ? summariseMatch(analysed) : null;
   const nameA = analysed[0]?.sides[0]?.name ?? "Player 1";

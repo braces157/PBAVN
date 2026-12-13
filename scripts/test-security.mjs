@@ -13,6 +13,16 @@ import { setsWon } from "../src/lib/match.ts";
 import { detectNewsCategory } from "../src/lib/news.ts";
 import { persistTheme, readPreferredTheme, readSavedTheme } from "../src/lib/theme.ts";
 import { getCachedLiveFeed, seedLiveFeed } from "../src/lib/live-client.ts";
+import {
+  FRESH_COOLDOWN_LIMIT,
+  allowFreshBypass,
+  createConcurrencyGate,
+  hasSafeQueryShape,
+  isValidMemCode,
+  isValidPstCode,
+  isValidSeqId,
+  resetFreshBypassCooldowns,
+} from "../src/lib/security.ts";
 
 let passed = 0;
 function check(name, fn) {
@@ -196,6 +206,76 @@ check("shared live client store keeps newer feed over older SSR initial payload"
   assert.equal(seedLiveFeed(newer).fetchedAt, newer.fetchedAt);
   assert.equal(seedLiveFeed(older).fetchedAt, newer.fetchedAt);
   assert.equal(getCachedLiveFeed()?.fetchedAt, newer.fetchedAt);
+});
+
+check("route parameter validators reject traversal, injection, and oversized IDs", () => {
+  assert.equal(isValidMemCode("M0016784"), true);
+  assert.equal(isValidMemCode("../etc/passwd"), false);
+  assert.equal(isValidMemCode("M0016784<script>"), false);
+  assert.equal(isValidMemCode("0016784"), false);
+
+  assert.equal(isValidPstCode("1805"), true);
+  assert.equal(isValidPstCode("HACKED"), false);
+  assert.equal(isValidPstCode("1234567890123"), false);
+
+  assert.equal(isValidSeqId("tour2024090209323474"), true);
+  assert.equal(isValidSeqId("wp-login.php"), false);
+  assert.equal(isValidSeqId("../secret"), false);
+  assert.equal(isValidSeqId("a".repeat(61)), false);
+});
+
+check("hasSafeQueryShape rejects excessive parameter counts and oversized values", () => {
+  assert.equal(hasSafeQueryShape(new URLSearchParams("a=1&b=2"), { maxEntries: 2 }), true);
+  assert.equal(hasSafeQueryShape(new URLSearchParams("a=1&b=2&c=3"), { maxEntries: 2 }), false);
+  assert.equal(
+    hasSafeQueryShape(new URLSearchParams(`src=${"a".repeat(300)}`), { maxValueLength: 240 }),
+    false,
+  );
+  assert.equal(
+    hasSafeQueryShape(new URLSearchParams(`${"k".repeat(40)}=1`), { maxKeyLength: 32 }),
+    false,
+  );
+});
+
+check("allowFreshBypass throttles rapid cache-busting floods per key", () => {
+  resetFreshBypassCooldowns();
+  assert.equal(allowFreshBypass("live:all", 3_000, 1_000), true);
+  assert.equal(allowFreshBypass("live:all", 3_000, 2_500), false);
+  assert.equal(allowFreshBypass("live:other", 3_000, 2_500), true);
+  assert.equal(allowFreshBypass("live:all", 3_000, 4_000), true);
+  resetFreshBypassCooldowns();
+});
+
+check("allowFreshBypass never evicts unexpired cooldown entries under capacity churn", () => {
+  resetFreshBypassCooldowns();
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 1_000), true);
+  for (let i = 1; i < FRESH_COOLDOWN_LIMIT; i += 1) {
+    assert.equal(allowFreshBypass(`detail:fill-${i}`, 5_000, 1_000), true);
+  }
+  // Table is full of active entries: new admissions must be denied and original entry retained.
+  assert.equal(allowFreshBypass("detail:overflow", 5_000, 2_000), false);
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 2_000), false);
+  // Once entries expire, admissions succeed again.
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 6_001), true);
+  resetFreshBypassCooldowns();
+});
+
+check("createConcurrencyGate caps parallel renders and releases idempotently", () => {
+  const gate = createConcurrencyGate(2);
+  const r1 = gate.tryAcquire();
+  const r2 = gate.tryAcquire();
+  assert.ok(r1);
+  assert.ok(r2);
+  assert.equal(gate.tryAcquire(), null);
+  assert.equal(gate.activeCount(), 2);
+  r1();
+  r1(); // idempotent double-release must not underflow
+  assert.equal(gate.activeCount(), 1);
+  const r3 = gate.tryAcquire();
+  assert.ok(r3);
+  r2();
+  r3();
+  assert.equal(gate.activeCount(), 0);
 });
 
 console.log(`\n${passed}/${passed} security & regression checks passed`);

@@ -248,14 +248,21 @@ check("deployment & runtime contracts hold (icn1 region, non-static Next config,
 
   const nextCfg = read("next.config.ts");
   assert.equal(/output\s*:\s*["']export["']/.test(nextCfg), false, "static export breaks SSR/TLS/sharp");
+  assert.match(nextCfg, /images:\s*\{\s*unoptimized:\s*true\s*\}/, "next.config.ts must disable unused /_next/image optimizer");
   for (const header of [
     "Content-Security-Policy",
     "X-Content-Type-Options",
     "X-Frame-Options",
     "Referrer-Policy",
+    "Cross-Origin-Opener-Policy",
+    "X-Permitted-Cross-Domain-Policies",
   ]) {
     assert.ok(nextCfg.includes(header), `next.config.ts missing security header ${header}`);
   }
+
+  const translateSrc = read("src/lib/translate.ts");
+  assert.match(translateSrc, /ALLOWED_TRANSLATE_HOSTS/, "translate.ts must pin outbound host allowlist");
+  assert.match(translateSrc, /rejectUnauthorized:\s*true/, "translate.ts must pin rejectUnauthorized: true");
 
   const liveRoute = read("src/app/api/live/route.ts");
   assert.match(liveRoute, /s-maxage=/, "/api/live must set CDN s-maxage when reachable");
