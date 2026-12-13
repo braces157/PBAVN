@@ -63,14 +63,21 @@ export async function article(q: Params): Promise<Page> {
     if (!part) continue;
     const img = part.match(/^<img\s[^>]*?src="([^"]+)"/i)?.[1];
     if (img) {
-      const url = img.startsWith("/") ? asset(img) : safeHttpUrl(img);
-      if (url?.startsWith("https://")) rows.push({ title:"", image:eventArtUrl(url,1200) ?? url });
+      // Sanitized CMS images may already point at the website's resized photo route.
+      const src = img.replace(/&amp;/g,"&");
+      if (src.startsWith("/api/photo?")) rows.push({ title:"",image:src });
+      else {
+        const url = safeHttpUrl(src);
+        if (url?.startsWith("https://")) rows.push({ title:"", image:eventArtUrl(url,1200) });
+      }
     } else {
       const text = stripTags(part);
       if (text) rows.push({ title:text });
     }
   }
-  return { title, image, subtitle:join(fmtDate(date),metric(views) + " views"),
+  const lead = rows.findIndex(row => row.image);
+  const cover = image || (lead >= 0 ? rows.splice(lead,1)[0].image : null);
+  return { title, image:cover, subtitle:join(fmtDate(date),metric(views) + " views"),
     filters:[filter("view","Language",q.view === "original" ? "original" : "en",[opt("en","English"),opt("original","Original")])],
     sections:[{ title:detectNewsCategory(title).label,kind:"story", rows }] };
 }

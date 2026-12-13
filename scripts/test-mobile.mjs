@@ -57,5 +57,8 @@ if (process.env.PBA_OFFLINE !== "1") {
   const athlete = await get("athlete?id=M0017113&season=2026");
   const stops = athlete.sections.find(s=>s.title==="Tour results");
   assert.ok(stops?.rows.length && stops.rows.every(r => r.subtitle !== "0 W · 0 L"));
+  const article = await get("article?id=pres202612101625490");
+  assert.match(article.image,/^\/api\/photo\?src=.*&w=1200$/);
+  assert.ok(!article.image.includes("&amp;"));
 }
 console.log("Mobile contract checks passed.");
