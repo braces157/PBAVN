@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   return NextResponse.json(payload, {
     headers: {
       "Cache-Control":
-        !fresh && feed.reachable
+        !requestedFresh && feed.reachable
           ? "public, max-age=0, s-maxage=5, must-revalidate"
           : "no-store",
     },

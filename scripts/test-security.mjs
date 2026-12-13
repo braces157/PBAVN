@@ -14,6 +14,7 @@ import { detectNewsCategory } from "../src/lib/news.ts";
 import { persistTheme, readPreferredTheme, readSavedTheme } from "../src/lib/theme.ts";
 import { getCachedLiveFeed, seedLiveFeed } from "../src/lib/live-client.ts";
 import {
+  FRESH_COOLDOWN_LIMIT,
   allowFreshBypass,
   createConcurrencyGate,
   hasSafeQueryShape,
@@ -242,6 +243,20 @@ check("allowFreshBypass throttles rapid cache-busting floods per key", () => {
   assert.equal(allowFreshBypass("live:all", 3_000, 2_500), false);
   assert.equal(allowFreshBypass("live:other", 3_000, 2_500), true);
   assert.equal(allowFreshBypass("live:all", 3_000, 4_000), true);
+  resetFreshBypassCooldowns();
+});
+
+check("allowFreshBypass never evicts unexpired cooldown entries under capacity churn", () => {
+  resetFreshBypassCooldowns();
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 1_000), true);
+  for (let i = 1; i < FRESH_COOLDOWN_LIMIT; i += 1) {
+    assert.equal(allowFreshBypass(`detail:fill-${i}`, 5_000, 1_000), true);
+  }
+  // Table is full of active entries: new admissions must be denied and original entry retained.
+  assert.equal(allowFreshBypass("detail:overflow", 5_000, 2_000), false);
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 2_000), false);
+  // Once entries expire, admissions succeed again.
+  assert.equal(allowFreshBypass("detail:1805", 5_000, 6_001), true);
   resetFreshBypassCooldowns();
 });
 

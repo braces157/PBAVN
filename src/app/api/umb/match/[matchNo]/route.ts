@@ -35,7 +35,7 @@ export async function GET(
       {
         status: 404,
         headers: {
-          "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=60",
+          "Cache-Control": requestedFresh ? "no-store" : "public, max-age=0, s-maxage=60",
         },
       },
     );
@@ -50,7 +50,7 @@ export async function GET(
   return NextResponse.json(result, {
     headers: {
       "Cache-Control":
-        !fresh && result.reachable && isCompletedRecord
+        !requestedFresh && result.reachable && isCompletedRecord
           ? "public, max-age=0, s-maxage=1800, stale-while-revalidate=86400"
           : "no-store",
     },

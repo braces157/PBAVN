@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import { getPlayerCached } from "@/lib/pba/service";
 import { leagueByCode, normalizePlayer, winRate } from "@/lib/normalize";
 import { isValidMemCode } from "@/lib/security";
@@ -26,8 +27,21 @@ export default async function PlayerOpenGraphImage({
       headers: { "Cache-Control": "public, max-age=300, s-maxage=300" },
     });
   }
-  const raw = await getPlayerCached(memCode).catch(() => null);
+  const { raw, failed } = await trackFailures(async () => {
+    try {
+      const player = await getPlayerCached(memCode);
+      return { raw: player, failed: getRequestFailures().length > 0 };
+    } catch {
+      return { raw: null, failed: true };
+    }
+  });
   if (!raw) {
+    if (failed) {
+      return new Response(null, {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
     return new Response(null, {
       status: 404,
       headers: { "Cache-Control": "public, max-age=60, s-maxage=300" },

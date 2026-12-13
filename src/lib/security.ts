@@ -43,13 +43,17 @@ export function hasSafeQueryShape(
   return true;
 }
 
-const FRESH_COOLDOWN_LIMIT = 500;
+export const FRESH_COOLDOWN_LIMIT = 500;
 const freshCooldowns = new Map<string, number>();
 
 /**
  * Throttle `?fresh=1` cache-bypass requests per logical resource key so an
  * external flood cannot force uncached upstream fetches on every hit while
  * legitimate manual/tab-focus refreshes still work immediately.
+ *
+ * Unexpired cooldown entries are never evicted under capacity pressure: once
+ * the table is full of active entries, new bypass admissions are denied until
+ * an existing entry expires.
  */
 export function allowFreshBypass(
   key: string,
@@ -64,10 +68,8 @@ export function allowFreshBypass(
   for (const [k, exp] of freshCooldowns) {
     if (exp <= now) freshCooldowns.delete(k);
   }
-  while (freshCooldowns.size >= FRESH_COOLDOWN_LIMIT) {
-    const oldest = freshCooldowns.keys().next().value;
-    if (oldest === undefined) break;
-    freshCooldowns.delete(oldest);
+  if (freshCooldowns.size >= FRESH_COOLDOWN_LIMIT) {
+    return false;
   }
 
   freshCooldowns.set(key, now + Math.max(cooldownMs, 0));

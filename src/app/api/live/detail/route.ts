@@ -62,7 +62,7 @@ export async function GET(request: Request) {
     },
     {
       headers: {
-        "Cache-Control": fresh ? "no-store" : "public, max-age=0, s-maxage=8, must-revalidate",
+        "Cache-Control": requestedFresh ? "no-store" : "public, max-age=0, s-maxage=8, must-revalidate",
       },
     },
   );

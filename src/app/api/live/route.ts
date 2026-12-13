@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json(feed, {
     headers:
-      !fresh && feed.reachable
+      !requestedFresh && feed.reachable
         ? {
             "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
             "CDN-Cache-Control": "public, s-maxage=5",

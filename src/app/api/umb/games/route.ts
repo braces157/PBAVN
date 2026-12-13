@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     return NextResponse.json(data, {
       headers: {
         "Cache-Control":
-          !fresh && data.reachable && !isPlaying
+          !requestedFresh && data.reachable && !isPlaying
             ? "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
             : "no-store",
       },

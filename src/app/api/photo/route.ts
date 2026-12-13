@@ -12,7 +12,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { fetchBinary, peekBinaryCache } from "@/lib/pba/http";
+import { fetchBinaryResult, peekBinaryCache } from "@/lib/pba/http";
 import { createConcurrencyGate, hasSafeQueryShape } from "@/lib/security";
 
 export const runtime = "nodejs";
@@ -40,11 +40,22 @@ interface Rendered {
   contentType: string;
 }
 
+type EncodeResult =
+  | { status: "ok"; body: Buffer }
+  | { status: "overloaded" }
+  | { status: "invalid" };
+
+type ResolveResult =
+  | { status: "ok"; rendered: Rendered }
+  | { status: "overloaded" }
+  | { status: "transient" }
+  | { status: "missing" };
+
 const rendered = new Map<string, Rendered>();
 let renderedBytes = 0;
 const negativeCache = new Map<string, number>();
 const resolvedCandidateCache = new Map<string, string>();
-const inFlight = new Map<string, Promise<Rendered | null>>();
+const inFlight = new Map<string, Promise<ResolveResult>>();
 let sharpLoader: Promise<typeof import("sharp")> | null = null;
 
 function getSharp() {
@@ -143,13 +154,13 @@ function ancestorsOf(path: string): string[] {
   ];
 }
 
-async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<Buffer | null> {
+async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<EncodeResult> {
   const release = encodeGate.tryAcquire();
-  if (!release) return null;
+  if (!release) return { status: "overloaded" };
   try {
     const { default: sharp } = await getSharp();
     // `pages: 1` prevents multi-frame animated GIF decompression bombs.
-    return await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 })
+    const body = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 })
       .rotate()
       .resize({ width, withoutEnlargement: true, fit: "inside", kernel: "lanczos3" })
       .webp(
@@ -158,8 +169,9 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
           : { quality: 90, smartSubsample: true, effort: 2 },
       )
       .toBuffer();
+    return { status: "ok", body };
   } catch {
-    return null;
+    return { status: "invalid" };
   } finally {
     release();
   }
@@ -171,7 +183,7 @@ async function resolveAndRender(
   isPlayer: boolean,
   isUpload: boolean,
   width: number,
-): Promise<Rendered | null> {
+): Promise<ResolveResult> {
   const keepAlpha = isUpload && /\/(?:tournament|sponsor|team)\//i.test(src);
   const resolvedKey = `${src}@${width <= 128 ? "s" : "b"}`;
   const remembered = resolvedCandidateCache.get(resolvedKey);
@@ -184,14 +196,15 @@ async function resolveAndRender(
     ? [remembered, ...baseCandidates.filter((c) => c !== remembered)]
     : baseCandidates;
 
-  const tryEncode = async (candidate: string, body: Buffer): Promise<Rendered | null> => {
-    const webp = await toWebp(body, width, keepAlpha);
-    if (!webp) return null;
+  const tryEncode = async (candidate: string, body: Buffer): Promise<ResolveResult | null> => {
+    const encoded = await toWebp(body, width, keepAlpha);
+    if (encoded.status === "overloaded") return { status: "overloaded" };
+    if (encoded.status !== "ok") return null;
     const now = Date.now();
     const entry: Rendered = {
       freshUntil: now + RESULT_TTL_MS,
       staleUntil: now + RESULT_TTL_MS + RESULT_STALE_MS,
-      body: webp,
+      body: encoded.body,
       contentType: "image/webp",
     };
     if (resolvedCandidateCache.size >= 1500) {
@@ -200,29 +213,34 @@ async function resolveAndRender(
     }
     resolvedCandidateCache.set(resolvedKey, candidate);
     storeRendered(key, entry);
-    return entry;
+    return { status: "ok", rendered: entry };
   };
 
   // Fast path: check in-RAM binary cache synchronously in priority order.
   for (const candidate of candidates) {
     const warm = peekBinaryCache(`https://pbatour.org/resources/upload${candidate}`);
     if (warm) {
-      const entry = await tryEncode(candidate, warm.body);
-      if (entry) return entry;
+      const encoded = await tryEncode(candidate, warm.body);
+      if (encoded) return encoded;
     }
   }
+
+  let sawTransient = false;
 
   // Remembered winner or single candidate: single direct fetch before fanning out.
   if (remembered || candidates.length === 1) {
     const first = candidates[0];
-    const asset = await fetchBinary(`https://pbatour.org/resources/upload${first}`);
-    if (asset) {
-      const entry = await tryEncode(first, asset.body);
-      if (entry) return entry;
+    const fetched = await fetchBinaryResult(`https://pbatour.org/resources/upload${first}`);
+    if (fetched.status === "ok") {
+      const encoded = await tryEncode(first, fetched.asset.body);
+      if (encoded) return encoded;
+    } else if (fetched.status === "transient") {
+      sawTransient = true;
     }
     if (candidates.length === 1) {
+      if (sawTransient) return { status: "transient" };
       storeNegative(key);
-      return null;
+      return { status: "missing" };
     }
   }
 
@@ -231,17 +249,22 @@ async function resolveAndRender(
   const fetched = await Promise.all(
     rest.map(async (candidate) => ({
       candidate,
-      asset: await fetchBinary(`https://pbatour.org/resources/upload${candidate}`),
+      result: await fetchBinaryResult(`https://pbatour.org/resources/upload${candidate}`),
     })),
   );
-  for (const { candidate, asset } of fetched) {
-    if (!asset) continue;
-    const entry = await tryEncode(candidate, asset.body);
-    if (entry) return entry;
+  for (const { candidate, result } of fetched) {
+    if (result.status === "transient") {
+      sawTransient = true;
+      continue;
+    }
+    if (result.status !== "ok") continue;
+    const encoded = await tryEncode(candidate, result.asset.body);
+    if (encoded) return encoded;
   }
 
+  if (sawTransient) return { status: "transient" };
   storeNegative(key);
-  return null;
+  return { status: "missing" };
 }
 
 export async function GET(request: Request) {
@@ -299,7 +322,26 @@ export async function GET(request: Request) {
   }
 
   const result = await pending;
-  if (!result) {
+  if (result.status === "overloaded") {
+    return new NextResponse(null, {
+      status: 503,
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "no-store",
+        "Retry-After": "2",
+      },
+    });
+  }
+  if (result.status === "transient") {
+    return new NextResponse(null, {
+      status: 503,
+      headers: {
+        ...SAFE_IMAGE_HEADERS,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  if (result.status !== "ok") {
     return new NextResponse(null, {
       status: 404,
       headers: {
@@ -309,7 +351,7 @@ export async function GET(request: Request) {
     });
   }
 
-  return new NextResponse(new Uint8Array(result.body), {
-    headers: { ...HIT_HEADERS, "Content-Type": result.contentType },
+  return new NextResponse(new Uint8Array(result.rendered.body), {
+    headers: { ...HIT_HEADERS, "Content-Type": result.rendered.contentType },
   });
 }
