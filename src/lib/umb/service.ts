@@ -223,16 +223,15 @@ function evictParsedMatchesLru(now: number): void {
   }
 }
 
-function storeParsedMatches(gameNo: number, matches: UmbMatch[], finished: boolean): UmbMatch[] {
-  const now = Date.now();
+function storeParsedMatches(gameNo: number, matches: UmbMatch[], finished: boolean, fetchedAt = Date.now()): UmbMatch[] {
   const freshMs = (finished ? FINISHED_MATCHES_TTL_SEC : PLAYING_MATCHES_TTL_SEC) * 1000;
   const staleMs = finished ? FINISHED_MATCHES_STALE_MS : PLAYING_MATCHES_STALE_MS;
-  evictParsedMatchesLru(now);
+  evictParsedMatchesLru(Date.now());
   parsedMatchesCache.delete(gameNo);
   parsedMatchesCache.set(gameNo, {
     matches,
-    freshUntil: now + freshMs,
-    staleUntil: now + freshMs + staleMs,
+    freshUntil: fetchedAt + freshMs,
+    staleUntil: fetchedAt + freshMs + staleMs,
     finished,
   });
   return matches;
@@ -244,7 +243,7 @@ function promoteParsedMatchesFinished(gameNo: number): void {
   storeParsedMatches(gameNo, existing.matches, true);
 }
 
-async function fetchFinishedTournamentMatchesPersistent(gameNo: number): Promise<UmbMatch[]> {
+async function fetchFinishedTournamentMatchesPersistent(gameNo: number) {
   return runWithPersistentCache(
     ["umb-finished-matches-v1", String(gameNo)],
     FINISHED_MATCHES_TTL_SEC,
@@ -315,8 +314,8 @@ async function fetchTournamentMatchesParsed(
   const flight = (async (): Promise<UmbMatch[] | null> => {
     if (isFinished && !fresh) {
       try {
-        const matches = await fetchFinishedTournamentMatchesPersistent(gameNo);
-        return storeParsedMatches(gameNo, matches, true);
+        const { value, fetchedAt } = await fetchFinishedTournamentMatchesPersistent(gameNo);
+        return storeParsedMatches(gameNo, value, true, fetchedAt);
       } catch {
         return parsedMatchesCache.get(gameNo)?.matches ?? null;
       }
@@ -859,7 +858,7 @@ export async function getUmbScheduleData(
 }
 
 // ---------------------------------------------------------------------------
-// 6. Persistent Parsed+Enriched Rankings (`unstable_cache` 1h + 24h RAM SWR + dedup)
+// 6. Persistent Parsed+Enriched Rankings (1h + 24h RAM SWR + dedup)
 // ---------------------------------------------------------------------------
 
 interface ParsedRankingsCache {
@@ -893,15 +892,14 @@ function indexRankingRows(rows: UmbRankingRow[]): {
   return { byLatinKey, byPlayerNo };
 }
 
-function storeRankingsCache(data: UmbRankingsData): UmbRankingsData {
-  const now = Date.now();
+function storeRankingsCache(data: UmbRankingsData, fetchedAt: number): UmbRankingsData {
   const { byLatinKey, byPlayerNo } = indexRankingRows(data.rows);
   rankingsCache = {
     data,
     byLatinKey,
     byPlayerNo,
-    freshUntil: now + RANKINGS_FRESH_MS,
-    staleUntil: now + RANKINGS_STALE_MS,
+    freshUntil: fetchedAt + RANKINGS_FRESH_MS,
+    staleUntil: fetchedAt + RANKINGS_STALE_MS,
   };
   return data;
 }
@@ -941,12 +939,12 @@ async function fetchAndEnrichRankingsUpstream(): Promise<UmbRankingsData> {
 
 async function loadPersistentRankings(): Promise<UmbRankingsData> {
   try {
-    const data = await runWithPersistentCache(
+    const { value, fetchedAt } = await runWithPersistentCache(
       ["umb-rankings-enriched-v1"],
       RANKINGS_TTL_SEC,
       fetchAndEnrichRankingsUpstream,
     );
-    return storeRankingsCache(data);
+    return storeRankingsCache(value, fetchedAt);
   } catch {
     if (rankingsCache) return rankingsCache.data;
     return { reachable: false, editionLabel: "", pdfUrl: null, rows: [] };
