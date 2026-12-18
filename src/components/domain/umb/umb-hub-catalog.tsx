@@ -15,11 +15,13 @@ import {
 } from "./umb-format";
 
 type StatusFilter = "all" | "live" | "finished";
+const INITIAL_STOPS = 12;
 
 export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] }) {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [year, setYear] = useState<string>("all");
   const [query, setQuery] = useState<string>("");
+  const [expanded, setExpanded] = useState(false);
 
   const years = useMemo(() => {
     const set = new Set<string>();
@@ -56,6 +58,9 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
       return true;
     });
   }, [tournaments, status, year, query]);
+
+  const showPreview = !expanded && status === "all" && year === "all" && !query.trim();
+  const visible = showPreview ? filtered.slice(0, INITIAL_STOPS) : filtered;
 
   if (tournaments.length === 0) {
     return (
@@ -187,7 +192,7 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
         </div>
       ) : (
         <ul className="divide-y divide-border/70">
-          {filtered.map((t) => {
+          {visible.map((t) => {
             const live = isTournamentLive(t);
             const category = tournamentCategoryLabel(t.eventCode, t.titleEn);
             return (
@@ -234,6 +239,15 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
             );
           })}
         </ul>
+      )}
+      {visible.length < filtered.length && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="w-full cursor-pointer border-t border-border px-4 py-3 text-sm font-medium text-[var(--pba)] hover:bg-accent/45"
+        >
+          Show all {filtered.length} tournaments
+        </button>
       )}
     </Card>
   );

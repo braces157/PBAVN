@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { overviewRefreshDelay } from "../src/lib/umb/overview-refresh.ts";
 
 import {
   mergeStreamsWithLiveMatches,
@@ -801,6 +802,31 @@ check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supp
   assert.match(liveRouteSrc, /searchParams\.get\(["']mode["']\)\s*===\s*["']poll["']/);
   assert.match(liveRouteSrc, /includeSchedule:\s*!pollMode/);
   assert.match(liveRouteSrc, /toUmbLivePollResponse/);
+});
+
+check("the UMB hub can be prerendered while live requests stay dynamic", () => {
+  const hub = readFileSync(join(root, "src/app/umb/page.tsx"), "utf8");
+  const live = readFileSync(join(root, "src/app/api/umb/live/route.ts"), "utf8");
+  assert.doesNotMatch(hub, /force-dynamic/);
+  const ttl = Number(hub.match(/export const revalidate = (\d+)/)?.[1]);
+  assert.ok(ttl > 0 && ttl <= 15);
+  assert.match(live, /export const dynamic = "force-dynamic"/);
+  assert.match(live, /"no-store"/);
+});
+
+check("a stale overview retries a slow rebuild, then stops on a healthy idle snapshot", () => {
+  const idle = { live: false, degraded: false };
+  assert.equal(overviewRefreshDelay(idle, 1_000, 0), null);
+  assert.deepEqual([0, 1, 2, 3].map(n => overviewRefreshDelay(idle, 60_000, n)),
+    [4_000, 4_000, 4_000, null]);
+  assert.equal(overviewRefreshDelay({ ...idle, live: true }, 1_000, 0), 30_000);
+});
+
+check("a recently failed overview waits for revalidation and keeps checking for recovery", () => {
+  const degraded = { live: false, degraded: true };
+  assert.equal(overviewRefreshDelay(degraded, 1_000, 0), 15_000);
+  assert.equal(overviewRefreshDelay(degraded, 16_000, 1), 4_000);
+  assert.equal(overviewRefreshDelay(degraded, 60_000, 3), 30_000);
 });
 
 check("mergeCuescoTableWithRedis ignores stale Redis snapshots from a different match on the same table", () => {

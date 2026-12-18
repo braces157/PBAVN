@@ -479,6 +479,17 @@ for (const route of [
       })()
     `));
   }
+  if (route === "/umb") {
+    const catalog = `document.querySelector('section[aria-label="UMB tournament catalog"]')`;
+    const expand = `[...${catalog}.querySelectorAll("button")].find(b => b.textContent.startsWith("Show all "))`;
+    const total = await evaluate(`Number(${catalog}?.querySelector('[aria-label="Filter by status"] button span:last-child')?.textContent) || 0`);
+    if (total > 12) {
+      const rows = `${catalog}.querySelectorAll('a[href^="/umb/tournaments/"]').length`;
+      check("UMB initially renders a short archive", await evaluate(`${rows} === 12`));
+      await evaluate(`${expand}?.click()`);
+      check("the full UMB archive opens on demand", await waitFor(`${rows} === ${total}`));
+    }
+  }
   const overflow = await evaluate(`
     (() => {
       document.documentElement.style.overflowX = 'visible';
