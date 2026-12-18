@@ -5,6 +5,7 @@ import tls from "node:tls";
 import { promisify } from "node:util";
 import { brotliDecompress, gunzip, inflate } from "node:zlib";
 import { unstable_cache } from "next/cache";
+import { loadFeed, loadTextFeed, useNeonFeed, type Feed } from "../feed-cache";
 
 /**
  * Server-side HTTP/HTTPS transport for UMB upstream sources:
@@ -329,6 +330,7 @@ function storeCache(
   ttlSeconds: number,
   parsed?: unknown,
   staleGraceSeconds?: number,
+  fetchedAt = Date.now(),
 ): CacheEntry {
   const now = Date.now();
   const freshMs = Math.max(ttlSeconds, 0) * 1000;
@@ -336,9 +338,9 @@ function storeCache(
   const entry: CacheEntry = {
     value,
     ...(parsed !== undefined ? { parsed } : {}),
-    storedAt: now,
-    freshUntil: now + freshMs,
-    staleUntil: now + freshMs + staleGraceMs,
+    storedAt: fetchedAt,
+    freshUntil: fetchedAt + freshMs,
+    staleUntil: fetchedAt + freshMs + staleGraceMs,
   };
   if (ttlSeconds > 0) {
     evictLru(now);
@@ -363,7 +365,7 @@ export interface UmbFetchOptions {
 }
 
 /**
- * Runs an async loader through Next.js `unstable_cache`, gracefully falling back
+ * Stores compact parsed feeds in Neon when configured. Next.js falls back
  * to direct execution when invoked outside a Next.js incrementalCache context
  * (e.g. standalone scripts or CLI tests).
  */
@@ -371,13 +373,16 @@ export async function runWithPersistentCache<T>(
   keyParts: string[],
   revalidate: number,
   loader: () => Promise<T>,
-): Promise<T> {
+): Promise<Feed<T>> {
+  if (useNeonFeed(revalidate)) {
+    return loadFeed("umb", JSON.stringify(keyParts), revalidate, loader);
+  }
   const cached = unstable_cache(loader, keyParts, { revalidate });
   try {
-    return await cached();
+    return { value: await cached(), fetchedAt: Date.now() };
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache")) {
-      return loader();
+      return { value: await loader(), fetchedAt: Date.now() };
     }
     throw err;
   }
@@ -413,7 +418,8 @@ async function fetchCachedEntry(
   });
   const flightKey = revalidate > 0 ? cacheKey : `fresh\0${cacheKey}`;
 
-  const fetchUpstream = async (
+  const shared = options.persistent !== false && useNeonFeed(revalidate);
+  const readUpstream = async (
     targetUrl: string,
     reqMethod: "GET" | "POST",
     reqBody: string | undefined,
@@ -431,10 +437,16 @@ async function fetchCachedEntry(
     if (res.body.length === 0 && !allowEmpty) {
       throw new Error("UMB_UPSTREAM_EMPTY");
     }
-    const text = res.body.toString("utf8");
-    const parsed = options.expectJson && text.trim().length > 0 ? JSON.parse(text) : undefined;
+    return res.body.toString("utf8");
+  };
+
+  const fetchUpstream = async (target: string, method: "GET" | "POST", body?: string) => {
+    const { value: text, parsed, fetchedAt } = await loadTextFeed(
+      shared ? "umb" : null, cacheKey, revalidate, options.expectJson ? "optional-json" : "text",
+      () => readUpstream(target, method, body),
+    );
     if (revalidate > 0) {
-      storeCache(cacheKey, text, revalidate, parsed, options.staleGraceSeconds);
+      storeCache(cacheKey, text, revalidate, parsed, options.staleGraceSeconds, fetchedAt);
     } else if (textCache.has(cacheKey)) {
       // Freshen an existing RAM entry after an explicit `fresh` fetch so non-fresh readers see newer data.
       storeCache(cacheKey, text, 10, parsed, options.staleGraceSeconds);
@@ -458,7 +470,7 @@ async function fetchCachedEntry(
     }
   }
 
-  const usePersistent = options.persistent !== false && revalidate > 15;
+  const usePersistent = !shared && options.persistent !== false && revalidate > 15;
 
   const cachedFetcher = usePersistent
     ? unstable_cache(

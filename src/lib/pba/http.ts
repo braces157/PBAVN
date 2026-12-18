@@ -5,6 +5,7 @@ import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { promisify } from "node:util";
 import { brotliDecompress, gunzip, inflate } from "node:zlib";
 import { unstable_cache } from "next/cache";
+import { loadTextFeed, useNeonFeed } from "../feed-cache";
 import { recordFailure } from "./failures";
 import { GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM } from "./certs";
 
@@ -23,7 +24,7 @@ import { GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM } from "./certs";
  *     verification. Trying `fetch` first only ever paid a doomed round trip,
  *     so it is gone.
  *  3. The upstream can be very slow on large queries — the full 2000-player
- *     directory answers in about eight seconds. `unstable_cache` stores each
+ *     directory answers in about eight seconds. Neon or Next.js stores each
  *     response for the endpoint's revalidate window. Unlike an in-process
  *     map, it survives restarts and, on a serverless host, is shared by every
  *     instance, so an expensive query is paid once per window, not once per
@@ -388,6 +389,7 @@ function storeTextCache(
   value: string,
   ttlSeconds: number,
   parsed?: unknown,
+  fetchedAt = Date.now(),
 ): TextCacheEntry {
   const now = Date.now();
   const freshMs = Math.max(ttlSeconds, 0) * 1000;
@@ -396,8 +398,8 @@ function storeTextCache(
   const entry: TextCacheEntry = {
     value,
     ...(parsed !== undefined ? { parsed } : {}),
-    freshUntil: now + freshMs,
-    staleUntil: now + freshMs + staleGraceMs,
+    freshUntil: fetchedAt + freshMs,
+    staleUntil: fetchedAt + freshMs + staleGraceMs,
   };
   if (ttlSeconds > 0) {
     evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
@@ -429,7 +431,8 @@ async function cachedEntry(
   const modeSig = `${options.allowEmpty ? "e1" : "e0"}-${options.expectJson ? "j1" : "j0"}`;
   const flightKey = `${options.revalidate}\0${modeSig}\0${options.method}\0${url}\0${options.body ?? ""}\0${hdrSig}`;
 
-  const fetchUpstreamText = async (
+  const shared = useNeonFeed(options.revalidate);
+  const readUpstream = async (
     target: string,
     cacheMethod: "GET" | "POST",
     cacheBody: string | undefined,
@@ -444,10 +447,16 @@ async function cachedEntry(
     ) {
       throw new Error(`PBA_UPSTREAM_STATUS_${result.status}`);
     }
-    const text = result.body.toString("utf8");
-    const parsed = options.expectJson ? JSON.parse(text) : undefined;
+    return result.body.toString("utf8");
+  };
+
+  const fetchUpstreamText = async (target: string, method: "GET" | "POST", body?: string) => {
+    const { value: text, parsed, fetchedAt } = await loadTextFeed(
+      shared ? "pba" : null, flightKey, options.revalidate, options.expectJson ? "json" : "text",
+      () => readUpstream(target, method, body),
+    );
     if (options.revalidate > 0) {
-      storeTextCache(flightKey, text, options.revalidate, parsed);
+      storeTextCache(flightKey, text, options.revalidate, parsed, fetchedAt);
     }
     return text;
   };
@@ -470,7 +479,7 @@ async function cachedEntry(
 
   // Short live TTLs (<=15s) and explicit fresh reads (<=0) bypass `unstable_cache`
   // so stale-while-revalidate cannot return an expired live score on the next poll.
-  const usePersistentCache = options.revalidate > 15;
+  const usePersistentCache = !shared && options.revalidate > 15;
   const request = usePersistentCache
     ? unstable_cache(
         async (

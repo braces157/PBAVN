@@ -17,6 +17,21 @@ node scripts/test-mobile.mjs # check the Android and iOS data contract against l
 npm run refresh-data # refresh committed lookup JSONs under src/lib/pba/data/
 ```
 
+## Shared feed cache
+
+Set `NEON_LINK` to the pooled Postgres URL in the server's `.env.local` and run
+`npm run db:setup` once per database. The command creates `public.pbavn_feed_cache`
+and its expiry index and is safe to repeat. Set the same server-only variable on
+the deployment host before redeploying. Keep credentials out of Git and client code.
+
+On a memory miss, PBAVN checks Neon for public PBA and UMB feeds with refresh
+intervals of at least five minutes, including the parsed UMB rankings and completed
+matches. A miss loads the source and stores a compressed snapshot. Writes prune
+expired entries. Live scores, explicit fresh reads and photos bypass Neon.
+Without the variable, and during static builds, the original Next.js caches apply.
+Database errors fall back to the source and temporarily disable Neon reads.
+`PBA_OFFLINE=1` skips both Neon and upstream requests.
+
 ## Mobile reader
 
 The [Expo app](https://github.com/braces157/PBAVN-mobile) shares the live feeds, directory and upcoming matches. The read-only `/api/mobile/[topic]` endpoint exposes the same underlying services to native screens. Each response includes named sections, typed rows and the available selection options. The app follows the returned destinations and sends the selected values as query parameters. A partial response flags source failures so cached or incomplete results stay distinguishable from a quiet day.
