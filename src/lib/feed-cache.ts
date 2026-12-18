@@ -94,7 +94,7 @@ export async function loadFeed<T>(
     const json = JSON.stringify(value);
     if (Buffer.byteLength(json) <= MAX_DECODED) {
       const payload = (await compress(json, { level: 3 })).toString("base64");
-      if (payload.length <= MAX_PAYLOAD) {
+      if (payload.length <= MAX_PAYLOAD && useNeonFeed(ttl)) {
         await connect()`
           WITH expired AS (
             DELETE FROM public.pbavn_feed_cache WHERE cache_key IN (

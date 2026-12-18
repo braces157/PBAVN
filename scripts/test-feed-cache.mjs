@@ -87,6 +87,14 @@ test("a slow earlier request cannot overwrite a later refresh", async () => {
 });
 
 test("database outage falls back once and avoids repeated attempts during cooldown", async () => {
+  const started = Promise.withResolvers();
+  const source = Promise.withResolvers();
+  const pending = loadFeed("umb", "slow-source", 900, () => {
+    started.resolve();
+    return source.promise;
+  });
+  await started.promise;
+
   const before = calls;
   neonConfig.fetchFunction = async () => { calls++; throw Error("unavailable"); };
   let reads = 0;
@@ -94,4 +102,8 @@ test("database outage falls back once and avoids repeated attempts during cooldo
   assert.equal(result.value, 1);
   assert.equal(calls, before + 1);
   assert.equal(useNeonFeed(300), false);
+
+  source.resolve("fresh data");
+  assert.equal((await pending).value, "fresh data");
+  assert.equal(calls, before + 1, "a pending refresh must skip its write during cooldown");
 });
