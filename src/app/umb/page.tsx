@@ -21,6 +21,7 @@ import { Chip, LiveChip, RankBadge, SectionHeading, Stat, cn } from "@/component
 import { UmbDegradedBanner, UmbSubnav } from "@/components/domain/umb/umb-subnav";
 import { UmbCountryFlag, UmbEventLogo, UmbPlayerAvatar } from "@/components/domain/umb/umb-media";
 import { UmbHubCatalog } from "@/components/domain/umb/umb-hub-catalog";
+import { UmbHubRefresh } from "@/components/domain/umb/umb-hub-refresh";
 import { UmbHubSchedulePreview } from "@/components/domain/umb/umb-hub-schedule-preview";
 import { UmbKickoffTime } from "@/components/domain/umb/umb-time";
 import {
@@ -38,7 +39,7 @@ import {
   umbFlagCode,
 } from "@/components/domain/umb/umb-format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 15;
 
 export const metadata: Metadata = {
   title: "UMB 3-Cushion World Tour",
@@ -120,6 +121,7 @@ export default async function UmbHubPage() {
 
   return (
     <>
+      <UmbHubRefresh fetchedAt={liveFeed.fetchedAt} live={spotlightLive || activeLiveTables.length > 0} />
       <PageHeader
         eyebrow="UMB 3-Cushion"
         title="UMB World Tour"

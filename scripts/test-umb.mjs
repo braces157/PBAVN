@@ -803,6 +803,16 @@ check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supp
   assert.match(liveRouteSrc, /toUmbLivePollResponse/);
 });
 
+check("the UMB hub can be prerendered while live requests stay dynamic", () => {
+  const hub = readFileSync(join(root, "src/app/umb/page.tsx"), "utf8");
+  const live = readFileSync(join(root, "src/app/api/umb/live/route.ts"), "utf8");
+  assert.doesNotMatch(hub, /force-dynamic/);
+  const ttl = Number(hub.match(/export const revalidate = (\d+)/)?.[1]);
+  assert.ok(ttl > 0 && ttl <= 15);
+  assert.match(live, /export const dynamic = "force-dynamic"/);
+  assert.match(live, /"no-store"/);
+});
+
 check("mergeCuescoTableWithRedis ignores stale Redis snapshots from a different match on the same table", () => {
   const mismatchedSnap = parseCuescoRedisSnapshot({
     game: {
