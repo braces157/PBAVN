@@ -26,7 +26,7 @@ import { getDayBoard, type DayBoard, type MatchState } from "@/lib/pba/matches-o
 import { getUmbTournaments } from "@/lib/umb/service";
 import type { UmbTournament } from "@/lib/umb/types";
 
-export const revalidate = 300;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Schedule",
@@ -510,9 +510,7 @@ function toClientBoard(board: DayBoard): TodayMatchesBoard {
       round: match.round,
       href: match.href,
       isPointsFormat: match.isPointsFormat,
-      event: match.event
-        ? { id: match.event.id, title: match.event.title, league: match.event.league }
-        : null,
+      eventId: match.event?.id ?? null,
     })),
   };
 }

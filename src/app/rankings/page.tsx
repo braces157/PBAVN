@@ -214,7 +214,10 @@ export default async function RankingsPage({ searchParams }: PageProps) {
               basePath="/rankings"
               paramKey="league"
               active={leagueCode}
-              params={{ season, metric }}
+              params={{
+                season: season === currentSeason.SeasonCode ? undefined : season,
+                metric: metric === "prize" ? undefined : metric,
+              }}
               options={PLAYER_LEAGUES.map((l) => ({ value: l.code, label: l.name }))}
             />
             <FilterRow
@@ -222,7 +225,11 @@ export default async function RankingsPage({ searchParams }: PageProps) {
               basePath="/rankings"
               paramKey="metric"
               active={metric}
-              params={{ league: leagueCode, season, tour: tourCode !== "0" ? tourCode : undefined }}
+              params={{
+                league: leagueCode,
+                season: season === currentSeason.SeasonCode ? undefined : season,
+                tour: tourCode !== "0" ? tourCode : undefined,
+              }}
               options={[
                 { value: "prize", label: "Prize money" },
                 { value: "point", label: "Ranking points" },

@@ -39,6 +39,7 @@
 import { unstable_cache } from "next/cache";
 import { fetchDatedHtmlFragment, fetchHtmlFragment } from "./http";
 import { getTournamentDetail } from "./api";
+import { sportsRows } from "./sports-store";
 import { parseBracketRows, type BracketMatch } from "./bracket-parse";
 import { parseDatedBracketRows, type DatedMatch } from "./bracket-dated-parse";
 import {
@@ -175,7 +176,7 @@ async function teamLeagueMatches(
   now: string,
 ): Promise<EventMatches> {
   const today = now.slice(0, 10);
-  const tour = await eventTourCode(event.id, day >= today ? 120 : PAST_TTL);
+  const tour = await eventTourCode(event.id, ttlFor(day, today));
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const roundCode = tour.code;
@@ -234,10 +235,7 @@ async function englishNames(tourCode: string, depth: number, revalidate: number,
       const pairs: [string, string[]][] = [];
       for (let index = 0; index < htmls.length; index++) {
         const html = htmls[index];
-        if (html === null) {
-          if (index === 0) throw new Error("UNREACHABLE");
-          break;
-        }
+        if (html === null) throw new Error("UNREACHABLE");
         const rows: BracketMatch[] = parseBracketRows(html, bracketDepth);
         if (rows.length === 0) break;
         for (const row of rows) {
@@ -481,7 +479,7 @@ function matchPairKey(match: DayMatch): string {
 
 async function tourMatches(event: CalendarEvent, day: string, now: string): Promise<EventMatches> {
   const today = now.slice(0, 10);
-  const tour = await eventTourCode(event.id, day >= today ? 120 : PAST_TTL);
+  const tour = await eventTourCode(event.id, ttlFor(day, today));
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const tourCode = tour.code;
@@ -602,6 +600,30 @@ async function eventTourCode(
 
 const STATE_ORDER: Record<MatchState, number> = { live: 0, next: 1, final: 2 };
 
+class PartialBoard extends Error {
+  constructor(readonly result: EventMatches) {
+    super("Incomplete match board");
+  }
+}
+
+async function matchesForEvent(event: CalendarEvent, day: string, now: string): Promise<EventMatches> {
+  const load = () => event.league === "TLG" ? teamLeagueMatches(event, day, now) : tourMatches(event, day, now);
+  if (day >= now.slice(0, 10)) return load();
+
+  // Cache the completed day, never the full bracket for a still-running tournament.
+  try {
+    const rows = await sportsRows("matches", { day, event: event.id }, 86_400, async () => {
+      const result = await load();
+      if (result.failed) throw new PartialBoard(result);
+      return result.matches.map(({ event: _event, ...row }) => row);
+    });
+    return { matches: rows.map(row => ({ ...row, event })), failed: false };
+  } catch (error) {
+    if (error instanceof PartialBoard) return error.result;
+    throw error;
+  }
+}
+
 export async function getDayBoard(
   day: string,
   universe: CalendarEvent[] = calendarEvents(),
@@ -615,11 +637,7 @@ export async function getDayBoard(
     return day >= start && day <= (end ?? start);
   });
 
-  const results = await Promise.all(
-    events.map((event) =>
-      event.league === "TLG" ? teamLeagueMatches(event, day, now) : tourMatches(event, day, now),
-    ),
-  );
+  const results = await Promise.all(events.map(event => matchesForEvent(event, day, now)));
 
   const matches = results.flatMap((result) => result.matches).map((match) => {
     const homeAliases = resolvePlayerAliases(match.homeMemCode, match.home);

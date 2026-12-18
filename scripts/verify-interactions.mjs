@@ -213,7 +213,7 @@ check("cached player directory can navigate to another circuit", await waitFor(`
 `));
 await navigate("/rankings");
 await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
-check("ranking filters leave the cached default view", await waitFor(`
+check("ranking filters reach the LPBA standings", await waitFor(`
   document.querySelector('main h1')?.textContent.includes("LPBA")
 `));
 
@@ -287,6 +287,9 @@ const path = await evaluate("location.pathname");
 check("clicking a non-link cell opens the detail page", /^\/players\//.test(path ?? ""), path);
 
 await navigate("/");
+check("the cached homepage still requests the live feed", await waitFor(`
+  performance.getEntriesByType("resource").some(entry => new URL(entry.name).pathname === "/api/live")
+`));
 await waitFor(
   `location.pathname === "/" && document.readyState === "complete" && Boolean(document.querySelector('[data-search-trigger="desktop"], button[aria-label="Search players"], input[role="combobox"]'))`,
 );
