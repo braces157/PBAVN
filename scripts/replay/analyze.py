@@ -1,5 +1,6 @@
 """Score reconciliation and trajectory extraction from cached Harim frames."""
 
+from collections import Counter
 from itertools import groupby, pairwise
 
 import numpy as np
@@ -36,7 +37,11 @@ def motion(track, profile, multiview=False):
     active = np.convolve(moving.astype(int), np.ones(12), mode="valid") >= 9
     hits = []
     for idx in np.flatnonzero(active):
-        if idx < 4 or (hits and t[idx] - t[hits[-1][0]] < 16):
+        if idx < 4:
+            continue
+        if hits and t[idx] - t[hits[-1][0]] < 16 and (
+            t[idx] - t[hits[-1][0]] < 4 or moving[max(0, idx - 10) : idx].any()
+        ):
             continue
         noisy = np.count_nonzero(moving[max(0, idx - 35) : idx]) > 13
         # A sleeve or glove can obscure the cue ball. Look for a stationary
@@ -151,11 +156,21 @@ def observe(track, times, boards, profile, starts, multiview=False):
             continue
         window = boards[times.searchsorted(live - 5) : times.searchsorted(live + 1)]
 
-        def vote(col):
-            valid = col[col >= 0]
-            return int(np.bincount(valid).argmax()) if len(valid) >= 2 else None
-
-        a, b, inning, number = [vote(col) for col in window.T]
+        cols = [0, 1, 2] if profile == "multi" else [0, 1, 2, 3]
+        complete = [
+            tuple(map(int, row[cols]))
+            for row in window
+            if (row[cols] >= 0).all()
+        ]
+        if len(complete) >= 2:
+            best = Counter(complete).most_common(1)[0][0]
+        else:
+            best = (None,) * len(cols)
+        if profile == "multi":
+            a, b, inning = best
+            number = None
+        else:
+            a, b, inning, number = best
         if profile == "tv" and None in (a, b, inning, number):
             # TV graphics sometimes disappear just before the strike. Only
             # accept an adjacent stable read, and never use the expected score.
@@ -378,6 +393,7 @@ def carry_resting_ball(previous, shot, clip, idx):
     # Stop before a cut, missing observation of a different ball, or possible
     # impact. Test the entire swept segment, including between sampled frames.
     start = None
+    gap_end = None
     count = 0
     for i, row in enumerate(xy):
         if not window[i, 1] or (row[other] < 0).any():
@@ -398,18 +414,25 @@ def carry_resting_ball(previous, shot, clip, idx):
             )
             if (np.linalg.norm(offset - fraction[:, None] * delta, axis=1) < 32).any():
                 break
-        if start is None and row[ball, 0] < 0:
-            start = i
-        if start is None or i - start < 3:
+        if start is None:
+            if row[ball, 0] < 0:
+                start = i
+                gap_end = None
             continue
-        if near[i - 2 : i + 1].all():
-            end = i - 2
-            window[start:end, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
-            count += end - start
+        if gap_end is None:
+            if row[ball, 0] >= 0:
+                gap_end = i
+            continue
+        if row[ball, 0] < 0:
+            break
+        if i - gap_end < 2:
+            continue
+        if near[gap_end : gap_end + 3].all():
+            window[start:gap_end, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
+            count += gap_end - start
             start = None
-        elif (xy[i - 2 : i + 1, ball, 0] >= 0).all() and np.ptp(
-            xy[i - 2 : i + 1, ball], axis=0
-        ).max() <= 6:
+            gap_end = None
+        else:
             break
     return {"ball": ball, "samples": count} if count else None
 

@@ -26,6 +26,7 @@ def revision(game):
         "overlay.py",
         "export.py",
         "run.py",
+        "retrieve.py",
         "scorecard.mjs",
         game["profile"] + "0.png",
         game["profile"] + "1.png",
@@ -140,18 +141,25 @@ def execute(args, folder, process, write, viewer):
                     continue
             report(code)
             print("Processing", code, flush=True)
+            result_revision = last.get("resultRevision")
             try:
-                if dest.exists() and current and not args.force:
+                if dest.exists() and result_revision == version and not args.force:
                     result = json.loads(dest.read_text(encoding="utf8"))
                     if result["code"] != code:
                         raise ValueError("Wrong cached match ID")
                 else:
                     result = process(game, folder, pool, args.fetch)
                     write(dest, json.dumps(result, separators=(",", ":")))
+                    result_revision = version
                 viewer(dest.with_suffix(".html"), [result])
                 metrics = export(result)
                 status = "processed" if metrics["complete"] else "review"
-                records[code] = {"status": status, "revision": version, **metrics}
+                records[code] = {
+                    "status": status,
+                    "revision": version,
+                    "resultRevision": version,
+                    **metrics,
+                }
                 print(code, records[code], flush=True)
             except Exception as err:  # noqa: BLE001 - keep independent matches running
                 failures += 1
@@ -160,6 +168,7 @@ def execute(args, folder, process, write, viewer):
                 records[code] = {
                     "status": "failed",
                     "revision": version,
+                    **({"resultRevision": result_revision} if result_revision else {}),
                     "attemptsFailed": count,
                     "error": reason,
                     "retry": time.time() + 3600 * min(count, 3),

@@ -101,6 +101,16 @@ export function checkedReplay(value: unknown, code: string, sets: AnalysedSet[])
     const prior = s.shot - 1;
     if (offset < prior || offset > prior + Math.min(prior, s.twos)) return false;
     if (s.shot >= s.run && s.after[s.player] !== turn.total) return false;
+    const breaker = set.sides[0].broke !== set.sides[1].broke ? (set.sides[0].broke ? 0 : 1) : null;
+    if (breaker !== null) {
+      const oppInning = s.player === breaker ? s.inning - 1 : s.inning;
+      const oppExpected = oppInning > 0
+        ? set.sides[1 - s.player].turns.find(t => t.inning === oppInning)?.total
+        : 0;
+      if (oppExpected === undefined || s.before[1 - s.player] !== oppExpected || s.after[1 - s.player] !== oppExpected) {
+        return false;
+      }
+    }
     const gain = s.after[s.player] - s.before[s.player];
     return s.before[1 - s.player] === s.after[1 - s.player] && s.after[s.player] <= turn.total &&
       (s.shot <= s.run ? gain === 1 || gain === 2 : gain === 0) &&

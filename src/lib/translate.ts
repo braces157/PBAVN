@@ -10,6 +10,10 @@ const TRANSLATE_TTL_SECONDS = 604_800;
 const MEMORY_CACHE_LIMIT = 2000;
 const REQUEST_TIMEOUT_MS = 6_000;
 const COOLDOWN_MS = 120_000; // 2 minutes on 429/quota
+const TRANSIENT_COOLDOWN_MS = 30_000; // 30 seconds after repeated timeouts/errors
+const TRANSIENT_FAILURE_THRESHOLD = 2;
+const SINGLE_BUDGET_MS = 12_000;
+const DEFAULT_BATCH_BUDGET_MS = 20_000;
 
 const ALLOWED_TRANSLATE_HOSTS = new Set([
   "translate.googleapis.com",
@@ -48,9 +52,31 @@ const translateAgent = new HttpsAgent({
 const memoryCache = new Map<string, { value: string; expires: number }>();
 const inFlight = new Map<string, Promise<string>>();
 
-let gtxBlockedUntil = 0;
-let simplyIcibaBlockedUntil = 0;
-let myMemoryBlockedUntil = 0;
+type ProviderHealth = { blockedUntil: number; failures: number };
+const gtxHealth: ProviderHealth = { blockedUntil: 0, failures: 0 };
+const simplyIcibaHealth: ProviderHealth = { blockedUntil: 0, failures: 0 };
+const myMemoryHealth: ProviderHealth = { blockedUntil: 0, failures: 0 };
+
+function providerBlocked(health: ProviderHealth): boolean {
+  return Date.now() < health.blockedUntil;
+}
+
+function recordProviderSuccess(health: ProviderHealth): void {
+  health.failures = 0;
+}
+
+function recordProviderFailure(health: ProviderHealth, hard = false): void {
+  if (hard) {
+    health.failures = 0;
+    health.blockedUntil = Date.now() + COOLDOWN_MS;
+    return;
+  }
+  health.failures += 1;
+  if (health.failures >= TRANSIENT_FAILURE_THRESHOLD) {
+    health.failures = 0;
+    health.blockedUntil = Date.now() + TRANSIENT_COOLDOWN_MS;
+  }
+}
 
 export function hasKorean(text: string | null | undefined): boolean {
   return Boolean(text && HANGUL_RE.test(text));
@@ -181,47 +207,61 @@ function validEnglish(out: string | null | undefined): string | null {
 }
 
 async function translateViaGtx(text: string): Promise<string | null> {
-  if (Date.now() < gtxBlockedUntil) return null;
+  if (providerBlocked(gtxHealth)) return null;
   try {
     const res = await httpsJsonRequest(
       "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t",
       { method: "POST", body: `q=${encodeURIComponent(text)}` },
     );
     if (res.status === 429 || res.status === 403) {
-      gtxBlockedUntil = Date.now() + COOLDOWN_MS;
+      recordProviderFailure(gtxHealth, true);
+      return null;
+    }
+    if (res.status >= 500 || res.status === 0) {
+      recordProviderFailure(gtxHealth);
       return null;
     }
     if (res.status < 200 || res.status >= 300) return null;
     const parsed = JSON.parse(res.body) as [Array<[string, ...unknown[]]>?];
     const segments = parsed?.[0];
     if (!Array.isArray(segments)) return null;
-    return validEnglish(segments.map((part) => part?.[0] ?? "").join(""));
+    const out = validEnglish(segments.map((part) => part?.[0] ?? "").join(""));
+    if (out) recordProviderSuccess(gtxHealth);
+    return out;
   } catch {
+    recordProviderFailure(gtxHealth);
     return null;
   }
 }
 
 async function translateViaSimplyIciba(text: string): Promise<string | null> {
-  if (Date.now() < simplyIcibaBlockedUntil) return null;
+  if (providerBlocked(simplyIcibaHealth)) return null;
   try {
     const res = await httpsJsonRequest("https://simplytranslate.org/api/translate", {
       method: "POST",
       body: `engine=iciba&from=ko&to=en&text=${encodeURIComponent(text)}`,
     });
     if (res.status === 429 || res.status === 403) {
-      simplyIcibaBlockedUntil = Date.now() + COOLDOWN_MS;
+      recordProviderFailure(simplyIcibaHealth, true);
+      return null;
+    }
+    if (res.status >= 500 || res.status === 0) {
+      recordProviderFailure(simplyIcibaHealth);
       return null;
     }
     if (res.status < 200 || res.status >= 300) return null;
     const parsed = JSON.parse(res.body) as { translated_text?: string };
-    return validEnglish(parsed.translated_text ? decodeHtmlEntities(parsed.translated_text) : null);
+    const out = validEnglish(parsed.translated_text ? decodeHtmlEntities(parsed.translated_text) : null);
+    if (out) recordProviderSuccess(simplyIcibaHealth);
+    return out;
   } catch {
+    recordProviderFailure(simplyIcibaHealth);
     return null;
   }
 }
 
 async function translateViaMyMemory(text: string): Promise<string | null> {
-  if (Date.now() < myMemoryBlockedUntil) return null;
+  if (providerBlocked(myMemoryHealth)) return null;
   // MyMemory enforces a ~500-byte query cap per request.
   if (text.length > 420) return null;
   try {
@@ -229,7 +269,11 @@ async function translateViaMyMemory(text: string): Promise<string | null> {
       `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=ko|en`,
     );
     if (res.status === 429) {
-      myMemoryBlockedUntil = Date.now() + COOLDOWN_MS;
+      recordProviderFailure(myMemoryHealth, true);
+      return null;
+    }
+    if (res.status >= 500 || res.status === 0) {
+      recordProviderFailure(myMemoryHealth);
       return null;
     }
     if (res.status < 200 || res.status >= 300) return null;
@@ -239,13 +283,16 @@ async function translateViaMyMemory(text: string): Promise<string | null> {
       responseData?: { translatedText?: string };
     };
     if (parsed.quotaFinished || parsed.responseStatus === 429) {
-      myMemoryBlockedUntil = Date.now() + COOLDOWN_MS;
+      recordProviderFailure(myMemoryHealth, true);
       return null;
     }
-    const out = parsed.responseData?.translatedText;
-    if (!out || out.startsWith("QUERY LENGTH LIMIT")) return null;
-    return validEnglish(decodeHtmlEntities(out));
+    const raw = parsed.responseData?.translatedText;
+    if (!raw || raw.startsWith("QUERY LENGTH LIMIT")) return null;
+    const out = validEnglish(decodeHtmlEntities(raw));
+    if (out) recordProviderSuccess(myMemoryHealth);
+    return out;
   } catch {
+    recordProviderFailure(myMemoryHealth);
     return null;
   }
 }
@@ -358,9 +405,11 @@ async function translateChunks(
   parts: string[],
   joiner: string,
   fn: (part: string) => Promise<string | null>,
+  deadline?: number,
 ): Promise<string | null> {
   const out: string[] = [];
   for (const part of parts) {
+    if (deadline !== undefined && Date.now() >= deadline) return null;
     const translated = await fn(part);
     if (!translated) return null;
     out.push(translated);
@@ -369,6 +418,8 @@ async function translateChunks(
 }
 
 async function translateSingleRaw(text: string): Promise<string> {
+  const deadline = Date.now() + SINGLE_BUDGET_MS;
+
   const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
   if (googleKey) {
     const translated = await translateViaGoogleApiBatch([text], googleKey);
@@ -387,18 +438,18 @@ async function translateSingleRaw(text: string): Promise<string> {
     if (translated) return translated;
   }
 
-  if (Date.now() >= gtxBlockedUntil) {
-    const translated = await translateChunks(chunkText(text, 3000), "", translateViaGtx);
+  if (Date.now() < deadline && !providerBlocked(gtxHealth)) {
+    const translated = await translateChunks(chunkText(text, 3000), "", translateViaGtx, deadline);
     if (translated) return translated;
   }
 
-  if (Date.now() >= simplyIcibaBlockedUntil) {
-    const translated = await translateChunks(chunkText(text, 1400), "\n", translateViaSimplyIciba);
+  if (Date.now() < deadline && !providerBlocked(simplyIcibaHealth)) {
+    const translated = await translateChunks(chunkText(text, 1400), "\n", translateViaSimplyIciba, deadline);
     if (translated) return translated;
   }
 
-  if (Date.now() >= myMemoryBlockedUntil) {
-    const translated = await translateChunks(chunkText(text, 380), " ", translateViaMyMemory);
+  if (Date.now() < deadline && !providerBlocked(myMemoryHealth)) {
+    const translated = await translateChunks(chunkText(text, 380), " ", translateViaMyMemory, deadline);
     if (translated) return translated;
   }
 
@@ -508,6 +559,12 @@ async function translateManyKoToEn(
     for (const pos of positions) results[pos] = translated;
   };
 
+  const effectiveBudgetMs =
+    options.budgetMs !== undefined && options.budgetMs > 0
+      ? options.budgetMs
+      : DEFAULT_BATCH_BUDGET_MS;
+  const deadline = Date.now() + effectiveBudgetMs;
+
   const work = (async () => {
     const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
     if (googleKey) {
@@ -533,25 +590,22 @@ async function translateManyKoToEn(
       }
     }
 
+    if (Date.now() >= deadline) return;
     await mapConcurrent(uniqueMissing, 2, async (item) => {
+      if (Date.now() >= deadline) return;
       const translated = await translateKoToEn(item);
       assign(item, translated);
     });
   })().catch(() => undefined);
 
-  if (options.budgetMs !== undefined && options.budgetMs > 0) {
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([
-      work,
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, options.budgetMs);
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
-    return [...results];
-  }
-
-  await work;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    work,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, effectiveBudgetMs);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
   return [...results];
 }
 

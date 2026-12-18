@@ -15,7 +15,7 @@ def build(folder, games, user, slug):
     folder.mkdir(parents=True,exist_ok=True)
     buf=io.BytesIO()
     parser=BASE.parents[1]/"src/lib/pba/scoreboard-parse.ts"
-    js=subprocess.check_output(["node","-e","process.stdout.write(require('node:module').stripTypeScriptTypes(require('fs').readFileSync(process.argv[1],'utf8')))",str(parser)])
+    js=subprocess.check_output(["node","-e","const m=require('node:module');if(typeof m.stripTypeScriptTypes!=='function'){console.error('kaggle_pack requires Node >=22.13.0 for stripTypeScriptTypes');process.exit(1)}process.stdout.write(m.stripTypeScriptTypes(require('fs').readFileSync(process.argv[1],'utf8')))",str(parser)])
     with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
         for f in ['scan.py','views.py','run.py','overlay.py','retrieve.py','worker.py','export.py','analyze.py','tv0.png','tv1.png','multi0.png','multi1.png','viewer.html']:
             z.write(BASE/f,f)

@@ -70,7 +70,7 @@ def regulation(game, folder, pool, fetch=False):
     cardpath = folder / (code + ".json")
     if not cardpath.exists():
         subprocess.run(
-            ["node", str(BASE / "scorecard.mjs"), code],
+            ["node", "--experimental-strip-types", str(BASE / "scorecard.mjs"), code],
             cwd=folder,
             check=True,
             timeout=120,

@@ -144,3 +144,38 @@ test("shootout links are only shown for GP99 matches", () => {
   assert.equal(checkedReplay(card, data.code, [set]).shootout, undefined);
   assert.deepEqual(checkedReplay(card, data.code, [set, { gameType: "GP99" }]).shootout, shootout);
 });
+
+test("opponent score must match the current turn order when breaker is known", () => {
+  const twoInningSet = {
+    setNo: 1,
+    winner: 0,
+    gameType: "GP15",
+    hasTurns: true,
+    sides: [
+      {
+        name: "A",
+        broke: true,
+        points: 2,
+        turns: [
+          { inning: 1, total: 0, onePoint: 0, twoPoint: 0 },
+          { inning: 2, total: 2, onePoint: 0, twoPoint: 1 },
+        ],
+      },
+      {
+        name: "B",
+        broke: false,
+        points: 1,
+        turns: [
+          { inning: 1, total: 1, onePoint: 1, twoPoint: 0 },
+        ],
+      },
+    ],
+  };
+  const base = { ...data, totals: [[2, 1]] };
+  const aInning2 = { ...shot, inning: 2, before: [0, 1], after: [2, 1] };
+  assert.equal(checkedReplay({ ...base, shots: [aInning2] }, data.code, [twoInningSet]).shots.length, 1);
+  assert.equal(checkedReplay({ ...base, shots: [{ ...aInning2, before: [0, 0], after: [2, 0] }] }, data.code, [twoInningSet]), null);
+  const bInning1 = { ...shot, player: 1, inning: 1, twos: 0, total: 1, before: [0, 0], after: [0, 1] };
+  assert.equal(checkedReplay({ ...base, shots: [bInning1] }, data.code, [twoInningSet]).shots.length, 1);
+  assert.equal(checkedReplay({ ...base, shots: [{ ...bInning1, before: [1, 0], after: [1, 1] }] }, data.code, [twoInningSet]), null);
+});

@@ -18,10 +18,12 @@ def same_layout(ending, beginning, tolerance=6):
 
 
 def valid_motion(samples):
-    if len(samples) < 36:
+    if len(samples) < 36 or len(samples) > 310:
         return False
     frames = np.asarray(samples)
     if frames.ndim != 2 or frames.shape[1] != 7 or not np.isfinite(frames).all():
+        return False
+    if frames[0, 0] != 0 or frames[-1, 0] > 21000:
         return False
     dt = np.diff(frames[:, 0])
     points = frames[:, 1:].reshape(-1, 3, 2)

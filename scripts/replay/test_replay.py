@@ -733,13 +733,128 @@ class AutomationTests(unittest.TestCase):
                 (folder / "2.json.gz").touch()
                 return {"complete": True, "matched": 1, "turns": 1, "linked": 1}
 
-            with patch("worker.APP_DATA", folder), patch("worker.export", export):
+            disk = SimpleNamespace(free=10 * 1024**3)
+            with patch("worker.APP_DATA", folder), patch("worker.export", export), patch(
+                "worker.shutil.disk_usage", return_value=disk
+            ):
                 self.assertEqual(batch(args, process, write, Mock()), 1)
                 self.assertEqual(batch(args, process, write, Mock()), 0)
             self.assertEqual(process.call_count, 2)
             state = json.loads((folder / "status.json").read_text())
             self.assertEqual(state["counts"], {"failed": 1, "processed": 1})
             self.assertIsNone(state["active"])
+
+    def test_carry_never_overwrites_off_anchor_observation(self):
+        previous = {
+            "set": 1,
+            "time": 1,
+            "flags": [],
+            "postMatch": True,
+            "post": [1, 0],
+            "frames": [[i * 67, 52, 144, 39, 66, 443, 262] for i in range(14)],
+        }
+        shot = {
+            "set": 1,
+            "time": 20,
+            "cue": 1,
+            "scoreMatch": True,
+            "observed": [1, 0, 1, 1],
+        }
+        clip = track()[:30].copy()
+        clip[:25, 6:] = -1
+        # One observed off-anchor frame before three near-anchor frames.
+        clip[25, 6:] = clip[25, 6:] + 30
+        original = clip.copy()
+        self.assertIsNone(carry_resting_ball(previous, shot, clip, 6))
+        np.testing.assert_array_equal(clip, original)
+
+    def test_observe_votes_on_complete_tuples(self):
+        from analyze import observe
+
+        clip = np.zeros((30, 8))
+        clip[:, 0] = np.arange(30) * 0.067
+        clip[:, 1] = 1
+        clip[:, 2:] = [100, 100, 200, 200, 300, 300]
+        times = np.array([0.0, 0.2, 0.4, 0.6])
+        boards = np.array([[0, 1, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 0, 1, 1]])
+        with patch("analyze.motion", return_value=[(10, 0)]):
+            obs = observe(clip, times, boards, "tv", [0])
+        self.assertIn(obs[0]["observed"], ([0, 1, 1, 1], [1, 0, 1, 1]))
+
+    def test_valid_motion_enforces_duration_and_length_limits(self):
+        from export import valid_motion
+
+        base = [[i * 70, 50, 50, 200 + i, 300, 500, 200] for i in range(303)]
+        self.assertFalse(valid_motion(base))
+        short = [[i * 67, 50, 50, 200 + i, 300, 500, 200] for i in range(311)]
+        self.assertFalse(valid_motion(short))
+        ok = [[i * 67, 50, 50, 200 + i, 300, 500, 200] for i in range(60)]
+        self.assertTrue(valid_motion(ok))
+
+    def test_worker_keeps_result_revision_separate_from_failed_attempt(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from run import write
+        from worker import batch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            game = {
+                "code": "1",
+                "profile": "tv",
+                "round": 1,
+                "out": False,
+                "status": "indexed",
+            }
+            (folder / "queue.json").write_text(json.dumps([game]))
+            (folder / "results").mkdir()
+            (folder / "results" / "1.json").write_text(json.dumps({"code": "1", "v": 1}))
+            (folder / "status.json").write_text(
+                json.dumps(
+                    {
+                        "matches": {
+                            "1": {
+                                "status": "processed",
+                                "revision": "old",
+                                "resultRevision": "old",
+                            }
+                        }
+                    }
+                )
+            )
+            args = SimpleNamespace(
+                folder=folder,
+                workers=1,
+                scheduled=False,
+                minutes=0,
+                force=False,
+                codes=None,
+                fetch=False,
+            )
+            disk = SimpleNamespace(free=10 * 1024**3)
+            def export(result):
+                (folder / "1.json.gz").touch()
+                return {"complete": True, "matched": 1, "turns": 1, "linked": 1}
+
+            # First run fails during process; V1 on disk must NOT be marked as V2.
+            with patch("worker.APP_DATA", folder), patch("worker.export", export), patch(
+                "worker.shutil.disk_usage", return_value=disk
+            ):
+                process = Mock(side_effect=OSError("boom"))
+                self.assertEqual(batch(args, process, write, Mock()), 1)
+                state = json.loads((folder / "status.json").read_text())
+                self.assertEqual(state["matches"]["1"]["resultRevision"], "old")
+                self.assertNotEqual(
+                    state["matches"]["1"]["revision"],
+                    state["matches"]["1"]["resultRevision"],
+                )
+                # Retry must rebuild instead of reusing V1.
+                process = Mock(return_value={"code": "1", "v": 2})
+                self.assertEqual(batch(args, process, write, Mock()), 0)
+                self.assertEqual(process.call_count, 1)
+                saved = json.loads((folder / "results" / "1.json").read_text())
+                self.assertEqual(saved["v"], 2)
 
     def test_template_coverage(self):
         from overlay import templates
