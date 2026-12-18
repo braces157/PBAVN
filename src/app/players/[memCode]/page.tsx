@@ -2,30 +2,13 @@ import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  getPlayerCareerRank,
-  getPlayerChampionships,
-  getPlayerSeasonRank,
-  getPlayerTourStats,
-  readPlayerSeasonStats,
-  trackFailures,
-} from "@/lib/pba/api";
-import { getRequestFailures } from "@/lib/pba/failures";
-import { warmInBackground } from "@/lib/pba/http";
-import {
-  getCurrentSeason,
-  getPlayerCached,
-  getPlayerTeamClub,
-  getSeasonCircuitRanks,
-  getSeasonList,
-  translateKoreanTourTitle,
-} from "@/lib/pba/service";
+import { getPlayerProfile } from "@/lib/pba/profile";
+import { translateKoreanTourTitle } from "@/lib/pba/service";
 import {
   hasStatData,
   leagueByCode,
   normalizePlayer,
   normalizePlayerStat,
-  statLeagueCode,
   winRate,
 } from "@/lib/normalize";
 import { average, cleanDisplayText, grouped, ordinal, percent, wonCompact, won } from "@/lib/format";
@@ -50,12 +33,12 @@ interface PageProps {
   searchParams: Promise<{ season?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) return { title: "Player not found" };
-  const raw = await getPlayerCached(memCode);
-  if (!raw) return { title: "Player not found" };
-  const player = normalizePlayer(raw);
+  const profile = await getPlayerProfile(memCode, (await searchParams).season);
+  if (!profile) return { title: "Player not found" };
+  const player = normalizePlayer(profile.raw);
   const title = `${player.name} — Stats & Profile`;
   const description = `${player.name} — 3-cushion season averages, high runs, win rates, bank-shot accuracy, tour results and prize money.`;
   return {
@@ -72,117 +55,19 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   if (!isValidMemCode(memCode)) notFound();
   const { season: seasonParam } = await searchParams;
 
-  const [raw, seasons, currentSeason] = await Promise.all([
-    getPlayerCached(memCode),
-    getSeasonList(),
-    getCurrentSeason(),
-  ]);
-  if (!raw) notFound();
-
+  const profile = await getPlayerProfile(memCode, seasonParam);
+  if (!profile) notFound();
+  const {
+    raw, seasons, requestedSeason, pbaType, seasonCode, seasonStat, seasonUnavailable,
+    tourStats, seasonRank, computedRanks, fieldSize, championships, careerRank, teamClub, failures,
+  } = profile;
+  const currentSeason = seasons[0];
   const player = normalizePlayer(raw);
   const league = leagueByCode(player.league);
-  const pbaType = statLeagueCode(player.league);
-
-  const requestedSeason =
-    seasonParam && seasons.some((s) => s.SeasonCode === seasonParam) ? seasonParam : null;
-  let seasonCode = requestedSeason ?? currentSeason.SeasonCode;
-  const candidates = requestedSeason
-    ? []
-    : seasons.filter((s) => s.SeasonCode !== currentSeason.SeasonCode).slice(0, 4);
-
-  let seasonStat;
-  let firstAnswered = true;
-  let fallbackUnavailable = false;
-  let tourStats;
-  let championships;
-  let seasonRank;
-  let careerRank;
-  let circuitRanks;
-  let teamClub;
-  let failures: string[];
-
-  if (requestedSeason) {
-    // Explicit season switch: run every read in one parallel batch (zero waterfall).
-    const bundled = await trackFailures(async () => {
-      const [first, ts, champs, sRank, cRank, cRanks, club] = await Promise.all([
-        readPlayerSeasonStats({ memCode, seasonCode, pbaType }),
-        getPlayerTourStats({ memCode, seasonCode, pbaType }),
-        getPlayerChampionships(memCode),
-        getPlayerSeasonRank({ memCode, seasonCode, pbaType }),
-        getPlayerCareerRank(memCode),
-        getSeasonCircuitRanks(seasonCode, pbaType),
-        getPlayerTeamClub(memCode),
-      ]);
-      return { first, ts, champs, sRank, cRank, cRanks, club, failures: getRequestFailures() };
-    });
-    firstAnswered = bundled.first.answered;
-    seasonStat = bundled.first.stat;
-    tourStats = bundled.ts;
-    championships = bundled.champs;
-    seasonRank = bundled.sRank;
-    careerRank = bundled.cRank;
-    circuitRanks = bundled.cRanks;
-    teamClub = bundled.club;
-    failures = bundled.failures;
-  } else {
-    // Default load: start season-independent reads alongside season probing.
-    const [first, probes, champs, cRank, club] = await Promise.all([
-      readPlayerSeasonStats({ memCode, seasonCode, pbaType }),
-      Promise.all(
-        candidates.map((candidate) =>
-          readPlayerSeasonStats({ memCode, seasonCode: candidate.SeasonCode, pbaType }),
-        ),
-      ),
-      getPlayerChampionships(memCode),
-      getPlayerCareerRank(memCode),
-      getPlayerTeamClub(memCode),
-    ]);
-    firstAnswered = first.answered;
-    seasonStat = first.stat;
-    championships = champs;
-    careerRank = cRank;
-    teamClub = club;
-    if (first.answered && !requestedSeason && !hasStatData(normalizePlayerStat(seasonStat))) {
-      const winnerIndex = probes.findIndex(
-        (probe) => probe.answered && hasStatData(normalizePlayerStat(probe.stat)),
-      );
-      const firstFailure = probes.findIndex((probe) => !probe.answered);
-      fallbackUnavailable = firstFailure >= 0 && (winnerIndex < 0 || firstFailure < winnerIndex);
-      if (winnerIndex >= 0 && !fallbackUnavailable) {
-        seasonCode = candidates[winnerIndex].SeasonCode;
-        seasonStat = probes[winnerIndex].stat;
-      }
-    }
-    const baseCheck = hasStatData(normalizePlayerStat(seasonStat));
-    [tourStats, seasonRank, circuitRanks, failures] = await trackFailures(async () => {
-      const [ts, sRank, cRanks] = await Promise.all([
-        getPlayerTourStats({ memCode, seasonCode, pbaType }),
-        getPlayerSeasonRank({ memCode, seasonCode, pbaType }),
-        baseCheck ? getSeasonCircuitRanks(seasonCode, pbaType) : Promise.resolve(new Map()),
-      ]);
-      return [ts, sRank, cRanks, getRequestFailures()] as const;
-    });
-  }
-
-  // Silently warm adjacent visible seasons so clicking another Season chip hits RAM immediately.
-  const otherSeasons = seasons.slice(0, 5).filter((s) => s.SeasonCode !== seasonCode);
-  if (otherSeasons.length > 0) {
-    warmInBackground(`player-seasons:${memCode}:${pbaType}`, () =>
-      Promise.all(
-        otherSeasons.flatMap((s) => [
-          readPlayerSeasonStats({ memCode, seasonCode: s.SeasonCode, pbaType }),
-          getPlayerTourStats({ memCode, seasonCode: s.SeasonCode, pbaType }),
-          getPlayerSeasonRank({ memCode, seasonCode: s.SeasonCode, pbaType }),
-          getSeasonCircuitRanks(s.SeasonCode, pbaType),
-        ]),
-      ),
-    );
-  }
 
   const baseLine = normalizePlayerStat(seasonStat);
   const hasData = hasStatData(baseLine);
 
-  const computedRanks = circuitRanks.get(memCode);
   const line = computedRanks
     ? {
         ...baseLine,
@@ -194,11 +79,8 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
         },
       }
     : baseLine;
-  // Circuit field size lets ranks read as "28th of 132" with a percentile cue.
-  const fieldSize = circuitRanks.size;
   const careerMatches = player.wins + player.losses;
   const careerEvents = careerRank ? Number(careerRank.참가횟수) || 0 : 0;
-  const seasonUnavailable = !firstAnswered || fallbackUnavailable;
   const rate = winRate(player);
   const age = (() => {
     if (!player.birth) return null;
@@ -288,8 +170,9 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                   <SafeImage
                     path={player.photoPath}
                     src={player.photoLarge ?? player.photo}
-                    width={320}
+                    width={160}
                     alt=""
+                    fetchPriority="high"
                     loading="eager"
                     revealOnLoad
                     className="relative z-10 h-full w-full object-cover object-top"

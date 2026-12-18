@@ -41,6 +41,7 @@ export interface TourMatch extends SearchedMatch {
 }
 
 export interface SeasonMatchQuery {
+  fresh?: boolean;
   memCode: string;
   /** The player's English name. Latin script only; the terminal answers Korean terms with 0 bytes. */
   searchName: string;
@@ -128,7 +129,7 @@ async function searchTour(
       `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(tour.code)}&iBLCode=128&iPage=${page}&txt_Search=${encodeURIComponent(query.searchName)}&LangCode=en`,
       // A tour the player did not enter answers with a 0-byte body — a real
       // "no rows", not a failure. The flag keeps the failure log honest.
-      { revalidate: REVALIDATE, timeoutMs: 12_000, allowEmpty: true },
+      { revalidate: query.fresh ? 0 : REVALIDATE, timeoutMs: 12_000, allowEmpty: true },
     );
     searched = true;
 
@@ -170,6 +171,6 @@ export async function getPlayerSeasonMatches(query: SeasonMatchQuery): Promise<S
     matches,
     searched: results.filter((result) => result.searched).length,
     toursFailed: results.filter((result) => result.failed).length,
-    partial: results.some((result) => result.truncated),
+    partial: query.tours.length > MAX_TOURS || results.some((result) => result.truncated),
   };
 }

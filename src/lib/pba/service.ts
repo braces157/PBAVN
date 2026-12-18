@@ -5,6 +5,8 @@
  */
 
 import { cache } from "react";
+import { after } from "next/server";
+import { playerStore } from "./player-store";
 import {
   getLeagues,
   getPeriodStats,
@@ -181,10 +183,6 @@ export interface PlayerMatchHistory {
   searchTerm: string | null;
 }
 
-/**
- * One directory read per request: a profile page's metadata pass and its render
- * both ask for the same member, and so do both sides of a comparison.
- */
 export const getPlayerCached = cache(getPlayer);
 
 /**
@@ -192,16 +190,28 @@ export const getPlayerCached = cache(getPlayer);
  *
  * The join runs through `getPlayerTourStats` — one row per tour entered — and
  * the search itself is one request per tour, paged and capped in
- * `./match-search`. Wrapped in `cache` so the metadata pass and the render
- * share a single fan-out.
+ * `./match-search`. Only complete results can replace a saved history.
  */
-export const getPlayerMatchHistory = cache(async (params: {
+interface HistoryParams {
   memCode: string;
   nameEn: string | null | undefined;
   nameEnShort: string | null | undefined;
   seasonCode: string;
   pbaType: string;
-}): Promise<PlayerMatchHistory> => {
+}
+
+const readHistory = playerStore<PlayerMatchHistory>("history");
+
+export const getPlayerMatchHistory = cache(async (params: HistoryParams) => {
+  return readHistory(params.memCode, params.seasonCode + ":" + params.pbaType,
+    fresh => loadHistory(params, fresh),
+    history => !history.partial && history.toursFailed === 0 && history.matches?.length > 0 &&
+      history.matches.every(match => match.sides.some(side => side.memCode === params.memCode)),
+    after,
+  );
+});
+
+async function loadHistory(params: HistoryParams, fresh: boolean): Promise<PlayerMatchHistory> {
   const empty: PlayerMatchHistory = {
     matches: [],
     toursSearched: 0,
@@ -217,10 +227,11 @@ export const getPlayerMatchHistory = cache(async (params: {
     memCode: params.memCode,
     seasonCode: params.seasonCode,
     pbaType: params.pbaType,
-  });
+  }, fresh);
   if (tours.length === 0) return { ...empty, searchTerm };
 
   const [result, tourHistory] = await Promise.all([getPlayerSeasonMatches({
+    fresh,
     memCode: params.memCode,
     searchName: searchTerm,
     tours: tours.map((tour) => ({
@@ -243,7 +254,7 @@ export const getPlayerMatchHistory = cache(async (params: {
     partial: result.partial,
     searchTerm,
   };
-});
+}
 
 type TeamClubInfo = { teamCode: string; teamName: string; seasonCode: string };
 let teamClubMapCache: { map: Map<string, TeamClubInfo>; freshUntil: number; staleUntil: number } | null = null;

@@ -34,6 +34,18 @@ try {
       wins integer, losses integer, draws integer,
       prize bigint, prize_rank integer, points numeric, points_rank integer
     )`,
+    sql`CREATE TABLE IF NOT EXISTS public.pbavn_player_profiles (
+      code text NOT NULL, season_key text NOT NULL, data jsonb NOT NULL,
+      season text GENERATED ALWAYS AS (data->>'seasonCode') STORED NOT NULL,
+      fetched_at timestamptz NOT NULL,
+      PRIMARY KEY (code, season_key)
+    )`,
+    sql`CREATE TABLE IF NOT EXISTS public.pbavn_player_histories (
+      code text NOT NULL, season_key text NOT NULL, data jsonb NOT NULL,
+      match_count integer GENERATED ALWAYS AS (jsonb_array_length(data->'matches')) STORED NOT NULL,
+      fetched_at timestamptz NOT NULL,
+      PRIMARY KEY (code, season_key)
+    )`,
     sql`CREATE TABLE IF NOT EXISTS public.pbavn_tournaments (
       scope jsonb NOT NULL, position integer NOT NULL, fetched_at timestamptz NOT NULL, data jsonb NOT NULL,
       season text GENERATED ALWAYS AS (scope->>'season') STORED,

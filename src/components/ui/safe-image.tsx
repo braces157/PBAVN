@@ -23,6 +23,7 @@ export function SafeImage({
   fallback,
   loading = "lazy",
   revealOnLoad = false,
+  fetchPriority,
 }: {
   src?: string | null;
   srcSet?: string;
@@ -34,6 +35,7 @@ export function SafeImage({
   fallback: ReactNode;
   loading?: "lazy" | "eager";
   revealOnLoad?: boolean;
+  fetchPriority?: "high" | "low" | "auto";
 }) {
   const resolved = (path ? photoUrl(path, width) : null) ?? src ?? null;
   const srcSet = explicitSrcSet ?? (path ? photoSrcSet(path, [width * 2, width * 3]) : undefined);
@@ -62,6 +64,7 @@ export function SafeImage({
       srcSet={srcSet}
       alt={alt}
       loading={loading}
+      fetchPriority={fetchPriority}
       decoding="async"
       onLoad={() => setLoadedSrc(resolved)}
       onError={() => setFailedSrc(resolved)}
