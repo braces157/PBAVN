@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harim 2026 · Shot review</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:990px;font:14px var(--font-sans,system-ui);color:var(--foreground,#172435)}
+header,section,footer,nav{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:10px 0}
+header,footer{justify-content:space-between}strong{font-size:16px}small,footer{font-size:12px;color:var(--muted-foreground,#667488)}
+button,select{font:inherit;font-weight:550;color:inherit;border:1px solid var(--border,#bac4ce);border-radius:7px;padding:7px 10px;background:var(--secondary,transparent);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+select{min-width:0}select option{background:white;color:#1f2a37}#match{max-width:100%;flex:1}#play{width:84px;background:#1562a0;color:white;border-color:#1562a0}
+#seek{flex:1;min-width:60px;accent-color:#268ad4}#clock{font-size:12px;font-variant-numeric:tabular-nums}
+a{color:var(--primary,#1769a3)}canvas{display:block;width:100%;border-radius:10px}
+label{display:flex;align-items:center;gap:4px;font-size:12px}input{accent-color:#268ad4}#flags{font-size:12px;line-height:1.5}
+#score{font-weight:650;font-variant-numeric:tabular-nums}#turn{flex:1}#detail{font-size:13px}
+#result{margin-left:auto}nav{gap:5px}nav select{flex:auto}
+@media(max-width:510px){body{font-size:13px}header{gap:5px}section{gap:5px}button,select{padding:7px 5px}#match{flex-basis:100%}#play{width:65px}#clock{font-size:11px}nav select{max-width:100%}#result{margin-left:0}#detail{justify-content:space-between}#turn{flex-basis:100%}}
+</style></head><body>
+<header><strong>Harim 2026</strong><select id="match" aria-label="Match"></select><small id="status"></small></header>
+<nav><select id="set" aria-label="Set"></select><select id="inning" aria-label="Inning"></select><select id="shot" aria-label="Shot"></select></nav>
+<section id="detail"><span id="turn"></span><span id="score"></span><span id="result"></span></section>
+<canvas width="1712" height="912" aria-label="Overhead ball paths estimated from broadcast footage"></canvas>
+<section><button id="prev" aria-label="Previous shot">◀</button><button id="play">Replay</button><button id="next" aria-label="Next shot">▶</button><input type="range" id="seek" min="0" value="0" aria-label="Time"><span id="clock"></span><select id="speed" aria-label="Speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select></section>
+<footer><a id="source" target="_blank" rel="noopener noreferrer">Watch footage</a><label><input type="checkbox" checked id="paths">Paths</label><label><input type="checkbox" id="filter">Flagged only</label><a id="official" target="_blank" rel="noopener noreferrer">Official result</a></footer>
+<div id="flags"></div>
+<script>
+const matches=__REPLAYS__;
+const $=s=>document.getElementById(s),g=document.querySelector('canvas').getContext('2d');
+const colors=['#ffad24','#ffffed','#ff364f'];
+let m,rows,shot,frames,time=0,duration=0,playing=false,raf,previous;
+function options(id,items,value){
+ const select=$(id);select.replaceChildren(...items.map(([key,text])=>new Option(text,key)));
+ if(value!=null)select.value=String(value);
+}
+function stop(){playing=false;cancelAnimationFrame(raf)}
+function select(row){
+ stop(); shot=row; frames=row?.frames||[];duration=frames.at(-1)?.[0]||0;time=duration;
+ $('seek').max=duration;
+ const sets=[...new Set(rows.map(e=>e.set))],innings=[...new Set(rows.filter(e=>e.set===row.set).map(e=>e.inning))];
+ options('set',sets.map(s=>[s,'Set '+s+'  ·  '+m.totals[s-1].join('–')]),row.set);
+ options('inning',innings.map(i=>[i,'Inning '+i]),row.inning);
+ options('shot',rows.flatMap((e,i)=>e.set===row.set&&e.inning===row.inning?[[i,m.players[e.player]+' · Shot '+e.shot+(e.flags.length?' *':'')]]:[]),rows.indexOf(row));
+ $('prev').disabled=rows.indexOf(row)===0;$('next').disabled=rows.at(-1)===row;
+ $('play').disabled=$('seek').disabled=!frames.length;
+ $('turn').textContent=m.players[row.player]+' · '+(row.cue?'White':'Orange')+' cue ball';
+ $('score').textContent=(row.observed?.slice(0,2).join('–')||'?')+' → '+(row.post?.join('–')||'?');
+ $('result').textContent=row.postMatch?(row.shot>row.run?'Miss':'Scored'):'Check score';
+ $('source').hidden=!frames.length;
+ $('source').href='https://www.youtube.com/watch?v='+(row.video||m.video)+'&t='+Math.max(0,Math.floor(row.time-2))+'s';
+ $('source').textContent='VOD '+Math.floor(row.time/60)+':'+String(Math.floor(row.time%60)).padStart(2,'0')+' ↗';
+ $('official').href='https://app.pbatour.org/mob/contest_new/admin/contest_result_setview.asp?TourCode=276&PSTCode='+m.code;
+ $('flags').textContent=(row.flags.length?'Review · '+row.flags.join(' · '):'Estimated path · No automatic flags')+(row.interpolated?' · Short gaps interpolated':'')+' · * marks a flagged shot';
+ draw()
+}
+function choose(){
+ m=matches[Number($('match').value)];const flagged=m.shots.filter(e=>e.flags.length);
+ $('filter').disabled=!flagged.length;if(!flagged.length)$('filter').checked=false;
+ rows=$('filter').checked?flagged:m.shots;
+ $('status').textContent=m.shots.length+' attempts · '+flagged.length+' flagged';
+ select(rows.find(e=>!e.flags.length&&e.frames.length)||rows[0])
+}
+function draw(){
+ $('seek').value=time;$('clock').textContent=(time/1000).toFixed(1)+' s';$('play').textContent=playing?'Pause':time>=duration?'Replay':'Play';
+ g.setTransform(1.6,0,0,1.6,56,56);g.fillStyle='#1c3144';g.fillRect(-36,-36,1072,572);
+ g.fillStyle='#155b87';g.fillRect(-16,-16,1032,532);
+ const cloth=g.createRadialGradient(500,250,16,500,250,635);cloth.addColorStop(0,'#338cc1');cloth.addColorStop(1,'#176b9f');g.fillStyle=cloth;g.fillRect(0,0,1000,500);
+ g.lineWidth=2;g.strokeStyle='#114974';g.strokeRect(0,0,1000,500);
+ g.fillStyle='#cedbe4';
+ for(let i=0;i<=8;i++)for(let j of [-25,525]){g.beginPath();g.arc(i*125,j,2.5,0,7);g.fill()}
+ for(let i=1;i<4;i++)for(let j of [-25,1025]){g.beginPath();g.arc(j,i*125,2.5,0,7);g.fill()}
+ if(!frames.length)return;
+ let n=0;while(n+1<frames.length&&frames[n+1][0]<=time)n++;
+ for(let b=0;b<3;b++){
+  const k=b*2+1;
+  if($('paths').checked){
+   g.beginPath();g.strokeStyle=colors[b];g.lineWidth=2.5;let last;
+   for(let i=0;i<=n;i++){
+    const x=frames[i][k],y=frames[i][k+1];
+    if(x<0){last=null;continue}
+    if(!last||Math.hypot(x-last[0],y-last[1])>180)g.moveTo(x,y);else g.lineTo(x,y);
+    last=[x,y]
+   }
+   g.stroke()
+  }
+  let x=frames[n][k],y=frames[n][k+1];if(x<0)continue;
+  const f=frames[n+1];
+  if(f&&f[k]>=0&&Math.hypot(f[k]-x,f[k+1]-y)<180){
+   const a=(time-frames[n][0])/(f[0]-frames[n][0]);x+=(f[k]-x)*a;y+=(f[k+1]-y)*a
+  }
+  const ball=g.createRadialGradient(x-3,y-4,1,x,y,12);
+  ball.addColorStop(0,'#fff');ball.addColorStop(.32,colors[b]);ball.addColorStop(.7,colors[b]);ball.addColorStop(1,['#984905','#a6a589','#80051e'][b]);
+  g.shadowColor='#002946ab';g.shadowBlur=6;g.shadowOffsetY=4;g.fillStyle=ball;g.beginPath();g.arc(x,y,10.8,0,7);g.fill();g.shadowColor='transparent'
+ }
+}
+function tick(t){
+ if(!playing)return;
+ time=Math.min(duration,time+Math.max(0,t-previous)*Number($('speed').value));previous=t;
+ if(time>=duration)stop();else raf=requestAnimationFrame(tick);draw()
+}
+$('play').onclick=()=>{if(playing){stop();draw();return}if(time>=duration)time=0;playing=true;previous=performance.now();raf=requestAnimationFrame(tick);draw()};
+$('seek').oninput=()=>{stop();time=Number($('seek').value);draw()};
+$('prev').onclick=()=>select(rows[rows.indexOf(shot)-1]);$('next').onclick=()=>select(rows[rows.indexOf(shot)+1]);
+$('match').onchange=$('filter').onchange=choose;$('paths').onchange=draw;
+$('set').onchange=()=>select(rows.find(e=>e.set===Number($('set').value)));
+$('inning').onchange=()=>select(rows.find(e=>e.set===shot.set&&e.inning===Number($('inning').value)));
+$('shot').onchange=()=>select(rows[Number($('shot').value)]);
+options('match',matches.map((m,i)=>[i,m.players.join(' vs ')+' · '+(m.profile==='tv'?'TV broadcast':'Three cameras')]),0);choose();
+</script></body></html>

@@ -21,6 +21,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/", label: "Matches" },
   { href: "/live", label: "Live", live: true },
+  { href: "/replays", label: "Replays" },
   { href: "/tournaments", label: "Tournaments" },
   { href: "/schedule", label: "Schedule" },
   { href: "/players", label: "Players" },
@@ -97,7 +98,7 @@ export function SiteHeader() {
                   onMouseEnter={() => warmRoute(item.href)}
                   onFocus={() => warmRoute(item.href)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-[13px] font-medium transition-colors 2xl:px-2.5 ${
+                  className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 text-xs font-medium transition-colors ${
                     active
                       ? "bg-secondary text-foreground"
                       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
