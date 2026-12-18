@@ -12,7 +12,7 @@
     "start": "next start -p 3100",
     "lint": "tsc --noEmit -p tsconfig.lint.json",
     "test": "npm run test:parsers && npm run test:match && npm run test:security && npm run test:arch && npm run test:umb && npm run test:feeds",
-    "test:feeds": "node --experimental-strip-types --test scripts/test-feed-cache.mjs",
+    "test:feeds": "node --experimental-strip-types --test scripts/test-feed-cache.mjs scripts/test-directory.mjs",
     "db:setup": "node --env-file-if-exists=.env.local scripts/setup-feed-cache.mjs",
     "test:parsers": "node --experimental-strip-types scripts/test-parsers.mjs",
     "test:match": "node --experimental-strip-types scripts/test-match.mjs",
@@ -42,7 +42,8 @@
     "react-dom": "19.1.1",
     "sanitize-html": "^2.18.2",
     "sharp": "^0.35.5",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.1",
+    "undici": "^7.30.5"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",

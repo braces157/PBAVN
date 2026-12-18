@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getHeadToHead, getPlayerSeasonStats, getPlayers } from "@/lib/pba/api";
+import { getHeadToHead, getPlayerSeasonStats, getPlayerDirectory } from "@/lib/pba/api";
 import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import { getCurrentSeason, getPlayerCached, getSeasonList, getRankingBoard } from "@/lib/pba/service";
 import {
@@ -68,7 +68,7 @@ async function resolveCode(code?: string, query?: string): Promise<string | null
   if (!term) return null;
   const needle = squeezeName(term);
   if (!needle) return null;
-  const { list } = await getPlayers({ page: 1, pageSize: 2000 });
+  const list = await getPlayerDirectory();
   let best: { code: string; score: number } | null = null;
   for (const p of list) {
     const en = squeezeName(p.PlayerNameEN || "");

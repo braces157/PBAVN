@@ -238,9 +238,10 @@ check("globals.css keeps light, dark, and prefers-color-scheme:dark CSS token pa
 });
 
 // 12. Deployment, runtime, caching, and security header invariants.
-check("deployment & runtime contracts hold (icn1 region, non-static Next config, sharp, Node >=22.12, live Cache-Control)", () => {
+check("deployment & runtime contracts hold (Singapore, daily index refresh, SSR, sharp, Node >=22.12, live Cache-Control)", () => {
   const vercel = JSON.parse(read("vercel.json"));
-  assert.deepEqual(vercel.regions, ["icn1"], "vercel.json must pin Seoul (icn1)");
+  assert.deepEqual(vercel.regions, ["sin1"], "run functions in the Singapore database region");
+  assert.ok(vercel.crons.some(job => job.path === "/api/search-index" && job.schedule === "0 20 * * *"));
 
   const pkg = JSON.parse(read("package.json"));
   assert.ok(pkg.dependencies?.sharp, "sharp must remain a production dependency");
