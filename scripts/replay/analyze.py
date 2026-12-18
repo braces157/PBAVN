@@ -451,18 +451,17 @@ def carry_resting_ball(previous, shot, clip, idx):
             missing.append(i)
             streak = 0
             continue
+        if not near[i]:
+            break
         if not missing:
             continue
-        if near[i]:
-            streak += 1
-            if streak == 3:
-                for m in missing:
-                    window[m, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
-                count += len(missing)
-                missing = []
-                streak = 0
-        else:
-            break
+        streak += 1
+        if streak == 3:
+            for m in missing:
+                window[m, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
+            count += len(missing)
+            missing = []
+            streak = 0
     return {"ball": ball, "samples": count} if count else None
 
 

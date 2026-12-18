@@ -600,8 +600,8 @@ async function translateManyKoToEn(
 
   const work = (async () => {
     const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
-    if (googleKey) {
-      const batch = await translateViaGoogleApiBatch(uniqueMissing, googleKey);
+    if (googleKey && Date.now() < deadline) {
+      const batch = await translateViaGoogleApiBatch(uniqueMissing, googleKey, deadline);
       if (batch) {
         for (let i = 0; i < uniqueMissing.length; i += 1) {
           writeMemory(cacheKey("txt", uniqueMissing[i]), batch[i]);
@@ -612,8 +612,8 @@ async function translateManyKoToEn(
     }
 
     const deeplKey = process.env.DEEPL_API_KEY?.trim();
-    if (deeplKey) {
-      const batch = await translateViaDeepLBatch(uniqueMissing, deeplKey);
+    if (deeplKey && Date.now() < deadline) {
+      const batch = await translateViaDeepLBatch(uniqueMissing, deeplKey, deadline);
       if (batch) {
         for (let i = 0; i < uniqueMissing.length; i += 1) {
           writeMemory(cacheKey("txt", uniqueMissing[i]), batch[i]);

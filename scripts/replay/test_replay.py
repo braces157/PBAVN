@@ -796,6 +796,34 @@ class AutomationTests(unittest.TestCase):
         np.testing.assert_array_equal(clip[24, 6:], peek)
         np.testing.assert_allclose(clip[25, 6:], peek, atol=0.5)
 
+    def test_carry_stops_after_visible_departure_from_anchor(self):
+        previous = {
+            "set": 1,
+            "time": 1,
+            "flags": [],
+            "postMatch": True,
+            "post": [1, 0],
+            "frames": [[i * 67, 52, 144, 39, 66, 443, 262] for i in range(14)],
+        }
+        shot = {
+            "set": 1,
+            "time": 20,
+            "cue": 1,
+            "scoreMatch": True,
+            "observed": [1, 0, 1, 1],
+        }
+        clip = track()[:20].copy()
+        anchor = clip[0, 6:].copy()
+        # First gap confirms at anchor (frames 2..4), ball visibly leaves (frame 5),
+        # then hides again (frames 6..8) and returns near old anchor (frames 9..11).
+        clip[:2, 6:] = -1
+        clip[5, 6:] = anchor + 30
+        clip[6:9, 6:] = -1
+        self.assertEqual(
+            carry_resting_ball(previous, shot, clip, 6), {"ball": 2, "samples": 2}
+        )
+        self.assertTrue((clip[6:9, 6:] < 0).all())
+
     def test_motion_splits_only_after_uninterrupted_visible_rest(self):
         def make_shot_track(gap_at=None, cut_between=False):
             n = 260

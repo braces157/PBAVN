@@ -100,11 +100,7 @@ test("free-provider chain clamps each request timeout to SINGLE_BUDGET_MS", asyn
     queueMicrotask(() => {
       const elapsed = calls.length <= 2 ? Math.min(5900, timer.ms) : timer.ms;
       clock.advance(elapsed);
-      if (calls.length <= 2) {
-        timer.fn(...timer.args);
-      } else {
-        timer.fn(...timer.args);
-      }
+      timer.fn(...timer.args);
     });
   };
   delete process.env.GOOGLE_TRANSLATE_API_KEY;
@@ -125,7 +121,54 @@ test("free-provider chain clamps each request timeout to SINGLE_BUDGET_MS", asyn
   assert.equal(clock.now - start, 12000);
 });
 
-test("tail-budget timeout does not trip cooldown; repeated 5xx cools down provider", async (t) => {
+test("two tail-budget timeouts do not trip cooldown on myMemory", async (t) => {
+  const clock = withFakeClock(t);
+  clock.advance(180_000);
+  const myMemoryTimeouts = [];
+  let attempt = 0;
+  globalThis.__onTranslateRequest = (options, _req, onResponse) => {
+    const timer = clock.lastTimeout();
+    if (options.hostname === "api.mymemory.translated.net") {
+      myMemoryTimeouts.push(timer.ms);
+      queueMicrotask(() => {
+        clock.advance(timer.ms);
+        timer.fn(...timer.args);
+      });
+      return;
+    }
+    if (options.hostname === "translate.googleapis.com") {
+      // Spend 5900ms on gtx on the first two runs so myMemory gets a 200ms tail budget.
+      if (attempt < 2) {
+        queueMicrotask(() => {
+          clock.advance(5900);
+          onResponse(makeResponse(404, "not found"));
+        });
+      } else {
+        onResponse(makeResponse(404, "not found"));
+      }
+      return;
+    }
+    if (options.hostname === "simplytranslate.org") {
+      if (attempt < 2) {
+        queueMicrotask(() => {
+          clock.advance(5900);
+          onResponse(makeResponse(404, "not found"));
+        });
+      } else {
+        onResponse(makeResponse(404, "not found"));
+      }
+      return;
+    }
+  };
+
+  for (let i = 0; i < 3; i++) {
+    attempt = i;
+    await translateKoToEn(`꼬리 예산 테스트 ${i}`);
+  }
+  assert.deepEqual(myMemoryTimeouts, [200, 200, 6000]);
+});
+
+test("repeated 5xx cools down provider; success resets streak", async (t) => {
   const clock = withFakeClock(t);
   // Advance past any cooldown from the previous test and clear gtx's prior failure streak with one success.
   clock.advance(180_000);
