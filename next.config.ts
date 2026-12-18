@@ -44,6 +44,7 @@ const nextConfig = (phase: string): NextConfig => {
     distDir: isDev ? ".next-dev" : ".next",
     reactStrictMode: true,
     poweredByHeader: false,
+    serverExternalPackages: ["undici"],
     images: { unoptimized: true },
     eslint: { ignoreDuringBuilds: true },
     experimental: {
@@ -60,6 +61,26 @@ const nextConfig = (phase: string): NextConfig => {
         "@radix-ui/react-tabs",
         "cmdk",
       ],
+    },
+    async rewrites() {
+      // Filtered URLs need request-specific rendering. Only the default views share HTML.
+      const without = (...keys: string[]) => keys.map(key => ({ type: "query" as const, key }));
+      return {
+        beforeFiles: [
+          {
+            source: "/players",
+            missing: without("league", "q", "initial", "nation", "sort", "page"),
+            destination: "/players/overview",
+          },
+          {
+            source: "/rankings",
+            missing: without("league", "season", "tour", "metric"),
+            destination: "/rankings/overview",
+          },
+        ],
+        afterFiles: [],
+        fallback: [],
+      };
     },
     async headers() {
       return [

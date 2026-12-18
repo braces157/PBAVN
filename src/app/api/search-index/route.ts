@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
-import { getPlayers, getRanking } from "@/lib/pba/api";
+import { getPlayerDirectory, getRanking, refreshDirectoryAfterResponse } from "@/lib/pba/api";
 import { getCurrentSeason } from "@/lib/pba/service";
 import playerCodesJson from "@/lib/pba/data/player-codes.json";
 import playerNamesJson from "@/lib/pba/data/player-names.json";
@@ -10,15 +10,16 @@ import { normalizeCountryToIso2 } from "@/lib/umb/player-bridge";
 /**
  * A frozen, minimal index of PBA and UMB professionals for instant header search.
  *
- * The PBA directory (~1,700 rows) is projected to compact fields and persisted in
+ * The PBA directory is projected to compact fields and persisted in
  * Next's Data Cache (`unstable_cache`, 1h) plus module-level SWR (30m fresh / 24h stale),
  * paired with the zero-network local UMB player archive (~1,078 rows). On a true cold
- * cache miss, if upstream `getPlayers(2000)` exceeds the fast race budget, an instant
+ * cache miss, if the directory exceeds the fast race budget, an instant
  * local fallback built from committed `player-names.json` + `player-codes.json` + UMB
  * `players.json` responds immediately while the full ranked directory refreshes in
  * background so `Cmd+K` never stalls for 10 seconds.
  */
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 interface IndexRow {
   /** member code */
@@ -150,8 +151,8 @@ function getLocalFallbackJson(): string {
 async function fetchFullPbaRows(): Promise<IndexRow[]> {
   if (process.env.PBA_OFFLINE === "1") return [];
   const season = await getCurrentSeason();
-  const [{ list }, pbaRanks, lpbaRanks, dreamRanks] = await Promise.all([
-    getPlayers({ page: 1, pageSize: 2000 }),
+  const [list, pbaRanks, lpbaRanks, dreamRanks] = await Promise.all([
+    getPlayerDirectory(),
     getRanking({ kind: "prize", leagueCode: "PBA1", season: season.SeasonCode }).catch(() => []),
     getRanking({ kind: "prize", leagueCode: "LPBA1", season: season.SeasonCode }).catch(() => []),
     getRanking({ kind: "prize", leagueCode: "PBA2", season: season.SeasonCode }).catch(() => []),
@@ -247,6 +248,7 @@ function raceWithTimeout<T>(promise: Promise<T>, ms: number): Promise<{ timedOut
 }
 
 export async function GET() {
+  refreshDirectoryAfterResponse();
   const now = Date.now();
   if (cachedBody && cachedBody.staleUntil > now) {
     if (cachedBody.freshUntil <= now) {

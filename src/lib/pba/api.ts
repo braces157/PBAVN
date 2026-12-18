@@ -4,6 +4,11 @@
  * empty state instead of blowing up.
  */
 
+import { revalidateTag, unstable_cache } from "next/cache";
+import { after } from "next/server";
+import { useNeonFeed } from "../feed-cache";
+import { collectDirectory, readDirectory, syncDirectory } from "./directory";
+import { recordFailure } from "./failures";
 import { fetchJson, qs, type PbaEnvelope } from "./http";
 import type {
   RawAward,
@@ -127,37 +132,55 @@ export async function getTournamentDetail(
   return data?.data ?? null;
 }
 
-export interface PlayerQuery {
-  page?: number;
-  pageSize?: number;
-  leagueCode?: string;
-  initial?: string;
-  name?: string;
+async function getPlayerPage(page: number, fresh = false) {
+  const data = await fetchJson<PbaEnvelope<RawPlayer>>(
+    `/player/search/ajax/indexList${qs({ curPage: page, pageRowSize: 2000 })}`,
+    { revalidate: fresh ? 0 : CACHE.directory, timeoutMs: 20_000 },
+  );
+  const list = rows(data);
+  return { list, total: data?.page?.totcnt ?? list[0]?.tcnt ?? 0 };
 }
 
-export async function getPlayers(query: PlayerQuery = {}): Promise<{
-  list: RawPlayer[];
-  total: number;
-  page: number;
-  pageSize: number;
-}> {
-  const { page = 1, pageSize = 24, leagueCode, initial, name } = query;
-  const data = await fetchJson<PbaEnvelope<RawPlayer>>(
-    `/player/search/ajax/indexList${qs({
-      curPage: page,
-      pageRowSize: pageSize,
-      leagueCode,
-      initialCharacter: initial,
-      playerNameStr: name,
-    })}`,
-    { revalidate: CACHE.directory, timeoutMs: 20_000 },
-  );
-  return {
-    list: rows(data),
-    total: data?.page?.totcnt ?? 0,
-    page,
-    pageSize,
-  };
+const directoryTag = "pbavn-directory-v1";
+const cachedDirectory = unstable_cache(readDirectory, [directoryTag], {
+  revalidate: 300,
+  tags: [directoryTag],
+});
+
+let nextSyncCheck = 0;
+export function refreshDirectoryAfterResponse() {
+  if (!useNeonFeed(CACHE.directory) || Date.now() < nextSyncCheck) return;
+  after(async () => {
+    if (Date.now() < nextSyncCheck) return;
+    nextSyncCheck = Date.now() + 60_000;
+    try {
+      if (await syncDirectory(page => getPlayerPage(page, true))) {
+        revalidateTag(directoryTag);
+      }
+    } catch {
+      console.warn("PBA directory sync failed. Keeping the previous directory.");
+    }
+  });
+}
+
+export async function getPlayerDirectory(): Promise<RawPlayer[]> {
+  if (process.env.PBA_OFFLINE === "1") {
+    recordFailure("player directory");
+    return [];
+  }
+  if (useNeonFeed(CACHE.directory)) {
+    try {
+      return await cachedDirectory();
+    } catch {
+      // A new database may not have a complete directory yet.
+    }
+  }
+  try {
+    return await collectDirectory(getPlayerPage);
+  } catch {
+    recordFailure("player directory");
+    return [];
+  }
 }
 
 export async function getPlayer(memCode: string): Promise<RawPlayer | null> {

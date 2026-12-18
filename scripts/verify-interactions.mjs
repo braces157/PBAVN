@@ -201,6 +201,22 @@ await send("Page.enable");
 await send("Runtime.enable");
 await viewport(1440, 1000, false);
 
+await navigate("/players");
+check("desktop players has a single visible filter panel", await evaluate(`
+  document.querySelectorAll('#player-filters').length === 1 &&
+  document.querySelector('#player-filters').clientHeight > 0
+`));
+await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
+check("cached player directory can navigate to another circuit", await waitFor(`
+  location.search.includes("league=LPBA1") &&
+  !!document.querySelector('main a[aria-current="page"][href*="league=LPBA1"]')
+`));
+await navigate("/rankings");
+await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
+check("ranking filters leave the cached default view", await waitFor(`
+  document.querySelector('main h1')?.textContent.includes("LPBA")
+`));
+
 await navigate("/rankings");
 const before = await waitFor(`
   [...document.querySelectorAll('table.stat-table tbody tr')].slice(0, 3)
@@ -425,6 +441,22 @@ for (const route of [
   "/schedule/tour2026061613163363",
 ]) {
   await navigate(route, 4000);
+  if (route === "/players") {
+    const closed = await evaluate(`document.getElementById("player-filters")?.clientHeight === 0`);
+    await evaluate(`document.querySelector('button[aria-controls="player-filters"]')?.click()`);
+    check("mobile player filters expand", closed && await waitFor(`
+      document.getElementById("player-filters")?.clientHeight > 0
+    `));
+  }
+  if (route === "/schedule") {
+    check("one responsive date rail keeps the selected day visible", await evaluate(`
+      (() => {
+        const rails = document.querySelectorAll('nav[aria-label="Dates"]');
+        const selected = rails[0]?.querySelector('[aria-current="date"]')?.getBoundingClientRect();
+        return rails.length === 1 && selected && selected.left >= 0 && selected.right <= innerWidth;
+      })()
+    `));
+  }
   const overflow = await evaluate(`
     (() => {
       document.documentElement.style.overflowX = 'visible';

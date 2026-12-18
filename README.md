@@ -20,8 +20,8 @@ npm run refresh-data # refresh committed lookup JSONs under src/lib/pba/data/
 ## Shared feed cache
 
 Set `NEON_LINK` to the pooled Postgres URL in the server's `.env.local` and run
-`npm run db:setup` once per database. The command creates `public.pbavn_feed_cache`
-and its expiry index and is safe to repeat. Set the same server-only variable on
+`npm run db:setup` for each new or existing database. The command creates the
+cache, expiry index and directory tables and is safe to repeat. Set the same server-only variable on
 the deployment host before redeploying. Keep credentials out of Git and client code.
 
 On a memory miss, PBAVN checks Neon for public PBA and UMB feeds with refresh
@@ -31,6 +31,24 @@ expired entries. Live scores, explicit fresh reads and photos bypass Neon.
 Without the variable, and during static builds, the original Next.js caches apply.
 Database errors fall back to the source and temporarily disable Neon reads.
 `PBA_OFFLINE=1` skips both Neon and upstream requests.
+
+## Player directory and page caching
+
+The Singapore deployment schedules a daily request to `/api/search-index` at
+20:00 UTC. Search index and player directory renders also check for updates
+after sending the response. The database allows one refresh per hour across
+instances. A failed worker can be replaced after five minutes.
+
+Each refresh checks all pages against the reported total and rejects duplicate
+player codes. Neon publishes profiles in `pbavn_players` and current career
+totals in `pbavn_player_stats` together. Join on `code` and filter the players'
+`generation` to the `published` value in `pbavn_directory_sync` for the current
+roster. A failed refresh leaves the previous publication intact. If a full
+directory is unavailable or over a day old, the server can load the public feed.
+
+The unfiltered `/players` and `/rankings` views reuse rendered HTML for five
+minutes. Server-side filters bypass those views. Keep the query keys in
+`next.config.ts` in sync with the filters when adding new ones.
 
 ## Mobile reader
 

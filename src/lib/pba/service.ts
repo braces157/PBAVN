@@ -8,7 +8,7 @@ import { cache } from "react";
 import {
   getLeagues,
   getPeriodStats,
-  getPlayers,
+  getPlayerDirectory,
   getPlayer,
   getRanking,
   getSeasonLeaders,
@@ -640,7 +640,7 @@ export const resolveMatchPlayerCodes = cache(async (names: string[]): Promise<(s
   const direct = names.map((name) => resolvePlayerCode(name));
   if (direct.every(Boolean)) return direct;
 
-  const { list } = await getPlayers({ page: 1, pageSize: 2000 });
+  const list = await getPlayerDirectory();
   const norm = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
   return direct.map((code, idx) => {

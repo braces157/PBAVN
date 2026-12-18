@@ -180,7 +180,7 @@ function Cell({ value }: { value: CellValue }) {
       .toUpperCase() || "–";
 
   return (
-    <Link href={value.href} className="group/cell flex items-center gap-2 transition-colors hover:no-underline sm:gap-2.5">
+    <Link prefetch={false} href={value.href} className="group/cell flex items-center gap-2 transition-colors hover:no-underline sm:gap-2.5">
       <span className="relative inline-grid h-6 w-6 shrink-0 place-items-center overflow-hidden rounded-full border border-border bg-secondary text-[10px] font-semibold text-muted-foreground sm:h-7 sm:w-7">
         <span aria-hidden="true">{fallbackInitials}</span>
         <SafeImage
@@ -743,7 +743,7 @@ function RowWithDivider({
       >
         <td>
           {row.href && !hasInlineLink ? (
-            <Link href={row.href} aria-label={row.linkLabel ?? "Open details"} className={cn(rankCls, "hover:no-underline")}>
+            <Link prefetch={false} href={row.href} aria-label={row.linkLabel ?? "Open details"} className={cn(rankCls, "hover:no-underline")}>
               {rankNumber}
             </Link>
           ) : (

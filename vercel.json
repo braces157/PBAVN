@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["icn1"]
+  "regions": ["sin1"],
+  "crons": [
+    { "path": "/api/search-index", "schedule": "0 20 * * *" }
+  ]
 }

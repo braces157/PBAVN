@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { gzip, gunzip } from "node:zlib";
-import { neon } from "@neondatabase/serverless";
+import { database } from "./neon.ts";
 
 const compress = promisify(gzip);
 const decompress = promisify(gunzip);
@@ -10,15 +10,9 @@ const MAX_DECODED = 16 * 1024 * 1024;
 let retryAfter = 0;
 
 export function useNeonFeed(ttl: number): boolean {
-  // The driver's no-store requests would opt prerendered pages out of static generation.
+  // Keep builds reproducible without access to the production database.
   return ttl >= 300 && !!process.env.NEON_LINK && process.env.PBA_OFFLINE !== "1" &&
     process.env.NEXT_PHASE !== "phase-production-build" && Date.now() >= retryAfter;
-}
-
-function connect() {
-  return neon(process.env.NEON_LINK!, {
-    fetchOptions: { cache: "no-store", signal: AbortSignal.timeout(1800) },
-  });
 }
 
 function backoff(operation: "read" | "write", error: unknown) {
@@ -71,7 +65,7 @@ export async function loadFeed<T>(
   // The transport keys contain NUL separators, headers and sometimes form bodies.
   const hash = createHash("sha256").update(JSON.stringify([1, source, key])).digest("hex");
   try {
-    const [row] = await connect()`
+    const [row] = await database(1800)`
       SELECT payload, fetched_at FROM public.pbavn_feed_cache
       WHERE cache_key = ${hash} AND expires_at > now()
     `;
@@ -95,7 +89,7 @@ export async function loadFeed<T>(
     if (Buffer.byteLength(json) <= MAX_DECODED) {
       const payload = (await compress(json, { level: 3 })).toString("base64");
       if (payload.length <= MAX_PAYLOAD && useNeonFeed(ttl)) {
-        await connect()`
+        await database(1800)`
           WITH expired AS (
             DELETE FROM public.pbavn_feed_cache WHERE cache_key IN (
               SELECT cache_key FROM public.pbavn_feed_cache

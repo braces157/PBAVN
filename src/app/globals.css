@@ -682,6 +682,26 @@
     scrollbar-color: var(--line-2) transparent;
   }
 
+  .rail-day {
+    @apply flex h-[54px] w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-card text-[9.5px] font-medium uppercase text-muted-foreground transition-colors hover:border-foreground/30 hover:no-underline;
+    @apply lg:h-7 lg:w-full lg:flex-row lg:justify-start lg:gap-1.5 lg:rounded-none lg:border-0 lg:px-2 lg:text-[11px] lg:normal-case lg:hover:bg-accent/50;
+  }
+  .rail-day b {
+    @apply font-mono text-sm font-semibold tabular-nums text-foreground lg:order-first lg:flex lg:size-5 lg:items-center lg:justify-center lg:rounded-md lg:text-[11px];
+  }
+  .rail-day i {
+    @apply text-[14px] not-italic leading-1 lg:ml-auto;
+  }
+  .rail-day.today:not([aria-current]) b {
+    @apply text-red-700 lg:ring-1 lg:ring-inset lg:ring-red-500/40 dark:text-red-400;
+  }
+  .rail-day[aria-current] {
+    @apply border-foreground bg-foreground text-background lg:bg-secondary lg:font-semibold lg:text-foreground;
+  }
+  .rail-day[aria-current] b {
+    @apply bg-foreground text-background;
+  }
+
   .no-scrollbar {
     scrollbar-width: none;
   }

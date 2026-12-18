@@ -177,8 +177,8 @@ async function getLivePlayerDirectory(): Promise<LivePlayerDirectory | null> {
   }
   if (!playerDirFlight) {
     playerDirFlight = import("./api")
-      .then((api) => api.getPlayers({ page: 1, pageSize: 2000 }))
-      .then(({ list }) => {
+      .then((api) => api.getPlayerDirectory())
+      .then((list) => {
         const byCode = new Map<string, LivePlayerMeta>();
         const byName = new Map<string, LivePlayerMeta[]>();
         const byInitials = new Map<string, LivePlayerMeta[]>();

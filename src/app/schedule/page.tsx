@@ -16,7 +16,7 @@ import { LEAGUES, leagueByCode, leagueShort } from "@/lib/normalize";
 import { circuitTone } from "@/lib/circuit-tone";
 import { fmtRange, grouped, isoDay, kstDay, parseIsoDay, relativeDay, shiftIsoDay } from "@/lib/format";
 import { ArrowRight } from "lucide-react";
-import { DateRail, DateStrip } from "@/components/domain/date-rail";
+import { DateRail } from "@/components/domain/date-rail";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
 import { Panel, EmptyState, LiveChip, cn } from "@/components/ui/primitives";
 import { TodayMatches, type TodayMatchesBoard } from "@/components/domain/today-matches";
@@ -172,28 +172,14 @@ export default async function SchedulePage({ searchParams }: PageProps) {
           </Suspense>
         )}
 
-        <div className="mb-3 lg:hidden">
-          <DateStrip
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[118px_minmax(0,1fr)_308px]">
+          <DateRail
             days={railDays}
             counts={counts}
             selected={focusDay}
             today={today}
             hrefFor={(day) => query({ day })}
-            label="Dates"
           />
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[118px_minmax(0,1fr)_308px]">
-          <aside className="hidden lg:block lg:sticky lg:top-20 lg:self-start">
-            <DateRail
-              days={railDays}
-              counts={counts}
-              selected={focusDay}
-              today={today}
-              hrefFor={(day) => query({ day })}
-              label="Dates"
-              scrollerId="schedule-rail"
-            />
-          </aside>
 
           <div className="min-w-0 space-y-5">
             {requestedDay && (

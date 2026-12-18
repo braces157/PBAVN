@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { getPlayers } from "@/lib/pba/api";
+import { PlayerFilters } from "./player-filters";
+import { getPlayerDirectory, refreshDirectoryAfterResponse } from "@/lib/pba/api";
 import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import type { RawPlayer } from "@/lib/pba/types";
 import { getCurrentSeason, resolvePlayerAliases, seasonLabel } from "@/lib/pba/service";
@@ -103,6 +103,7 @@ function sortPlayers(rows: RawPlayer[], sort: SortOption): RawPlayer[] {
 }
 
 export default async function PlayersPage({ searchParams }: PageProps) {
+  refreshDirectoryAfterResponse();
   const params = await searchParams;
   const query = (params.q ?? "").trim();
   const explicitLeague =
@@ -125,10 +126,10 @@ export default async function PlayersPage({ searchParams }: PageProps) {
   const result = await trackFailures(async () => {
     const [season, directory] = await Promise.all([
       getCurrentSeason(),
-      getPlayers({ page: 1, pageSize: 2000 }),
+      getPlayerDirectory(),
     ]);
 
-    const leagueFiltered = directory.list.filter((player) => !league || player.LeagueCode === league);
+    const leagueFiltered = directory.filter((player) => !league || player.LeagueCode === league);
     const nationCounts = new Map<string, number>();
     for (const p of leagueFiltered) {
       const code = (p.NationCode || "").trim().toUpperCase();
@@ -246,6 +247,7 @@ export default async function PlayersPage({ searchParams }: PageProps) {
             {INITIALS.map((letter) => (
               <Link
                 key={letter}
+                prefetch={false}
                 href={buildPlayersHref({
                   league,
                   initial: letter,
@@ -327,31 +329,7 @@ export default async function PlayersPage({ searchParams }: PageProps) {
             </form>
           </div>
 
-          <details className="group rounded-lg border border-border bg-secondary/40 sm:hidden">
-            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-foreground [&::-webkit-details-marker]:hidden">
-              <span className="inline-flex items-center gap-2">
-                <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                <span>Filters &amp; Sort</span>
-                {activeFilterChips.length > 0 && (
-                  <span className="inline-flex items-center rounded-md bg-foreground px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-background">
-                    {activeFilterChips.length}
-                  </span>
-                )}
-              </span>
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-                {activeFilterChips.length > 0 && (
-                  <span className="truncate">{activeFilterChips.join(" · ")}</span>
-                )}
-                <ChevronDown
-                  className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </span>
-            </summary>
-            <div className="border-t border-border px-3 py-2.5">{secondaryFilters}</div>
-          </details>
-
-          <div className="hidden sm:block">{secondaryFilters}</div>
+          <PlayerFilters chips={activeFilterChips}>{secondaryFilters}</PlayerFilters>
         </div>
       </PageHeader>
 
@@ -429,7 +407,7 @@ function PlayerCard({ player }: { player: Player }) {
   return (
     <div className="group flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20">
       <div className="flex items-start gap-3 p-4">
-        <Link href={`/players/${player.code}`} className="flex min-w-0 flex-1 items-center gap-3 hover:no-underline">
+        <Link prefetch={false} href={`/players/${player.code}`} className="flex min-w-0 flex-1 items-center gap-3 hover:no-underline">
           <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
@@ -476,6 +454,7 @@ function PlayerCard({ player }: { player: Player }) {
 
       <Link
         href={`/players/${player.code}`}
+        prefetch={false}
         title="Career totals"
         className="grid grid-cols-4 divide-x divide-border/60 border-t border-border/60 bg-secondary/40 text-center transition-colors hover:bg-secondary/70 hover:no-underline"
       >
