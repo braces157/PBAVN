@@ -639,11 +639,11 @@ check("an unparseable innings answer yields an empty chain", () => {
 // That fallback must not fire on an outage, or an unreachable feed is quoted as
 // the previous season's figures. The two cases differ upstream: an empty season
 // is an envelope with an empty list, an outage is no envelope at all. This test
-// reads the page source, because the consequence lives in that branch — a local
+// reads the profile loader, because the consequence lives in that branch — a local
 // re-statement of the rule would pass even after the guard was deleted.
 check("the season fallback is gated on the feed answering, not just on emptiness", () => {
   const page = readFileSync(
-    join(root, "src/app/players/[memCode]/page.tsx"),
+    join(root, "src/lib/pba/profile.ts"),
     "utf8",
   );
   assert.match(

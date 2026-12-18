@@ -186,11 +186,11 @@ export async function getPlayerDirectory(): Promise<RawPlayer[]> {
   }
 }
 
-export async function getPlayer(memCode: string): Promise<RawPlayer | null> {
+export async function getPlayer(memCode: string, fresh = false): Promise<RawPlayer | null> {
   if (!memCode) return null;
   const data = await fetchJson<PbaEnvelope<RawPlayer>>(
     `/player/search/ajax/detail${qs({ memCode })}`,
-    { revalidate: CACHE.stats },
+    { revalidate: fresh ? 0 : CACHE.stats },
   );
   return data?.data ?? null;
 }
@@ -280,7 +280,7 @@ export async function readPlayerSeasonStats(params: {
   memCode: string;
   seasonCode: string;
   pbaType: string;
-}): Promise<{ answered: boolean; stat: RawPlayerStat | null }> {
+}, fresh = false): Promise<{ answered: boolean; stat: RawPlayerStat | null }> {
   const data = await fetchJson<PbaEnvelope<RawPlayerStat>>(
     `/stats/service/season${qs({
       seasonCode: params.seasonCode,
@@ -288,7 +288,7 @@ export async function readPlayerSeasonStats(params: {
       memCode: params.memCode,
       pbaType: params.pbaType,
     })}`,
-    { revalidate: seasonTtl(params.seasonCode) },
+    { revalidate: fresh ? 0 : seasonTtl(params.seasonCode) },
   );
   return { answered: data !== null, stat: rows(data)[0] ?? null };
 }
@@ -297,18 +297,18 @@ export async function getPlayerTourStats(params: {
   memCode: string;
   seasonCode: string;
   pbaType: string;
-}): Promise<RawPlayerStat[]> {
+}, fresh = false): Promise<RawPlayerStat[]> {
   const data = await fetchJson<PbaEnvelope<RawPlayerStat>>(
     `/stats/service/tour${qs(params)}`,
-    { revalidate: seasonTtl(params.seasonCode) },
+    { revalidate: fresh ? 0 : seasonTtl(params.seasonCode) },
   );
   return rows(data);
 }
 
-export async function getPlayerChampionships(memCode: string): Promise<RawChampion[]> {
+export async function getPlayerChampionships(memCode: string, fresh = false): Promise<RawChampion[]> {
   const data = await fetchJson<PbaEnvelope<RawChampion>>(
     `/stats/service/champion${qs({ memCode })}`,
-    { revalidate: CACHE.stats },
+    { revalidate: fresh ? 0 : CACHE.stats },
   );
   return rows(data);
 }
@@ -317,18 +317,18 @@ export async function getPlayerSeasonRank(params: {
   memCode: string;
   seasonCode: string;
   pbaType: string;
-}): Promise<RawSeasonRank | null> {
+}, fresh = false): Promise<RawSeasonRank | null> {
   const data = await fetchJson<PbaEnvelope<RawSeasonRank>>(
     `/stats/service/rank${qs(params)}`,
-    { revalidate: seasonTtl(params.seasonCode) },
+    { revalidate: fresh ? 0 : seasonTtl(params.seasonCode) },
   );
   return rows(data)[0] ?? null;
 }
 
-export async function getPlayerCareerRank(memCode: string): Promise<RawTotalRank | null> {
+export async function getPlayerCareerRank(memCode: string, fresh = false): Promise<RawTotalRank | null> {
   const data = await fetchJson<PbaEnvelope<RawTotalRank>>(
     `/stats/service/rank/total${qs({ memCode })}`,
-    { revalidate: CACHE.stats },
+    { revalidate: fresh ? 0 : CACHE.stats },
   );
   return rows(data)[0] ?? null;
 }

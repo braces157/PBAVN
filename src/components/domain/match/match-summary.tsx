@@ -140,6 +140,7 @@ export function MatchHeader({
               />
               {playerCodes?.[0] ? (
                 <Link
+                  prefetch={false}
                   href={`/players/${encodeURIComponent(playerCodes[0])}`}
                   className="break-words underline-offset-2 transition-colors hover:underline"
                 >
@@ -233,6 +234,7 @@ export function MatchHeader({
             >
               {playerCodes?.[1] ? (
                 <Link
+                  prefetch={false}
                   href={`/players/${encodeURIComponent(playerCodes[1])}`}
                   className="break-words underline-offset-2 transition-colors hover:underline"
                 >
@@ -292,6 +294,7 @@ export function MatchHeader({
                   />
                   {playerCodes?.[index] ? (
                     <Link
+                      prefetch={false}
                       href={`/players/${encodeURIComponent(playerCodes[index]!)}`}
                       className="truncate underline-offset-2 transition-colors hover:underline"
                     >

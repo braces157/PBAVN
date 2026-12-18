@@ -20,7 +20,10 @@ import {
   umbPlayerLookupKey,
 } from "@/components/domain/umb/umb-format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30;
+export function generateStaticParams() {
+  return [];
+}
 
 const GAME_NO_RE = /^\d{1,6}$/;
 

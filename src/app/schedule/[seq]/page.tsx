@@ -604,6 +604,7 @@ function EventStandingsPanel({
                   <td className="!text-left text-[13px] font-semibold text-foreground">
                     {row.MemCode ? (
                       <Link
+                        prefetch={false}
                         href={`/players/${encodeURIComponent(row.MemCode)}`}
                         className="underline-offset-2 hover:underline"
                       >

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neonConfig } from "@neondatabase/serverless";
+import { playerStore } from "../src/lib/pba/player-store.ts";
 import { sportsRows } from "../src/lib/pba/sports-store.ts";
 
 process.env.NEON_LINK = "postgresql://mock:mock@ep-test.us-east-2.aws.neon.tech/mock";
@@ -93,4 +94,62 @@ test("a Neon read failure retains the upstream result", async () => {
   neonConfig.fetchFunction = async () => { throw Error("offline"); };
   const rows = await sportsRows("tournaments", {season:"2026"},1800,async () => [{SEQ:"tour1"}]);
   assert.equal(rows[0].SEQ,"tour1");
+});
+
+test("profile reads share a miss, keep seasons isolated and never reuse a partial result", async () => {
+  const store = playerStore("profile");
+  let calls = 0, writes = 0;
+  neonConfig.fetchFunction = async (_, opts) => {
+    const { query } = JSON.parse(opts.body);
+    if (query.includes("INSERT")) {
+      writes++;
+      return Response.json({ rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] });
+    }
+    return Response.json({ rows: [], fields: [] });
+  };
+  const read = (season, ok = true) => store("M1", season, async fresh => {
+    assert.equal(fresh, true);
+    return { ok, season, version: ++calls };
+  }, value => value.ok, assert.fail);
+  const [a, b] = await Promise.all([read("latest"), read("latest")]);
+  assert.deepEqual(a, b);
+  assert.deepEqual(await read("latest"), a);
+  assert.equal((await read("2024", false)).ok, false);
+  assert.equal((await read("2024")).version, 3);
+  assert.equal(writes, 2);
+});
+
+test("stale histories serve immediately, coalesce renewals and survive incomplete upstream data", async () => {
+  const store = playerStore("history");
+  const tasks = [];
+  let writes = 0;
+  neonConfig.fetchFunction = async (_, opts) => {
+    if (JSON.parse(opts.body).query.includes("INSERT")) {
+      writes++;
+      return Response.json({ rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] });
+    }
+    return Response.json({
+      fields: [{ name: "data", dataTypeID: 3802 }, { name: "fetched_at", dataTypeID: 1184 }],
+      rows: [['{"v":1}', new Date(Date.now() - 1800000).toISOString().replace("T", " ").replace("Z", "+00")]],
+    });
+  };
+  let calls = 0;
+  const read = () => store("M1", "2026:PBA1", async () => ({ v: ++calls === 1 ? 0 : 2 }),
+    value => value.v > 0, fn => tasks.push(fn));
+  assert.equal((await read()).v, 1);
+  assert.equal((await read()).v, 1);
+  assert.equal(calls, 0);
+  assert.equal(tasks.length, 1);
+  await tasks.shift()();
+  assert.equal(writes, 0);
+  assert.equal((await read()).v, 1);
+  await tasks.shift()();
+  assert.equal((await read()).v, 2);
+  assert.equal(writes, 1);
+});
+
+test("profile database failure uses the regular feed without forcing a fresh download", async () => {
+  neonConfig.fetchFunction = async () => { throw Error("offline"); };
+  const store = playerStore("profile");
+  assert.equal(await store("M1", "latest", async fresh => fresh, assert.fail, assert.fail), false);
 });

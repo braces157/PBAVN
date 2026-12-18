@@ -288,6 +288,7 @@ export function HomeRankingsCard({
                   </span>
 
                   <Link
+                    prefetch={false}
                     href={`/players/${encodeURIComponent(row.code)}`}
                     className="flex min-w-0 items-center gap-2 text-foreground hover:text-foreground"
                   >

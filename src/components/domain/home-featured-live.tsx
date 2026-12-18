@@ -120,6 +120,7 @@ function StageAvatar({
   if (memCode) {
     return (
       <Link
+        prefetch={false}
         href={`/players/${encodeURIComponent(memCode)}`}
         aria-hidden="true"
         tabIndex={-1}
@@ -405,6 +406,7 @@ export function HomeFeaturedLive({
                 </span>
                 {fA?.memCode ? (
                   <Link
+                    prefetch={false}
                     href={`/players/${encodeURIComponent(fA.memCode)}`}
                     className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[18px] xl:text-[20px]"
                   >
@@ -542,6 +544,7 @@ export function HomeFeaturedLive({
                 </span>
                 {fB?.memCode ? (
                   <Link
+                    prefetch={false}
                     href={`/players/${encodeURIComponent(fB.memCode)}`}
                     className="block break-words text-base font-semibold uppercase leading-tight tracking-[0.02em] text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.85)] transition-colors hover:text-amber-300 sm:text-[18px] xl:text-[20px]"
                   >

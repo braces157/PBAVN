@@ -339,6 +339,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
                 return (
                   <li key={player.code} className="flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-accent/50">
                     <Link
+                      prefetch={false}
                       href={`/players/${encodeURIComponent(player.code)}`}
                       onClick={() => setOpen(false)}
                       className="flex min-w-0 flex-1 items-center gap-2 py-0.5"

@@ -347,6 +347,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                   {topScorers.map((player, index) => (
                     <li key={player.code}>
                       <Link
+                        prefetch={false}
                         href={`/players/${player.code}`}
                         className="flex items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline"
                       >
@@ -478,7 +479,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                         <RankBadge rank={index + 1} size="sm" />
                       </td>
                       <td className="!text-left">
-                        <Link href={`/players/${player.code}`} className="flex items-center gap-2 hover:underline">
+                        <Link prefetch={false} href={`/players/${player.code}`} className="flex items-center gap-2 hover:underline">
                           <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="xs" />
                           <span className="truncate text-[13px] font-medium text-foreground">{player.name}</span>
                         </Link>

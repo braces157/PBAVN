@@ -227,6 +227,7 @@ async function HistorySection({
                     const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
                     return (
                       <Link
+                        prefetch={false}
                         key={`form-${m.tourCode}-${m.pstCode}`}
                         href={href}
                         title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
@@ -273,6 +274,7 @@ async function HistorySection({
               description={`No ${resultFilter === "win" ? "wins" : resultFilter === "loss" ? "losses" : "shootout matches"} recorded for ${playerName} in this season.`}
               action={
                 <Link
+                  prefetch={false}
                   href={`/players/${encodeURIComponent(memCode)}/matches?season=${encodeURIComponent(seasonCode)}`}
                   className="mt-1 inline-flex h-10 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-8"
                 >
@@ -356,6 +358,7 @@ async function HistorySection({
                             <td className="!text-left text-[13px] font-medium text-foreground">
                               {opponent?.memCode ? (
                                 <Link
+                                  prefetch={false}
                                   href={`/players/${encodeURIComponent(opponent.memCode)}`}
                                   className="-my-2 inline-flex min-h-10 items-center hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
                                 >
@@ -379,6 +382,7 @@ async function HistorySection({
                             </td>
                             <td className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">
                               <Link
+                                prefetch={false}
                                 href={href}
                                 className="-my-2 inline-flex min-h-10 items-center text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
                               >
@@ -406,6 +410,7 @@ async function HistorySection({
                             </td>
                             <td className="!text-right">
                               <Link
+                                prefetch={false}
                                 href={href}
                                 aria-label={`Open scorecard: ${match.tourTitle}, ${match.round} (${own.won ? "won" : "lost"} against ${opponent?.name ?? "unknown"})`}
                                 className="-my-2 inline-flex min-h-10 min-w-10 items-center justify-end text-muted-foreground transition-colors hover:text-foreground sm:my-0 sm:min-h-0 sm:min-w-0"
@@ -477,6 +482,7 @@ export default async function PlayerMatchesPage({ params, searchParams }: PagePr
             }))}
           />
           <Link
+            prefetch={false}
             href={`/players/${encodeURIComponent(memCode)}?season=${encodeURIComponent(seasonCode)}`}
             className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-0"
           >

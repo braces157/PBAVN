@@ -54,7 +54,7 @@ export function FilterRow({
         items={items}
         active={active}
         scrollable={scrollable}
-        autoPrefetchAdjacent={paramKey === "season" || paramKey === "metric"}
+        autoPrefetchAdjacent={paramKey === "metric" || (paramKey === "season" && !basePath.startsWith("/players/"))}
       />
     </div>
   );

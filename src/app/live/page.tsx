@@ -20,7 +20,7 @@ import { KickoffTime } from "@/components/site/kickoff-time";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 15;
 
 export const metadata: Metadata = {
   title: "Live match centre",
@@ -368,6 +368,7 @@ export default async function LivePage() {
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                         {tour.championCode ? (
                           <Link
+                            prefetch={false}
                             href={`/players/${encodeURIComponent(tour.championCode)}`}
                             className="font-medium text-amber-700 hover:underline dark:text-amber-400"
                           >

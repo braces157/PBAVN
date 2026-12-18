@@ -286,6 +286,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                     className="group relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border border-border bg-card p-3 transition-colors hover:bg-accent/40 sm:gap-3 sm:p-4"
                   >
                     <Link
+                      prefetch={false}
                       href={`/players/${row.MemCode}`}
                       className="flex min-w-0 flex-1 items-center gap-2.5 hover:no-underline sm:gap-3"
                     >

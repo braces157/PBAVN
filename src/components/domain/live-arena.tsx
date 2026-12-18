@@ -890,6 +890,7 @@ export function LiveArena({
                   <TeamLogo src={sideA?.logo} name={activeNameA} size="lg" />
                 ) : sideA?.memCode ? (
                   <Link
+                    prefetch={false}
                     href={`/players/${encodeURIComponent(sideA.memCode)}`}
                     aria-hidden="true"
                     tabIndex={-1}
@@ -916,6 +917,7 @@ export function LiveArena({
                       <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
                       {sideA?.memCode ? (
                         <Link
+                          prefetch={false}
                           href={`/players/${encodeURIComponent(sideA.memCode)}`}
                           className="truncate transition-colors hover:text-[var(--pba)] hover:underline"
                         >
@@ -1000,6 +1002,7 @@ export function LiveArena({
                   <TeamLogo src={sideB?.logo} name={activeNameB} size="lg" />
                 ) : sideB?.memCode ? (
                   <Link
+                    prefetch={false}
                     href={`/players/${encodeURIComponent(sideB.memCode)}`}
                     aria-hidden="true"
                     tabIndex={-1}
@@ -1028,6 +1031,7 @@ export function LiveArena({
                     <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-red-700 sm:justify-end sm:text-2xl dark:text-red-400">
                       {sideB?.memCode ? (
                         <Link
+                          prefetch={false}
                           href={`/players/${encodeURIComponent(sideB.memCode)}`}
                           className="truncate transition-colors hover:underline"
                         >
@@ -1118,6 +1122,7 @@ export function LiveArena({
                             />
                             {side?.memCode ? (
                               <Link
+                                prefetch={false}
                                 href={`/players/${encodeURIComponent(side.memCode)}`}
                                 className="transition-colors hover:underline"
                               >

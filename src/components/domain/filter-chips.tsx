@@ -114,7 +114,7 @@ export function FilterChips({
             href={option.href}
             scroll={false}
             title={tooltip}
-            prefetch={prefetched[option.href] ? true : undefined}
+            prefetch={!!prefetched[option.href]}
             onMouseEnter={() => warm(option.href)}
             onFocus={() => warm(option.href)}
             onTouchStart={() => warm(option.href)}

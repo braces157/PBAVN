@@ -267,6 +267,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                     {cat.rows.map((row) => (
                       <li key={`${cat.key}-${row.MemCode}-${row.Rank}`}>
                         <Link
+                          prefetch={false}
                           href={`/players/${row.MemCode}`}
                           className="group flex min-h-10 items-center gap-2.5 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
                         >
@@ -340,6 +341,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         </td>
                         <td className="!text-left">
                           <Link
+                            prefetch={false}
                             href={`/players/${encodeURIComponent(row.MemCode)}`}
                             className="-my-2 inline-flex min-h-10 items-center text-[13px] font-medium text-foreground hover:underline sm:my-0 sm:min-h-0"
                           >
@@ -425,6 +427,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                       <td className="!text-left text-[13px] font-semibold text-foreground">
                         {item.code ? (
                           <Link
+                            prefetch={false}
                             href={`/players/${encodeURIComponent(item.code)}`}
                             className="-my-2 inline-flex min-h-10 items-center underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                           >
@@ -483,6 +486,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         <td className="!text-left">
                           {seasonLabels[index]?.championCode ? (
                             <Link
+                              prefetch={false}
                               href={`/players/${encodeURIComponent(seasonLabels[index].championCode!)}`}
                               className="-my-2 inline-flex min-h-10 items-center text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                             >
@@ -570,6 +574,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                               <div className="min-w-0">
                                 {label?.championCode ? (
                                   <Link
+                                    prefetch={false}
                                     href={`/players/${encodeURIComponent(label.championCode)}`}
                                     className="-my-1 inline-flex min-h-10 items-center underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                                   >

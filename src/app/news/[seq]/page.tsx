@@ -24,6 +24,11 @@ import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
 
 export const revalidate = 900;
 
+export async function generateStaticParams() {
+  const { list } = await getPressList(1, 12);
+  return list.slice(0, 3).filter(item => isValidSeqId(item.SEQ)).map(item => ({ seq: item.SEQ }));
+}
+
 interface PageProps {
   params: Promise<{ seq: string }>;
 }

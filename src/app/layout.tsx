@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import "./flags.css";
 import "./globals.css";
 import { SiteHeader } from "@/components/site/site-header";
+import { DetailPrefetch } from "@/components/site/detail-prefetch";
 import { SiteFooter } from "@/components/site/site-footer";
 import { siteUrl } from "@/lib/site";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -75,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <SiteHeader />
+        <DetailPrefetch />
         <main id="main" tabIndex={-1} className="relative min-h-[75vh] focus:outline-none">
           {children}
         </main>
