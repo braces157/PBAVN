@@ -117,6 +117,23 @@ export const getTeamBoard = cache(
   },
 );
 
+export async function getEventTeamRound(matchCode: string, seasonCode: string, fresh = false) {
+  const seasons = await getTeamLeagueSeasons(fresh ? 0 : undefined);
+  const season = seasons.find(s => s.시즌코드 === seasonCode);
+  if (!season) return null;
+
+  const rounds = await getTeamLeagueRounds(season.리그코드, fresh ? 0 : undefined);
+  const round = rounds.find(r => String(r.라운드코드) === matchCode);
+  if (!round) return null;
+
+  const ttl = round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL;
+  return {
+    season,
+    round,
+    loadFixtures: () => getRoundFixtures(matchCode, round.라운드, fresh ? 0 : ttl),
+  };
+}
+
 /**
  * A team-league event page has no bracket on the scoring terminal: the
  * schedule feed publishes the team-league round code as its MATCH_CODE, and
@@ -126,21 +143,12 @@ export const getTeamBoard = cache(
  */
 export const getEventTeamFixtures = cache(
   async (params: { matchCode: string; seasonCode: string }) => {
-    const seasons = await getTeamLeagueSeasons();
-    const season = seasons.find((s) => s.시즌코드 === params.seasonCode) ?? null;
-    if (!season) return null;
-
-    const rounds = await getTeamLeagueRounds(season.리그코드);
-    const round = rounds.find((r) => String(r.라운드코드) === params.matchCode) ?? null;
-    if (!round) return null;
-
-    const roundCode = String(round.라운드코드);
+    const details = await getEventTeamRound(params.matchCode, params.seasonCode);
+    if (!details) return null;
+    const { season, round, loadFixtures } = details;
+    const roundCode = params.matchCode;
     const [fixtures, standingsRaw] = await Promise.all([
-      getRoundFixtures(
-        roundCode,
-        round.라운드,
-        round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL,
-      ),
+      loadFixtures(),
       getTeamStandings({
         seasonCode: season.시즌코드,
         leagueCode: String(season.리그코드),

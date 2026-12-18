@@ -21,7 +21,7 @@ npm run refresh-data # refresh committed lookup JSONs under src/lib/pba/data/
 
 Set `NEON_LINK` to the pooled Postgres URL in the server's `.env.local` and run
 `npm run db:setup` for each new or existing database. The command creates the
-cache, expiry index and directory tables and is safe to repeat. Set the same server-only variable on
+cache, expiry index, directory and sports tables and is safe to repeat. Set the same server-only variable on
 the deployment host before redeploying. Keep credentials out of Git and client code.
 
 On a memory miss, PBAVN checks Neon for public PBA and UMB feeds with refresh
@@ -46,9 +46,28 @@ totals in `pbavn_player_stats` together. Join on `code` and filter the players'
 roster. A failed refresh leaves the previous publication intact. If a full
 directory is unavailable or over a day old, the server can load the public feed.
 
-The unfiltered `/players` and `/rankings` views reuse rendered HTML for five
-minutes. Server-side filters bypass those views. Keep the query keys in
-`next.config.ts` in sync with the filters when adding new ones.
+## Sports data and rendered pages
+
+The homepage and default schedule revalidate after a minute. The live widget
+requests `/api/live` on mount and polls separately. The player directory and
+rankings reuse rendered HTML for five minutes for the default view, PBA,
+LPBA and Dream Tour. The circuit point tables also have cached views. Search,
+pagination, alternate seasons and specific events render on demand. Keep the
+rewrite conditions in `next.config.ts` aligned with new server-side filters.
+
+Homepage regeneration and the search index trigger background updates. A
+database check limits the work across instances to once per five minutes.
+Each job reads the current season's tournaments, full-season prize and point
+rankings, team standings and the most recent prior match day. Older seasons,
+rounds and dates populate on demand. The daily search-index cron also runs
+when traffic is quiet.
+
+Use `pbavn_tournaments`, `pbavn_rankings`, `pbavn_team_stats` and `pbavn_matches`
+for SQL queries. Each row has indexed or generated fields and the original
+data needed for rendering. Rows for the same season, league and metric, team
+round, or event and date are replaced in one transaction. A completed match
+day is reusable for 24 hours. Incomplete or still-live boards skip that cache.
+Today's schedule uses the Korea date and a 60-second refresh interval.
 
 ## Mobile reader
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { getPlayerDirectory, getRanking, refreshDirectoryAfterResponse } from "@/lib/pba/api";
 import { getCurrentSeason } from "@/lib/pba/service";
+import { refreshSportsAfterResponse } from "@/lib/pba/sports-sync";
 import playerCodesJson from "@/lib/pba/data/player-codes.json";
 import playerNamesJson from "@/lib/pba/data/player-names.json";
 import { getUmbPlayerIndex } from "@/lib/umb/player-index";
@@ -249,6 +250,7 @@ function raceWithTimeout<T>(promise: Promise<T>, ms: number): Promise<{ timedOut
 
 export async function GET() {
   refreshDirectoryAfterResponse();
+  refreshSportsAfterResponse();
   const now = Date.now();
   if (cachedBody && cachedBody.staleUntil > now) {
     if (cachedBody.freshUntil <= now) {

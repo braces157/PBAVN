@@ -60,9 +60,9 @@ export function HomeRankingsCard({
   const rows = byTab[tab];
   const fullHref =
     tab === "lpba"
-      ? "/rankings?league=LPBA1"
+      ? "/rankings?league=LPBA1&metric=point"
       : tab === "prize"
-        ? "/rankings?metric=prize"
+        ? "/rankings"
         : "/rankings?league=PBA1&metric=point";
   const unitLabel = tab === "prize" ? "" : "pts";
   const accent = ACCENTS[tab];

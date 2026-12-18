@@ -8,6 +8,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { after } from "next/server";
 import { useNeonFeed } from "../feed-cache";
 import { collectDirectory, readDirectory, syncDirectory } from "./directory";
+import { sportsRows } from "./sports-store";
 import { recordFailure } from "./failures";
 import { fetchJson, qs, type PbaEnvelope } from "./http";
 import type {
@@ -114,11 +115,13 @@ export async function getTournaments(params: {
 } = {}): Promise<RawTournament[]> {
   const { season, leagueCode, topOnly } = params;
   const query = qs({ langCode: "ko", leagueCode, season, top_yn: topOnly ? 1 : undefined });
-  const data = await fetchJson<PbaEnvelope<RawTournament>>(`/tournament/schedule/ajax/list${query}`, {
-    revalidate: CACHE.schedule,
-    timeoutMs: 20_000,
-  });
-  return rows(data);
+  const load = async (fresh: boolean) => rows(await fetchJson<PbaEnvelope<RawTournament>>(
+    `/tournament/schedule/ajax/list${query}`,
+    { revalidate: fresh ? 0 : CACHE.schedule, timeoutMs: 20_000 },
+  ));
+  return season && !leagueCode && !topOnly
+    ? sportsRows("tournaments", { season }, CACHE.schedule, load)
+    : load(false);
 }
 
 export async function getTournamentDetail(
@@ -219,11 +222,14 @@ export async function getRanking(params: {
   tourCode?: string;
 }): Promise<RawRankingRow[]> {
   const { kind = "prize", leagueCode, season, tourCode = "0" } = params;
-  const data = await fetchJson<PbaEnvelope<RawRankingRow>>(
+  const ttl = seasonTtl(season);
+  const load = async (fresh: boolean) => rows(await fetchJson<PbaEnvelope<RawRankingRow>>(
     `${RANKING_PATHS[kind]}${qs(rankingParams(leagueCode, season, tourCode))}`,
-    { revalidate: seasonTtl(season) },
-  );
-  return rows(data);
+    { revalidate: fresh ? 0 : ttl },
+  ));
+  return kind !== "welcome" && tourCode === "0"
+    ? sportsRows("rankings", { season, league: leagueCode, metric: kind }, ttl, load)
+    : load(false);
 }
 
 export async function getWelcomeTopRanking(params: {
@@ -390,9 +396,9 @@ export async function getHeadToHead(params: {
   return data?.result?.data?.[0] ?? null;
 }
 
-export async function getTeamLeagueSeasons(): Promise<RawTeamSeason[]> {
+export async function getTeamLeagueSeasons(revalidate: number = CACHE.static): Promise<RawTeamSeason[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamSeason>>("/teamLeague/ajax/season", {
-    revalidate: CACHE.static,
+    revalidate,
   });
   const list = rows(data);
   const newest = Number(list[0]?.시즌코드);
@@ -400,12 +406,12 @@ export async function getTeamLeagueSeasons(): Promise<RawTeamSeason[]> {
   return list;
 }
 
-export async function getTeamLeagueRounds(leagueCode: string | number): Promise<RawTeamRound[]> {
+export async function getTeamLeagueRounds(leagueCode: string | number, revalidate: number = CACHE.schedule): Promise<RawTeamRound[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamRound>>("/teamLeague/ajax/gameList", {
     method: "POST",
     body: `langCode=ko&LeagueCode=${encodeURIComponent(String(leagueCode))}`,
     headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-    revalidate: CACHE.schedule,
+    revalidate,
   });
   return rows(data);
 }
@@ -428,11 +434,14 @@ export async function getTeamStandings(params: {
   orderDirection?: string;
 }): Promise<RawTeamStat[]> {
   const { seasonCode, leagueCode, roundCode = "0", orderBy = "", orderDirection = "" } = params;
-  const data = await fetchJson<PbaEnvelope<RawTeamStat>>(
+  const ttl = seasonTtl(seasonCode, true);
+  const load = async (fresh: boolean) => rows(await fetchJson<PbaEnvelope<RawTeamStat>>(
     `/teamLeague/stats/ajax/seasonTeam${qs(teamParams(seasonCode, leagueCode, roundCode, { orderBy, orderDirection }))}`,
-    { revalidate: seasonTtl(seasonCode, true) },
-  );
-  return rows(data);
+    { revalidate: fresh ? 0 : ttl },
+  ));
+  return orderBy || orderDirection
+    ? load(false)
+    : sportsRows("teams", { season: seasonCode, league: leagueCode, round: roundCode }, ttl, load);
 }
 
 /**

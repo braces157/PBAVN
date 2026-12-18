@@ -63,10 +63,34 @@ const nextConfig = (phase: string): NextConfig => {
       ],
     },
     async rewrites() {
-      // Filtered URLs need request-specific rendering. Only the default views share HTML.
+      // Only known filter combinations can reuse the same rendered HTML.
       const without = (...keys: string[]) => keys.map(key => ({ type: "query" as const, key }));
       return {
         beforeFiles: [
+          {
+            source: "/schedule",
+            missing: without("day", "season", "league"),
+            destination: "/schedule/overview",
+          },
+          ...["players", "rankings"].flatMap(view =>
+            ["PBA1", "LPBA1", "PBA2"].map(league => ({
+              source: `/${view}`,
+              has: [{ type: "query" as const, key: "league", value: league }],
+              missing: view === "players"
+                ? without("q", "initial", "nation", "sort", "page")
+                : without("season", "tour", "metric"),
+              destination: `/${view}/overview/${league}`,
+            })),
+          ),
+          ...["PBA1", "LPBA1", "PBA2"].flatMap(league => ["prize", "point"].map(metric => ({
+            source: "/rankings",
+            has: [
+              { type: "query" as const, key: "league", value: league },
+              { type: "query" as const, key: "metric", value: metric },
+            ],
+            missing: without("season", "tour"),
+            destination: `/rankings/overview/${league}${metric === "point" ? "-point" : ""}`,
+          }))),
           {
             source: "/players",
             missing: without("league", "q", "initial", "nation", "sort", "page"),

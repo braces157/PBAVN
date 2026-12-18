@@ -40,7 +40,7 @@ export interface TodayMatchItem {
   round: string;
   href: string | null;
   isPointsFormat?: boolean;
-  event: TodayMatchEventSummary | null;
+  eventId: string | null;
 }
 
 export interface TodayMatchesBoard {
@@ -260,15 +260,15 @@ export function TodayMatches({
 
   const groups: {
     key: string;
-    event: TodayMatchItem["event"];
+    event: TodayMatchEventSummary | null;
     matches: TodayMatchItem[];
   }[] = [];
 
   for (const match of filteredMatches) {
-    const key = match.event?.id ?? "other";
+    const key = match.eventId ?? "other";
     const bucket = groups.find((g) => g.key === key);
     if (bucket) bucket.matches.push(match);
-    else groups.push({ key, event: match.event, matches: [match] });
+    else groups.push({ key, event: board.events.find(event => event.id === key) ?? null, matches: [match] });
   }
 
   const hasFilters = activeCountry !== "ALL" || query.trim().length > 0;

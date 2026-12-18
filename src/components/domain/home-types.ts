@@ -34,10 +34,8 @@ export interface HomeFixtureRow {
   state: "live" | "next" | "final";
   circuit: HomeCircuit;
   circuitLabel: string;
-  eventTitle: string;
   round: string;
   clock: string;
-  matchNo: string;
   href: string;
   pstCode: string;
   home: string;
@@ -55,8 +53,6 @@ export interface HomeFixtureRow {
   liveSetNo?: number | null;
   homeWon: boolean;
   awayWon: boolean;
-  homeAvg: number | null;
-  homeHr: number | null;
 }
 
 export interface HomeDaySlice {

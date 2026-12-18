@@ -206,6 +206,25 @@ check("desktop players has a single visible filter panel", await evaluate(`
   document.querySelectorAll('#player-filters').length === 1 &&
   document.querySelector('#player-filters').clientHeight > 0
 `));
+// Hold the lazy search scripts while typing from the directory filter.
+await send("Fetch.enable", { patterns: [{ resourceType: "Script" }] });
+await evaluate(`document.querySelector('input[name="q"]').focus()`);
+await send("Input.dispatchKeyEvent", {
+  type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75,
+});
+await waitFor(`document.activeElement.closest('[role="dialog"]') !== null`, 3000);
+await send("Input.insertText", { text: "kim" });
+check("cold search keeps typed text out of the directory filter", await evaluate(`
+  document.activeElement.value === "kim" && document.querySelector('input[name="q"]').value === ""
+`));
+await send("Fetch.disable");
+check("search keeps focus and text when the download finishes", await waitFor(`
+  document.activeElement.getAttribute("role") === "combobox" && document.activeElement.value === "kim"
+`, 8000));
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+check("closing search returns to the original filter", await waitFor(`
+  document.activeElement.matches('input[name="q"]') && !document.querySelector('[role="dialog"]')
+`, 3000));
 await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
 check("cached player directory can navigate to another circuit", await waitFor(`
   location.search.includes("league=LPBA1") &&
@@ -213,7 +232,7 @@ check("cached player directory can navigate to another circuit", await waitFor(`
 `));
 await navigate("/rankings");
 await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
-check("ranking filters leave the cached default view", await waitFor(`
+check("ranking filters reach the LPBA standings", await waitFor(`
   document.querySelector('main h1')?.textContent.includes("LPBA")
 `));
 
@@ -287,6 +306,9 @@ const path = await evaluate("location.pathname");
 check("clicking a non-link cell opens the detail page", /^\/players\//.test(path ?? ""), path);
 
 await navigate("/");
+check("the cached homepage still requests the live feed", await waitFor(`
+  performance.getEntriesByType("resource").some(entry => new URL(entry.name).pathname === "/api/live")
+`));
 await waitFor(
   `location.pathname === "/" && document.readyState === "complete" && Boolean(document.querySelector('[data-search-trigger="desktop"], button[aria-label="Search players"], input[role="combobox"]'))`,
 );

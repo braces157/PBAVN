@@ -81,10 +81,8 @@ function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
     state: "live",
     circuit: card.circuit,
     circuitLabel: card.circuit,
-    eventTitle: card.tableLabel,
     round: card.roundLabel,
     clock: "LIVE",
-    matchNo: "",
     href: card.pstCode ? `/matches/${encodeURIComponent(card.pstCode)}?live=1` : "/live",
     pstCode: card.pstCode,
     home: formatPlayerName(s0?.name ?? "Player 1"),
@@ -100,8 +98,6 @@ function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
     liveSetNo: card.latestSetNo > 0 ? card.latestSetNo : null,
     homeWon: false,
     awayWon: false,
-    homeAvg: s0?.average ?? null,
-    homeHr: s0?.highRun ?? null,
   };
 }
 

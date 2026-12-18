@@ -1,223 +1,38 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Command } from "cmdk";
-import {
-  ArrowRight,
-  BarChart3,
-  Calendar,
-  GitCompareArrows,
-  Globe,
-  Newspaper,
-  Radio,
-  Search,
-  Trophy,
-  UserSearch,
-  Users,
-  X,
-} from "lucide-react";
-import { flagClass } from "@/lib/flag";
-import { circuitTone } from "@/lib/circuit-tone";
-import { scorePlayerMatch, squeezeSearchText } from "@/lib/player-search";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { Button } from "./button";
-import { Badge } from "./badge";
-import { SafeImage } from "./safe-image";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
 
-interface IndexRow {
-  c: string;
-  e: string;
-  k: string;
-  l: string;
-  r?: number;
-  n?: string;
-}
-
-interface UmbSearchPlayer {
-  id: number;
-  href: string;
-  nameEn: string;
-  nameKo: string;
-  nick: string;
-  nation: string | null;
-  photoUrl: string | null;
-  subtitle: string;
-  matches: number;
-  average: number | null;
-}
-
-const QUICK_ROUTES = [
-  { href: "/live", label: "Live Arena", hint: "Real-time tables & scorecards", icon: Radio },
-  { href: "/tournaments", label: "Tournaments", hint: "Every tour stop, draw & champion", icon: Trophy },
-  { href: "/schedule", label: "Schedule", hint: "Daily matches & tour calendar", icon: Calendar },
-  { href: "/players", label: "Player Directory", hint: "Browse 1,700+ pros by circuit & nation", icon: UserSearch },
-  { href: "/rankings", label: "World Rankings", hint: "PBA, LPBA, World Champ & Q-School cutlines", icon: Trophy },
-  { href: "/teams", label: "Team League", hint: "Club standings, rounds & fixtures", icon: Users },
-  { href: "/umb", label: "UMB Hub", hint: "World Cups, Championships & live Cuesco tables", icon: Globe },
-  { href: "/umb/schedule", label: "UMB Country Schedule", hint: "Filter UMB schedules by country & player", icon: Calendar },
-  { href: "/umb/players", label: "UMB Players", hint: "1,000+ international 3-cushion pros & profiles", icon: UserSearch },
-  { href: "/umb/rankings", label: "UMB WorldPlayers Rankings", hint: "Official UMB world rankings & crossover links", icon: Trophy },
-  { href: "/compare", label: "Head-to-Head Compare", hint: "Compare any two pros side by side", icon: GitCompareArrows },
-  { href: "/records", label: "Season Stats & Awards", hint: "Averages, high runs, Perfect Q & leaders", icon: BarChart3 },
-  { href: "/news", label: "Newsroom", hint: "Press dispatches & galleries", icon: Newspaper },
-];
-
-const TIER_BONUS: Record<string, number> = {
-  PBA1: 28,
-  LPBA1: 26,
-  PBA2: 10,
-  PBA3: 4,
-};
-
-function circuitLabel(code: string): string {
-  const upper = (code || "").trim().toUpperCase();
-  if (upper === "PBA1") return "PBA";
-  if (upper === "LPBA1") return "LPBA";
-  if (upper === "PBA2" || upper === "DRM") return "Dream";
-  if (upper === "PBA3" || upper === "CHL") return "Challenge";
-  if (upper === "TLG") return "Team";
-  return upper || "PBA";
-}
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
-function isSafeHttpsUrl(url: string | null | undefined): url is string {
-  return Boolean(url && /^https:\/\//i.test(url.trim()));
-}
-
-interface IndexedRow {
-  row: IndexRow;
-}
-
-interface IndexedUmbPlayer {
-  player: UmbSearchPlayer;
-}
-
-function buildSearchIndex(rows: IndexRow[]): IndexedRow[] {
-  return rows.map((row) => ({ row }));
-}
-
-function buildUmbSearchIndex(players: UmbSearchPlayer[]): IndexedUmbPlayer[] {
-  return players.map((player) => ({ player }));
-}
-
-function searchPlayers(indexed: IndexedRow[], query: string, limit: number): IndexRow[] {
-  const needle = squeezeSearchText(query);
-  const isHangul = /[가-힣]/.test(needle);
-  if (needle.length < (isHangul ? 1 : 2)) return [];
-  const scored: { row: IndexRow; score: number }[] = [];
-  for (const { row } of indexed) {
-    const score = scorePlayerMatch(query, { en: row.e, ko: row.k, code: row.c });
-    if (score > 0) {
-      const tier = TIER_BONUS[row.l] ?? 0;
-      const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
-      scored.push({ row, score: score + tier + rankBoost - Math.min(row.e.length, 40) * 0.05 });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || (a.row.r || 9999) - (b.row.r || 9999) || a.row.e.localeCompare(b.row.e))
-    .slice(0, limit)
-    .map((x) => x.row);
-}
-
-function searchUmbPlayers(indexed: IndexedUmbPlayer[], query: string, limit: number): UmbSearchPlayer[] {
-  const needle = squeezeSearchText(query);
-  const isHangul = /[가-힣]/.test(needle);
-  if (needle.length < (isHangul ? 1 : 2)) return [];
-  const scored: { player: UmbSearchPlayer; score: number }[] = [];
-  for (const { player } of indexed) {
-    const score = scorePlayerMatch(query, {
-      en: player.nameEn,
-      ko: player.nameKo,
-      nick: player.nick,
-      code: String(player.id),
-    });
-    if (score > 0) {
-      const avgBoost = player.average && player.average > 0 ? Math.min(player.average * 12, 28) : 0;
-      const matchBoost = Math.min(Math.log2(player.matches + 1) * 4, 24);
-      const photoBoost = player.photoUrl ? 2 : 0;
-      scored.push({
-        player,
-        score: score + avgBoost + matchBoost + photoBoost - Math.min(player.nameEn.length, 40) * 0.05,
-      });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || b.player.matches - a.player.matches || a.player.nameEn.localeCompare(b.player.nameEn))
-    .slice(0, limit)
-    .map((x) => x.player);
-}
-
-function filterRoutes(query: string) {
-  const needle = squeezeSearchText(query);
-  if (!needle) return QUICK_ROUTES;
-  return QUICK_ROUTES.filter(
-    (item) =>
-      squeezeSearchText(item.label).includes(needle) ||
-      squeezeSearchText(item.hint).includes(needle) ||
-      squeezeSearchText(item.href).includes(needle),
-  );
-}
+type SearchContents = typeof import("./search-dialog").default;
 
 export function CommandSearch() {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [Contents, setContents] = useState<SearchContents | null>(null);
+  const [failed, setFailed] = useState(false);
   const [term, setTerm] = useState("");
-  const [rows, setRows] = useState<IndexedRow[] | null>(null);
-  const [umbRows, setUmbRows] = useState<IndexedUmbPlayer[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const inFlightRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const desktopTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const lastFocusRef = useRef<HTMLElement | null>(null);
+  const requested = useRef(false);
   const navigatingRef = useRef(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
-  const loadIndex = useCallback(async () => {
-    if ((rows !== null || umbRows !== null) || inFlightRef.current) return;
-    inFlightRef.current = true;
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch("/api/search-index");
-      if (res.ok) {
-        const data = (await res.json()) as {
-          rows?: IndexRow[];
-          umbPlayers?: UmbSearchPlayer[];
-        };
-        const pbaList = Array.isArray(data.rows) ? data.rows : [];
-        const umbList = Array.isArray(data.umbPlayers) ? data.umbPlayers : [];
-        if (pbaList.length > 0 || umbList.length > 0) {
-          setRows(buildSearchIndex(pbaList));
-          setUmbRows(buildUmbSearchIndex(umbList));
-          return;
-        }
-      }
-      setError(true);
-    } catch {
-      setError(true);
-    } finally {
-      inFlightRef.current = false;
-      setLoading(false);
-    }
-  }, [rows, umbRows]);
-
-  const handleOpenChange = useCallback((next: boolean, trigger?: HTMLElement | null) => {
-    if (next) {
-      lastFocusRef.current =
-        trigger ??
-        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      navigatingRef.current = false;
-    }
-    setOpen(next);
+  const preload = useCallback(() => {
+    if (requested.current) return;
+    requested.current = true;
+    setFailed(false);
+    import("./search-dialog").then(
+      module => setContents(() => module.default),
+      () => setFailed(true),
+    );
   }, []);
+
+  const show = useCallback((trigger: HTMLElement | null) => {
+    returnFocus.current = trigger;
+    navigatingRef.current = false;
+    setTerm("");
+    setOpen(true);
+    preload();
+  }, [preload]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -232,53 +47,25 @@ export function CommandSearch() {
       const isSlash = event.key === "/" && !inField && !event.metaKey && !event.ctrlKey && !event.altKey;
       if (isCmdK || isSlash) {
         event.preventDefault();
-        setOpen((prev) => {
-          if (!prev) {
-            lastFocusRef.current =
-              document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            navigatingRef.current = false;
-          }
-          return !prev;
-        });
+        if (open) setOpen(false);
+        else show(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      } else if (event.key === "Escape" && open) {
+        setOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  useEffect(() => {
-    if (open) void loadIndex();
-    else setTerm("");
-  }, [open, loadIndex]);
-
-  const trimmed = term.trim();
-  const isPlayerQuery = /[가-힣]/.test(trimmed) ? trimmed.length >= 1 : trimmed.length >= 2;
-  const pbaAll = useMemo(() => (rows ? searchPlayers(rows, term, 10) : []), [rows, term]);
-  const umbAll = useMemo(() => (umbRows ? searchUmbPlayers(umbRows, term, 10) : []), [umbRows, term]);
-  const hasBothGroups = pbaAll.length > 0 && umbAll.length > 0;
-  const matches = hasBothGroups ? pbaAll.slice(0, 6) : pbaAll;
-  const umbMatches = hasBothGroups ? umbAll.slice(0, 6) : umbAll;
-  const matchedRoutes = useMemo(() => filterRoutes(term), [term]);
-  const indexedTotal = (rows?.length ?? 0) + (umbRows?.length ?? 0);
-  const loadedAny = rows !== null || umbRows !== null;
-
-  const navigate = (href: string) => {
-    navigatingRef.current = true;
-    setOpen(false);
-    setTerm("");
-    router.push(href);
-  };
+  }, [open, show]);
 
   return (
     <>
       <Button
-        ref={desktopTriggerRef}
         type="button"
         variant="outline"
         data-search-trigger="desktop"
-        onClick={(e) => handleOpenChange(true, e.currentTarget)}
-        onMouseEnter={() => void loadIndex()}
-        onFocus={() => void loadIndex()}
+        onClick={(e) => show(e.currentTarget)}
+        onMouseEnter={preload}
+        onFocus={preload}
         className="hidden h-9 w-[210px] justify-between px-3 text-xs font-normal text-muted-foreground sm:inline-flex xl:w-[196px] 2xl:w-[220px]"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -294,14 +81,13 @@ export function CommandSearch() {
       </Button>
 
       <Button
-        ref={mobileTriggerRef}
         type="button"
         variant="outline"
         size="icon"
         data-search-trigger="mobile"
-        onClick={(e) => handleOpenChange(true, e.currentTarget)}
-        onMouseEnter={() => void loadIndex()}
-        onFocus={() => void loadIndex()}
+        onClick={(e) => show(e.currentTarget)}
+        onMouseEnter={preload}
+        onFocus={preload}
         className="h-10 w-10 sm:hidden"
         aria-label="Search players"
         title="Search players"
@@ -309,23 +95,19 @@ export function CommandSearch() {
         <Search className="size-4" aria-hidden="true" />
       </Button>
 
-      <Dialog open={open} onOpenChange={(next) => handleOpenChange(next)}>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           className="p-0"
           onEscapeKeyDown={(event) => {
             event.preventDefault();
-            handleOpenChange(false);
+            setOpen(false);
           }}
           onCloseAutoFocus={(event) => {
             if (!navigatingRef.current) {
-              const target =
-                (lastFocusRef.current && lastFocusRef.current.isConnected && lastFocusRef.current.offsetParent !== null
-                  ? lastFocusRef.current
-                  : null) ??
-                (desktopTriggerRef.current && desktopTriggerRef.current.offsetParent !== null
-                  ? desktopTriggerRef.current
-                  : null) ??
-                mobileTriggerRef.current;
+              const target = returnFocus.current?.isConnected && returnFocus.current.offsetParent !== null
+                ? returnFocus.current
+                : Array.from(document.querySelectorAll<HTMLElement>("[data-search-trigger]"))
+                    .find(button => button.offsetParent !== null);
               if (target) {
                 event.preventDefault();
                 target.focus();
@@ -337,249 +119,39 @@ export function CommandSearch() {
           <DialogDescription className="sr-only">
             Type a PBA or UMB player name in English or Korean, or jump to a section.
           </DialogDescription>
-          <Command
-            shouldFilter={false}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                handleOpenChange(false);
-              }
-            }}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden bg-popover text-popover-foreground"
-          >
-            <div className="flex items-center gap-2 border-b border-border px-3.5">
-              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <Command.Input
-                ref={inputRef}
+          {open && Contents ? (
+            <Contents
+              term={term}
+              setTerm={setTerm}
+              close={(navigating = false) => {
+                navigatingRef.current = navigating;
+                setOpen(false);
+              }}
+            />
+          ) : open && (
+            <div className="space-y-3 p-4">
+              <input
+                autoFocus
+                aria-label="Search players and pages"
                 value={term}
-                onValueChange={setTerm}
+                onChange={event => setTerm(event.target.value)}
                 placeholder="Search PBA & UMB players, pages…"
-                className="flex h-12 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground focus:outline-none focus-visible:outline-none"
+                className="h-10 w-full border-b bg-transparent text-sm"
               />
-              {term.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTerm("");
-                    inputRef.current?.focus();
-                  }}
-                  aria-label="Clear search"
-                  className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground sm:min-h-7 sm:min-w-7"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
-              <kbd className="mono hidden shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline-block">
-                ESC
-              </kbd>
-              <button
-                type="button"
-                onClick={() => handleOpenChange(false)}
-                aria-label="Close search"
-                className="inline-flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground sm:hidden"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
+              <p role="status" className="text-sm text-muted-foreground">
+                {failed ? "Could not load search." : "Loading search…"}
+              </p>
+              <div className="flex gap-2">
+                {failed && (
+                  <Button onClick={() => {
+                    requested.current = false;
+                    preload();
+                  }}>Retry</Button>
+                )}
+                <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+              </div>
             </div>
-
-            <Command.List className="min-h-0 flex-1 overflow-y-auto p-2 sm:max-h-[380px]">
-              {isPlayerQuery ? (
-                <>
-                  {error && !loadedAny ? (
-                    <div className="py-6 text-center">
-                      <p className="text-sm text-muted-foreground">Could not load the player directory.</p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-2.5 min-h-9 sm:min-h-8"
-                        onClick={() => void loadIndex()}
-                      >
-                        Retry
-                      </Button>
-                    </div>
-                  ) : loading && !loadedAny ? (
-                    <div className="py-6 text-center text-xs text-muted-foreground">
-                      Indexing player directory…
-                    </div>
-                  ) : (
-                    <>
-                      {matches.length > 0 && (
-                        <Command.Group
-                          heading="PBA Players"
-                          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
-                        >
-                          {matches.map((row) => {
-                            const tone = circuitTone(row.l);
-                            return (
-                              <Command.Item
-                                key={row.c}
-                                value={`pba-${row.c} ${row.e} ${row.k}`}
-                                onSelect={() => navigate(`/players/${row.c}`)}
-                                className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
-                              >
-                                <div className="flex min-w-0 items-center gap-2.5">
-                                  <span className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-foreground">
-                                    {initialsOf(row.e || row.k)}
-                                  </span>
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5">
-                                      {row.n && <i className={flagClass(row.n)} aria-hidden="true" />}
-                                      <span className="truncate font-medium text-foreground">{row.e || row.k}</span>
-                                    </div>
-                                    {row.k && <div className="truncate text-xs text-muted-foreground">{row.k}</div>}
-                                  </div>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                  {row.r && row.r > 0 ? (
-                                    <span className="mono text-[11px] font-medium text-muted-foreground">#{row.r}</span>
-                                  ) : null}
-                                  <Badge variant="outline" className={`text-[10px] ${tone.badge}`}>
-                                    {circuitLabel(row.l)}
-                                  </Badge>
-                                </div>
-                              </Command.Item>
-                            );
-                          })}
-                        </Command.Group>
-                      )}
-
-                      {umbMatches.length > 0 && (
-                        <Command.Group
-                          heading="UMB Players"
-                          className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
-                        >
-                          {umbMatches.map((player) => (
-                            <Command.Item
-                              key={`umb-${player.id}`}
-                              value={`umb-${player.id} ${player.nameEn} ${player.nameKo}`}
-                              onSelect={() => navigate(player.href)}
-                              className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="relative inline-grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-[11px] font-semibold text-foreground">
-                                  <span aria-hidden="true">{initialsOf(player.nameEn || player.nameKo)}</span>
-                                  {isSafeHttpsUrl(player.photoUrl) && (
-                                    <SafeImage
-                                      src={player.photoUrl}
-                                      width={64}
-                                      alt=""
-                                      revealOnLoad
-                                      className="absolute inset-0 z-10 size-full object-cover object-top"
-                                      fallback={null}
-                                    />
-                                  )}
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    {player.nation && <i className={flagClass(player.nation)} aria-hidden="true" />}
-                                    <span className="truncate font-medium text-foreground">
-                                      {player.nameEn || player.nameKo}
-                                    </span>
-                                    {player.nameKo && (
-                                      <span className="hidden truncate text-xs text-muted-foreground sm:inline">
-                                        {player.nameKo}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="mono truncate text-[11px] text-muted-foreground">
-                                    {player.subtitle}
-                                  </div>
-                                </div>
-                              </div>
-                              <Badge
-                                variant="outline"
-                                className="shrink-0 border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
-                              >
-                                UMB
-                              </Badge>
-                            </Command.Item>
-                          ))}
-                        </Command.Group>
-                      )}
-                    </>
-                  )}
-
-                  {matchedRoutes.length > 0 && (
-                    <Command.Group
-                      heading="Pages"
-                      className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
-                    >
-                      {matchedRoutes.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                          <Command.Item
-                            key={item.href}
-                            value={`page-${item.label}`}
-                            onSelect={() => navigate(item.href)}
-                            className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                              <span className="font-medium text-foreground">{item.label}</span>
-                            </div>
-                            <span className="hidden text-xs text-muted-foreground sm:inline">{item.hint}</span>
-                          </Command.Item>
-                        );
-                      })}
-                    </Command.Group>
-                  )}
-
-                  {!loading && !error && matches.length === 0 && umbMatches.length === 0 && matchedRoutes.length === 0 && (
-                    <div className="py-8 text-center">
-                      <p className="text-sm text-muted-foreground">No players or pages found for “{trimmed}”.</p>
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="mt-1"
-                        onClick={() => navigate(`/players?q=${encodeURIComponent(trimmed)}`)}
-                      >
-                        Browse full directory <ArrowRight className="size-3.5" />
-                      </Button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  {trimmed.length === 1 && (
-                    <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
-                      Type at least 2 letters to search players.
-                    </p>
-                  )}
-                  <Command.Group
-                    heading="Quick Navigation"
-                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
-                  >
-                    {matchedRoutes.map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <Command.Item
-                          key={item.href}
-                          value={item.label}
-                          onSelect={() => navigate(item.href)}
-                          className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                            <span className="font-medium text-foreground">{item.label}</span>
-                          </div>
-                          <span className="hidden text-xs text-muted-foreground sm:inline">{item.hint}</span>
-                        </Command.Item>
-                      );
-                    })}
-                  </Command.Group>
-                </>
-              )}
-            </Command.List>
-
-            <div className="hidden items-center justify-between border-t border-border bg-secondary/30 px-3.5 py-2 text-[11px] text-muted-foreground sm:flex">
-              <span>↑↓ navigate · ↵ open · Esc close</span>
-              {indexedTotal > 0 && (
-                <span className="mono">{indexedTotal.toLocaleString("en-US")} players</span>
-              )}
-            </div>
-          </Command>
+          )}
         </DialogContent>
       </Dialog>
     </>

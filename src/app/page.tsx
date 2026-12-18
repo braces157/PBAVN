@@ -11,6 +11,7 @@ import {
 import { getPressList, getTeamStandings } from "@/lib/pba/api";
 import { getDayBoard, type DayMatch } from "@/lib/pba/matches-on-day";
 import { getLiveFeed, type LiveMatch } from "@/lib/pba/live";
+import { refreshSportsAfterResponse } from "@/lib/pba/sports-sync";
 import {
   getRoundFixtures,
   FIXTURES_ARCHIVE_TTL,
@@ -64,7 +65,8 @@ import type {
 } from "@/components/domain/home-types";
 import type { RawTop5Row } from "@/lib/pba/types";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+export const maxDuration = 60;
 
 export const metadata: Metadata = {
   title: { absolute: "PBA Hub — Matches, Live Arena & Standings" },
@@ -141,6 +143,7 @@ function leagueAccent(league: string): string {
 }
 
 export default async function HomePage() {
+  refreshSportsAfterResponse();
   const today = kstDay();
   const yesterday = shiftIsoDay(today, -1);
   const tomorrow = shiftIsoDay(today, 1);
@@ -283,10 +286,8 @@ export default async function HomePage() {
       state: m.state,
       circuit: c,
       circuitLabel: leagueShort(m.event?.league ?? "") || c,
-      eventTitle: m.event?.title ?? "Tour Match",
       round: m.round || "Tour",
       clock: m.clock ?? (m.state === "final" ? "FT" : "TBA"),
-      matchNo: m.matchNo,
       href: m.href ?? "/schedule",
       pstCode: m.pstCode,
       home: c === "TEAM" ? shortClubName(m.home) : fullNameFor(homeMemCode, m.home),
@@ -300,8 +301,6 @@ export default async function HomePage() {
       ...(m.isPointsFormat ? { isPointsFormat: true } : {}),
       homeWon: m.homeWon,
       awayWon: m.awayWon,
-      homeAvg: m.homeAverage,
-      homeHr: m.homeHighRun,
     };
   };
 
@@ -317,10 +316,8 @@ export default async function HomePage() {
       state: fix.played ? "final" : "next",
       circuit: "TEAM",
       circuitLabel: "TEAM",
-      eventTitle: liveRound ? `Team League · Round ${liveRound.라운드}` : "Team League",
       round: liveRound ? `Round ${liveRound.라운드}` : "Team",
       clock: fix.played ? "FT" : clock,
-      matchNo: fix.gameNo ?? String(idx + 1),
       href,
       pstCode: "",
       home: shortClubName(fix.home.name),
@@ -333,8 +330,6 @@ export default async function HomePage() {
       awayScore: fix.away.sets,
       homeWon: fix.home.won,
       awayWon: fix.away.won,
-      homeAvg: fix.home.average,
-      homeHr: fix.home.highRun,
     };
   };
 
