@@ -34,15 +34,48 @@ def motion(track, profile, multiview=False):
     if len(d) < 15:
         return []
     moving = (d > 0.003).any(axis=1)
+    live = track[:, 1] == 1
+    dt = np.diff(t)
+    quiet = (
+        live[:-1]
+        & live[1:]
+        & (dt > 0)
+        & (dt <= 0.1)
+        & good[:-1].all(axis=1)
+        & good[1:].all(axis=1)
+        & ~moving
+    )
+    rest_len = 14
+    rest_span = TABLE[profile][2] * 0.005
+    settled = (
+        np.convolve(quiet.astype(int), np.ones(rest_len - 1, dtype=int), mode="valid")
+        == rest_len - 1
+    )
     active = np.convolve(moving.astype(int), np.ones(12), mode="valid") >= 9
     hits = []
     for idx in np.flatnonzero(active):
         if idx < 4:
             continue
-        if hits and t[idx] - t[hits[-1][0]] < 16 and (
-            t[idx] - t[hits[-1][0]] < 4 or moving[max(0, idx - 10) : idx].any()
-        ):
-            continue
+        if hits and t[idx] - t[hits[-1][0]] < 16:
+            last = hits[-1][0]
+            # Only allow a second strike inside the guard on the same uninterrupted
+            # live view after a fully visible rest interval and stationary lead-in.
+            can_split = (
+                t[idx] - t[last] >= 8
+                and idx >= 5
+                and idx >= last + rest_len
+                and live[last : idx + 1].all()
+                and (dt[last : idx] > 0).all()
+                and (dt[last : idx] <= 0.1).all()
+                and good[idx - 5 : idx].all()
+                and not moving[idx - 5 : idx].any()
+                and any(
+                    np.ptp(p[s : s + rest_len], axis=0).max() < rest_span
+                    for s in np.flatnonzero(settled[last : idx - rest_len + 1]) + last
+                )
+            )
+            if not can_split:
+                continue
         noisy = np.count_nonzero(moving[max(0, idx - 35) : idx]) > 13
         # A sleeve or glove can obscure the cue ball. Look for a stationary
         # object ball starting to move while the other track is noisy.
@@ -392,8 +425,8 @@ def carry_resting_ball(previous, shot, clip, idx):
     near = np.linalg.norm(xy[:, ball] - anchor, axis=1) <= 6
     # Stop before a cut, missing observation of a different ball, or possible
     # impact. Test the entire swept segment, including between sampled frames.
-    start = None
-    gap_end = None
+    missing = []
+    streak = 0
     count = 0
     for i, row in enumerate(xy):
         if not window[i, 1] or (row[other] < 0).any():
@@ -414,24 +447,20 @@ def carry_resting_ball(previous, shot, clip, idx):
             )
             if (np.linalg.norm(offset - fraction[:, None] * delta, axis=1) < 32).any():
                 break
-        if start is None:
-            if row[ball, 0] < 0:
-                start = i
-                gap_end = None
-            continue
-        if gap_end is None:
-            if row[ball, 0] >= 0:
-                gap_end = i
-            continue
         if row[ball, 0] < 0:
-            break
-        if i - gap_end < 2:
+            missing.append(i)
+            streak = 0
             continue
-        if near[gap_end : gap_end + 3].all():
-            window[start:gap_end, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
-            count += gap_end - start
-            start = None
-            gap_end = None
+        if not missing:
+            continue
+        if near[i]:
+            streak += 1
+            if streak == 3:
+                for m in missing:
+                    window[m, 2 + 2 * ball : 4 + 2 * ball] = anchor / scale
+                count += len(missing)
+                missing = []
+                streak = 0
         else:
             break
     return {"ball": ball, "samples": count} if count else None

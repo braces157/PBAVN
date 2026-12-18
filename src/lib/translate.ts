@@ -110,9 +110,15 @@ function writeMemory(key: string, value: string): void {
   });
 }
 
+function remainingTimeout(deadline?: number): number | null {
+  if (deadline === undefined) return REQUEST_TIMEOUT_MS;
+  const remaining = deadline - Date.now();
+  return remaining > 0 ? Math.min(REQUEST_TIMEOUT_MS, remaining) : null;
+}
+
 function httpsJsonRequest(
   url: string,
-  options: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string } = {},
+  options: { method?: "GET" | "POST"; headers?: Record<string, string>; body?: string; timeoutMs?: number } = {},
 ): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     let target: URL;
@@ -187,11 +193,15 @@ function httpsJsonRequest(
     );
 
     // Start the deadline before the agent assigns a socket so queued calls time out on budget.
+    const timeoutMs =
+      options.timeoutMs !== undefined
+        ? Math.max(1, Math.min(REQUEST_TIMEOUT_MS, options.timeoutMs))
+        : REQUEST_TIMEOUT_MS;
     timer = setTimeout(() => {
       const err = new Error("TRANSLATE_TIMEOUT");
       req.destroy(err);
       finish(() => reject(err));
-    }, REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
 
     req.on("error", (err) => finish(() => reject(err)));
     if (options.body) req.write(options.body);
@@ -206,12 +216,14 @@ function validEnglish(out: string | null | undefined): string | null {
   return out;
 }
 
-async function translateViaGtx(text: string): Promise<string | null> {
+async function translateViaGtx(text: string, deadline?: number): Promise<string | null> {
   if (providerBlocked(gtxHealth)) return null;
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const res = await httpsJsonRequest(
       "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t",
-      { method: "POST", body: `q=${encodeURIComponent(text)}` },
+      { method: "POST", body: `q=${encodeURIComponent(text)}`, timeoutMs },
     );
     if (res.status === 429 || res.status === 403) {
       recordProviderFailure(gtxHealth, true);
@@ -228,18 +240,23 @@ async function translateViaGtx(text: string): Promise<string | null> {
     const out = validEnglish(segments.map((part) => part?.[0] ?? "").join(""));
     if (out) recordProviderSuccess(gtxHealth);
     return out;
-  } catch {
-    recordProviderFailure(gtxHealth);
+  } catch (err) {
+    if (timeoutMs >= REQUEST_TIMEOUT_MS || !(err instanceof Error) || err.message !== "TRANSLATE_TIMEOUT") {
+      recordProviderFailure(gtxHealth);
+    }
     return null;
   }
 }
 
-async function translateViaSimplyIciba(text: string): Promise<string | null> {
+async function translateViaSimplyIciba(text: string, deadline?: number): Promise<string | null> {
   if (providerBlocked(simplyIcibaHealth)) return null;
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const res = await httpsJsonRequest("https://simplytranslate.org/api/translate", {
       method: "POST",
       body: `engine=iciba&from=ko&to=en&text=${encodeURIComponent(text)}`,
+      timeoutMs,
     });
     if (res.status === 429 || res.status === 403) {
       recordProviderFailure(simplyIcibaHealth, true);
@@ -254,19 +271,24 @@ async function translateViaSimplyIciba(text: string): Promise<string | null> {
     const out = validEnglish(parsed.translated_text ? decodeHtmlEntities(parsed.translated_text) : null);
     if (out) recordProviderSuccess(simplyIcibaHealth);
     return out;
-  } catch {
-    recordProviderFailure(simplyIcibaHealth);
+  } catch (err) {
+    if (timeoutMs >= REQUEST_TIMEOUT_MS || !(err instanceof Error) || err.message !== "TRANSLATE_TIMEOUT") {
+      recordProviderFailure(simplyIcibaHealth);
+    }
     return null;
   }
 }
 
-async function translateViaMyMemory(text: string): Promise<string | null> {
+async function translateViaMyMemory(text: string, deadline?: number): Promise<string | null> {
   if (providerBlocked(myMemoryHealth)) return null;
   // MyMemory enforces a ~500-byte query cap per request.
   if (text.length > 420) return null;
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const res = await httpsJsonRequest(
       `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=ko|en`,
+      { timeoutMs },
     );
     if (res.status === 429) {
       recordProviderFailure(myMemoryHealth, true);
@@ -291,13 +313,17 @@ async function translateViaMyMemory(text: string): Promise<string | null> {
     const out = validEnglish(decodeHtmlEntities(raw));
     if (out) recordProviderSuccess(myMemoryHealth);
     return out;
-  } catch {
-    recordProviderFailure(myMemoryHealth);
+  } catch (err) {
+    if (timeoutMs >= REQUEST_TIMEOUT_MS || !(err instanceof Error) || err.message !== "TRANSLATE_TIMEOUT") {
+      recordProviderFailure(myMemoryHealth);
+    }
     return null;
   }
 }
 
-async function translateViaGoogleApiBatch(texts: string[], apiKey: string): Promise<string[] | null> {
+async function translateViaGoogleApiBatch(texts: string[], apiKey: string, deadline?: number): Promise<string[] | null> {
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const res = await httpsJsonRequest(
       "https://translation.googleapis.com/language/translate/v2",
@@ -308,6 +334,7 @@ async function translateViaGoogleApiBatch(texts: string[], apiKey: string): Prom
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({ q: texts, source: "ko", target: "en", format: "text" }),
+        timeoutMs,
       },
     );
     if (res.status < 200 || res.status >= 300) return null;
@@ -325,7 +352,9 @@ async function translateViaGoogleApiBatch(texts: string[], apiKey: string): Prom
   }
 }
 
-async function translateViaDeepLBatch(texts: string[], apiKey: string): Promise<string[] | null> {
+async function translateViaDeepLBatch(texts: string[], apiKey: string, deadline?: number): Promise<string[] | null> {
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const host = apiKey.endsWith(":fx") ? "api-free.deepl.com" : "api.deepl.com";
     const res = await httpsJsonRequest(`https://${host}/v2/translate`, {
@@ -335,6 +364,7 @@ async function translateViaDeepLBatch(texts: string[], apiKey: string): Promise<
         "Content-Type": "application/json; charset=UTF-8",
       },
       body: JSON.stringify({ text: texts, source_lang: "KO", target_lang: "EN" }),
+      timeoutMs,
     });
     if (res.status < 200 || res.status >= 300) return null;
     const parsed = JSON.parse(res.body) as { translations?: Array<{ text?: string }> };
@@ -347,7 +377,9 @@ async function translateViaDeepLBatch(texts: string[], apiKey: string): Promise<
   }
 }
 
-async function translateViaGemini(text: string, apiKey: string): Promise<string | null> {
+async function translateViaGemini(text: string, apiKey: string, deadline?: number): Promise<string | null> {
+  const timeoutMs = remainingTimeout(deadline);
+  if (timeoutMs === null) return null;
   try {
     const res = await httpsJsonRequest(
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
@@ -372,6 +404,7 @@ async function translateViaGemini(text: string, apiKey: string): Promise<string 
           ],
           generationConfig: { temperature: 0.1 },
         }),
+        timeoutMs,
       },
     );
     if (res.status < 200 || res.status >= 300) return null;
@@ -404,13 +437,13 @@ function chunkText(text: string, maxLen: number): string[] {
 async function translateChunks(
   parts: string[],
   joiner: string,
-  fn: (part: string) => Promise<string | null>,
+  fn: (part: string, deadline?: number) => Promise<string | null>,
   deadline?: number,
 ): Promise<string | null> {
   const out: string[] = [];
   for (const part of parts) {
     if (deadline !== undefined && Date.now() >= deadline) return null;
-    const translated = await fn(part);
+    const translated = await fn(part, deadline);
     if (!translated) return null;
     out.push(translated);
   }
@@ -421,20 +454,20 @@ async function translateSingleRaw(text: string): Promise<string> {
   const deadline = Date.now() + SINGLE_BUDGET_MS;
 
   const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
-  if (googleKey) {
-    const translated = await translateViaGoogleApiBatch([text], googleKey);
+  if (googleKey && Date.now() < deadline) {
+    const translated = await translateViaGoogleApiBatch([text], googleKey, deadline);
     if (translated?.[0]) return translated[0];
   }
 
   const deeplKey = process.env.DEEPL_API_KEY?.trim();
-  if (deeplKey) {
-    const translated = await translateViaDeepLBatch([text], deeplKey);
+  if (deeplKey && Date.now() < deadline) {
+    const translated = await translateViaDeepLBatch([text], deeplKey, deadline);
     if (translated?.[0]) return translated[0];
   }
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  if (geminiKey) {
-    const translated = await translateViaGemini(text, geminiKey);
+  if (geminiKey && Date.now() < deadline) {
+    const translated = await translateViaGemini(text, geminiKey, deadline);
     if (translated) return translated;
   }
 

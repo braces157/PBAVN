@@ -768,6 +768,63 @@ class AutomationTests(unittest.TestCase):
         self.assertIsNone(carry_resting_ball(previous, shot, clip, 6))
         np.testing.assert_array_equal(clip, original)
 
+    def test_carry_allows_anchor_peek_and_flicker_without_overwriting(self):
+        previous = {
+            "set": 1,
+            "time": 1,
+            "flags": [],
+            "postMatch": True,
+            "post": [1, 0],
+            "frames": [[i * 67, 52, 144, 39, 66, 443, 262] for i in range(14)],
+        }
+        shot = {
+            "set": 1,
+            "time": 20,
+            "cue": 1,
+            "scoreMatch": True,
+            "observed": [1, 0, 1, 1],
+        }
+        clip = track()[:30].copy()
+        peek = clip[25, 6:].copy()
+        clip[:26, 6:] = -1
+        # Ball peeks near the anchor at frame 24, flickers missing at 25, then confirms at 26..28.
+        clip[24, 6:] = peek
+        clip[25, 6:] = -1
+        self.assertEqual(
+            carry_resting_ball(previous, shot, clip, 6), {"ball": 2, "samples": 25}
+        )
+        np.testing.assert_array_equal(clip[24, 6:], peek)
+        np.testing.assert_allclose(clip[25, 6:], peek, atol=0.5)
+
+    def test_motion_splits_only_after_uninterrupted_visible_rest(self):
+        def make_shot_track(gap_at=None, cut_between=False):
+            n = 260
+            tr = np.zeros((n, 8))
+            tr[:, 0] = np.arange(n) * (1 / 15)
+            tr[:, 1] = 1
+            tr[:, 2:] = [100, 100, 300, 200, 500, 300]
+            # First sustained motion burst starting around frame 10 (~0.7s).
+            for k in range(16):
+                tr[10 + k, 2] = 100 + 25 * k
+            tr[26:, 2] = 100 + 25 * 15
+            # Second sustained motion burst starting around frame 190 (~12.7s, 12s after first).
+            for k in range(16):
+                tr[190 + k, 4] = 300 + 25 * k
+            tr[206:, 4] = 300 + 25 * 15
+            if gap_at is not None:
+                tr[gap_at : gap_at + 12, 2:] = -1
+            if cut_between:
+                tr[100:115, 1] = 0
+                tr[100:115, 2:] = -1
+            return tr
+
+        # Continuous live view with a full visible rest emits both shots.
+        self.assertEqual(len(motion(make_shot_track(), "tv")), 2)
+        # A camera cut between the two bursts keeps them suppressed by the 16s guard.
+        self.assertEqual(len(motion(make_shot_track(cut_between=True), "tv")), 1)
+        # Missing balls right before the second burst must not qualify as a clean lead-in.
+        self.assertEqual(len(motion(make_shot_track(gap_at=180), "tv")), 1)
+
     def test_observe_votes_on_complete_tuples(self):
         from analyze import observe
 
