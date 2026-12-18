@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { IN_PLAY, getScorecard, getSetInnings } from "@/lib/pba/scoreboard";
 import { getTourTitleIndex, resolveMatchPlayerCodes } from "@/lib/pba/service";
 import {
@@ -44,8 +45,7 @@ function readContext(search: Search) {
   return { tourCode, title, eventSeq, round, watch, live };
 }
 
-const loadMatch = cache(async (pstCode: string, live: boolean): Promise<LoadedMatch> => {
-  const ttl = live ? IN_PLAY : undefined;
+async function readScorecard(pstCode: string, ttl?: number): Promise<LoadedMatch> {
   const scorecard = await getScorecard(pstCode, ttl);
   if (scorecard.sets.length === 0) return { analysed: [], totals: scorecard.totals };
 
@@ -54,6 +54,33 @@ const loadMatch = cache(async (pstCode: string, live: boolean): Promise<LoadedMa
     analysed: scorecard.sets.map((set, index) => analyseSet(set, innings[index])),
     totals: scorecard.totals,
   };
+}
+
+class IncompleteScorecard extends Error {
+  constructor(readonly card: LoadedMatch) {
+    super("Incomplete scorecard");
+  }
+}
+
+// The same scorecard is linked from several tours, rounds and player histories.
+// Only the numeric match ID belongs in its cache key.
+const settledScorecard = unstable_cache(async (pstCode: string) => {
+  const card = await readScorecard(pstCode);
+  if (!card.analysed.length || !card.totals.length ||
+      card.analysed.some(set => !set.hasTurns || set.winner === null)) {
+    throw new IncompleteScorecard(card);
+  }
+  return card;
+}, ["pba-scorecard-v1"], { revalidate: 300 });
+
+const loadMatch = cache(async (pstCode: string, live: boolean): Promise<LoadedMatch> => {
+  if (live || process.env.PBA_OFFLINE === "1") return readScorecard(pstCode, IN_PLAY);
+  try {
+    return await settledScorecard(pstCode);
+  } catch (error) {
+    if (error instanceof IncompleteScorecard) return error.card;
+    throw error;
+  }
 });
 
 export async function generateMetadata({

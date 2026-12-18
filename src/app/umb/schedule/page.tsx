@@ -17,7 +17,7 @@ import {
   umbPlayerLookupKey,
 } from "@/components/domain/umb/umb-format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 30;
 
 export const metadata: Metadata = {
   title: "UMB Player Schedule",

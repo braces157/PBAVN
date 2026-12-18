@@ -67,6 +67,38 @@ const nextConfig = (phase: string): NextConfig => {
       const without = (...keys: string[]) => keys.map(key => ({ type: "query" as const, key }));
       return {
         beforeFiles: [
+          ...[
+            ["teams", "season", "round"],
+            ["teams/players", "season", "round", "sort", "team"],
+            ["teams/matches", "season", "round", "club"],
+            ["compare", "a", "b", "q1", "q2", "season"],
+            ["records", "season", "circuit", "stat"],
+            ["tournaments", "season", "league"],
+            ["news", "tab", "page"],
+          ].map(([view, ...filters]) => ({
+            source: `/${view}`,
+            missing: without(...filters),
+            destination: `/${view}/overview`,
+          })),
+          {
+            source: "/schedule/:seq(tour[A-Za-z0-9_-]+)",
+            missing: without("tab", "all"),
+            destination: "/schedule/:seq/overview",
+          },
+          {
+            source: "/teams/:code(T[0-9]+)",
+            missing: without("season", "round"),
+            destination: "/teams/:code/overview",
+          },
+          {
+            source: "/teams/matches/:gameNo([0-9]{1,4})",
+            has: [
+              { type: "query", key: "season", value: "(?<year>[0-9]{4})" },
+              { type: "query", key: "round", value: "(?<roundCode>[0-9]{1,5})" },
+            ],
+            missing: without("set"),
+            destination: "/teams/matches/:gameNo/overview/:year/:roundCode",
+          },
           {
             source: "/schedule",
             missing: without("day", "season", "league"),
