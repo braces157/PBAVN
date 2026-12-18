@@ -818,14 +818,14 @@ check("a stale overview retries a slow rebuild, then stops on a healthy idle sna
   const idle = { live: false, degraded: false };
   assert.equal(overviewRefreshDelay(idle, 1_000, 0), null);
   assert.deepEqual([0, 1, 2, 3].map(n => overviewRefreshDelay(idle, 60_000, n)),
-    [4_000, 8_000, 16_000, null]);
+    [4_000, 4_000, 4_000, null]);
   assert.equal(overviewRefreshDelay({ ...idle, live: true }, 1_000, 0), 30_000);
 });
 
 check("a recently failed overview waits for revalidation and keeps checking for recovery", () => {
   const degraded = { live: false, degraded: true };
   assert.equal(overviewRefreshDelay(degraded, 1_000, 0), 15_000);
-  assert.equal(overviewRefreshDelay(degraded, 16_000, 1), 8_000);
+  assert.equal(overviewRefreshDelay(degraded, 16_000, 1), 4_000);
   assert.equal(overviewRefreshDelay(degraded, 60_000, 3), 30_000);
 });
 

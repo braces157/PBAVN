@@ -121,7 +121,11 @@ export default async function UmbHubPage() {
 
   return (
     <>
-      <UmbHubRefresh fetchedAt={liveFeed.fetchedAt} live={spotlightLive || activeLiveTables.length > 0} />
+      <UmbHubRefresh
+        fetchedAt={liveFeed.fetchedAt}
+        live={spotlightLive || activeLiveTables.length > 0}
+        degraded={anyDegraded}
+      />
       <PageHeader
         eyebrow="UMB 3-Cushion"
         title="UMB World Tour"

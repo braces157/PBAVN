@@ -1,34 +1,47 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useTransition } from "react";
+import { overviewRefreshDelay } from "@/lib/umb/overview-refresh";
 
-export function UmbHubRefresh({ fetchedAt, live }: { fetchedAt: string; live: boolean }) {
+export function UmbHubRefresh({ fetchedAt, live, degraded }: {
+  fetchedAt: string;
+  live: boolean;
+  degraded: boolean;
+}) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const attempts = useRef(0);
 
   useEffect(() => {
-    // The first visit after a quiet period can receive the previous page while ISR rebuilds it.
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let poll: ReturnType<typeof setInterval> | undefined;
-    const stop = () => {
-      clearTimeout(retry);
-      clearInterval(poll);
-    };
+    attempts.current = 0;
+  }, [live, degraded]);
+
+  useEffect(() => {
+    if (pending) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
-      stop();
+      clearTimeout(timer);
       if (document.hidden) return;
-      if (Date.now() - Date.parse(fetchedAt) > 15_000) {
-        retry = setTimeout(() => router.refresh(), 4_000);
-      }
-      if (live) poll = setInterval(() => router.refresh(), 30_000);
+      const age = Date.now() - Date.parse(fetchedAt);
+      const delay = overviewRefreshDelay({ live, degraded }, age, attempts.current);
+      if (delay === null) return;
+      timer = setTimeout(() => {
+        attempts.current++;
+        startTransition(() => router.refresh());
+      }, delay);
+    };
+    const onVisibility = () => {
+      attempts.current = 0;
+      schedule();
     };
     schedule();
-    document.addEventListener("visibilitychange", schedule);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      stop();
-      document.removeEventListener("visibilitychange", schedule);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [fetchedAt, live, router]);
+  }, [fetchedAt, live, degraded, pending, router]);
 
   return null;
 }
