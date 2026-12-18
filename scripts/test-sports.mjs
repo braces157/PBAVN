@@ -64,6 +64,31 @@ test("fresh historical results bypass the source and live requests bypass Neon",
   assert.equal(calls, 1);
 });
 
+test("failed renewals recover through the regular feed without publishing stale data", async () => {
+  let writes = 0;
+  neonConfig.fetchFunction = async (_, opts) => {
+    if (JSON.parse(opts.body).queries) writes++;
+    return Response.json({ rows: [], fields: [] });
+  };
+  for (const [kind, slice, fallback, failure] of [
+    ["rankings", { ...scope, season: "2025" }, { MemCode: "P1" }, []],
+    ["tournaments", { season: "2025" }, { SEQ: "T1" }, null],
+    ["teams", { season: "2025", league: "1", round: "0" }, { 팀코드: "1" }, [{}]],
+  ]) {
+    const attempts = [];
+    const read = () => sportsRows(kind, slice, 900, async fresh => {
+      attempts.push(fresh);
+      if (!fresh) return [fallback];
+      if (failure === null) throw Error("upstream unavailable");
+      return failure;
+    });
+    assert.deepEqual(await Promise.all([read(), read()]), [[fallback], [fallback]]);
+    assert.deepEqual(await read(), [fallback]);
+    assert.deepEqual(attempts, [true, false, true, false]);
+  }
+  assert.equal(writes, 0);
+});
+
 test("a Neon read failure retains the upstream result", async () => {
   neonConfig.fetchFunction = async () => { throw Error("offline"); };
   const rows = await sportsRows("tournaments", {season:"2026"},1800,async () => [{SEQ:"tour1"}]);

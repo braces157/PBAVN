@@ -74,8 +74,17 @@ export async function sportsRows<K extends Kind>(
     }
 
     const started = Date.now();
-    const rows = await load(true);
-    if (!rows.length || !rows.every(row => valid(kind, row))) return rows;
+    let rows: Row<K>[];
+    try {
+      rows = await load(true);
+    } catch (error) {
+      if (kind === "matches") throw error;
+      return load(false);
+    }
+    // A regular feed read may serve stale data during an outage. Never date it as fresh.
+    if (!rows.length || !rows.every(row => valid(kind, row))) {
+      return kind === "matches" ? rows : load(false);
+    }
     if (Date.now() < retryAt || !useNeonFeed(seconds)) return rows;
     try {
       const sql = database(3500);

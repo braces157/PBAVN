@@ -396,9 +396,9 @@ export async function getHeadToHead(params: {
   return data?.result?.data?.[0] ?? null;
 }
 
-export async function getTeamLeagueSeasons(): Promise<RawTeamSeason[]> {
+export async function getTeamLeagueSeasons(revalidate: number = CACHE.static): Promise<RawTeamSeason[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamSeason>>("/teamLeague/ajax/season", {
-    revalidate: CACHE.static,
+    revalidate,
   });
   const list = rows(data);
   const newest = Number(list[0]?.시즌코드);
@@ -406,12 +406,12 @@ export async function getTeamLeagueSeasons(): Promise<RawTeamSeason[]> {
   return list;
 }
 
-export async function getTeamLeagueRounds(leagueCode: string | number): Promise<RawTeamRound[]> {
+export async function getTeamLeagueRounds(leagueCode: string | number, revalidate: number = CACHE.schedule): Promise<RawTeamRound[]> {
   const data = await fetchJson<PbaEnvelope<RawTeamRound>>("/teamLeague/ajax/gameList", {
     method: "POST",
     body: `langCode=ko&LeagueCode=${encodeURIComponent(String(leagueCode))}`,
     headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-    revalidate: CACHE.schedule,
+    revalidate,
   });
   return rows(data);
 }

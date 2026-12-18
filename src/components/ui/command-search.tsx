@@ -1,21 +1,38 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "./button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
 
-const SearchDialog = lazy(() => import("./search-dialog"));
+type SearchContents = typeof import("./search-dialog").default;
 
 export function CommandSearch() {
   const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [Contents, setContents] = useState<SearchContents | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [term, setTerm] = useState("");
+  const requested = useRef(false);
+  const navigatingRef = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  function show(trigger: HTMLElement | null) {
+  const preload = useCallback(() => {
+    if (requested.current) return;
+    requested.current = true;
+    setFailed(false);
+    import("./search-dialog").then(
+      module => setContents(() => module.default),
+      () => setFailed(true),
+    );
+  }, []);
+
+  const show = useCallback((trigger: HTMLElement | null) => {
     returnFocus.current = trigger;
-    setReady(true);
+    navigatingRef.current = false;
+    setTerm("");
     setOpen(true);
-  }
+    preload();
+  }, [preload]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -38,7 +55,7 @@ export function CommandSearch() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, show]);
 
   return (
     <>
@@ -47,8 +64,8 @@ export function CommandSearch() {
         variant="outline"
         data-search-trigger="desktop"
         onClick={(e) => show(e.currentTarget)}
-        onMouseEnter={() => setReady(true)}
-        onFocus={() => setReady(true)}
+        onMouseEnter={preload}
+        onFocus={preload}
         className="hidden h-9 w-[210px] justify-between px-3 text-xs font-normal text-muted-foreground sm:inline-flex xl:w-[196px] 2xl:w-[220px]"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -69,8 +86,8 @@ export function CommandSearch() {
         size="icon"
         data-search-trigger="mobile"
         onClick={(e) => show(e.currentTarget)}
-        onMouseEnter={() => setReady(true)}
-        onFocus={() => setReady(true)}
+        onMouseEnter={preload}
+        onFocus={preload}
         className="h-10 w-10 sm:hidden"
         aria-label="Search players"
         title="Search players"
@@ -78,11 +95,65 @@ export function CommandSearch() {
         <Search className="size-4" aria-hidden="true" />
       </Button>
 
-      {ready && (
-        <Suspense fallback={open ? <span role="status" className="sr-only">Loading search…</span> : null}>
-          <SearchDialog open={open} setOpen={setOpen} returnFocus={returnFocus} />
-        </Suspense>
-      )}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          className="p-0"
+          onEscapeKeyDown={(event) => {
+            event.preventDefault();
+            setOpen(false);
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!navigatingRef.current) {
+              const target = returnFocus.current?.isConnected && returnFocus.current.offsetParent !== null
+                ? returnFocus.current
+                : Array.from(document.querySelectorAll<HTMLElement>("[data-search-trigger]"))
+                    .find(button => button.offsetParent !== null);
+              if (target) {
+                event.preventDefault();
+                target.focus();
+              }
+            }
+          }}
+        >
+          <DialogTitle className="sr-only">Search PBA and UMB players and pages</DialogTitle>
+          <DialogDescription className="sr-only">
+            Type a PBA or UMB player name in English or Korean, or jump to a section.
+          </DialogDescription>
+          {open && Contents ? (
+            <Contents
+              term={term}
+              setTerm={setTerm}
+              close={(navigating = false) => {
+                navigatingRef.current = navigating;
+                setOpen(false);
+              }}
+            />
+          ) : open && (
+            <div className="space-y-3 p-4">
+              <input
+                autoFocus
+                aria-label="Search players and pages"
+                value={term}
+                onChange={event => setTerm(event.target.value)}
+                placeholder="Search PBA & UMB players, pages…"
+                className="h-10 w-full border-b bg-transparent text-sm"
+              />
+              <p role="status" className="text-sm text-muted-foreground">
+                {failed ? "Could not load search." : "Loading search…"}
+              </p>
+              <div className="flex gap-2">
+                {failed && (
+                  <Button onClick={() => {
+                    requested.current = false;
+                    preload();
+                  }}>Retry</Button>
+                )}
+                <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

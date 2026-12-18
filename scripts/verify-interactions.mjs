@@ -206,6 +206,25 @@ check("desktop players has a single visible filter panel", await evaluate(`
   document.querySelectorAll('#player-filters').length === 1 &&
   document.querySelector('#player-filters').clientHeight > 0
 `));
+// Hold the lazy search scripts while typing from the directory filter.
+await send("Fetch.enable", { patterns: [{ resourceType: "Script" }] });
+await evaluate(`document.querySelector('input[name="q"]').focus()`);
+await send("Input.dispatchKeyEvent", {
+  type: "keyDown", key: "k", code: "KeyK", modifiers: 2, windowsVirtualKeyCode: 75,
+});
+await waitFor(`document.activeElement.closest('[role="dialog"]') !== null`, 3000);
+await send("Input.insertText", { text: "kim" });
+check("cold search keeps typed text out of the directory filter", await evaluate(`
+  document.activeElement.value === "kim" && document.querySelector('input[name="q"]').value === ""
+`));
+await send("Fetch.disable");
+check("search keeps focus and text when the download finishes", await waitFor(`
+  document.activeElement.getAttribute("role") === "combobox" && document.activeElement.value === "kim"
+`, 8000));
+await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+check("closing search returns to the original filter", await waitFor(`
+  document.activeElement.matches('input[name="q"]') && !document.querySelector('[role="dialog"]')
+`, 3000));
 await evaluate(`document.querySelector('main a[href*="league=LPBA1"]')?.click()`);
 check("cached player directory can navigate to another circuit", await waitFor(`
   location.search.includes("league=LPBA1") &&

@@ -49,7 +49,7 @@ import {
   type UpcomingTourCard,
 } from "./day-cards-parse";
 import { calendarEvents, type CalendarEvent } from "./calendar";
-import { getEventTeamFixtures, getPlayerNameIndex, resolveKoreanName, resolvePlayerAliases } from "./service";
+import { getEventTeamRound, getPlayerNameIndex, resolveKoreanName, resolvePlayerAliases } from "./service";
 import { cleanPlayerName, clockLabel, isoDay, stampDay } from "../format";
 import type { TeamFixture } from "./team-matches";
 
@@ -174,17 +174,18 @@ async function teamLeagueMatches(
   event: CalendarEvent,
   day: string,
   now: string,
+  fresh: boolean,
 ): Promise<EventMatches> {
-  const today = now.slice(0, 10);
-  const tour = await eventTourCode(event.id, ttlFor(day, today));
+  const tour = await eventTourCode(event.id, fresh ? 0 : ttlFor(day, now.slice(0, 10)));
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const roundCode = tour.code;
 
-  const teamEvent = await getEventTeamFixtures({ matchCode: roundCode, seasonCode: event.season });
+  const teamEvent = await getEventTeamRound(roundCode, event.season, fresh);
   if (!teamEvent) return { matches: [], failed: true };
 
-  const matches = teamEvent.fixtures
+  const fixtures = await teamEvent.loadFixtures();
+  const matches = fixtures
     .filter((fixture) => stampDay(fixture.playedAt) === day)
     .map((fixture) => fixtureToDayMatch(fixture, event, roundCode, day, now));
   return { matches, failed: false };
@@ -222,29 +223,30 @@ async function englishNames(tourCode: string, depth: number, revalidate: number,
   const hot = readParsedCache<[string, string[]][]>(memKey);
   if (hot) return { names: new Map<string, string[]>(hot), reachable: true };
 
-  const read = unstable_cache(
-    async (code: string, bracketDepth: number, ttl: number, maxPage: number) => {
-      const htmls = await Promise.all(
-        Array.from({ length: maxPage }, (_, index) =>
-          fetchHtmlFragment(
-            `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(code)}&iBLCode=${bracketDepth}&iPage=${index + 1}&txt_Search=&LangCode=en`,
-            { revalidate: ttl, timeoutMs: 12_000, allowEmpty: true },
-          ),
+  const load = async (code: string, bracketDepth: number, ttl: number, maxPage: number) => {
+    const htmls = await Promise.all(
+      Array.from({ length: maxPage }, (_, index) =>
+        fetchHtmlFragment(
+          `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(code)}&iBLCode=${bracketDepth}&iPage=${index + 1}&txt_Search=&LangCode=en`,
+          { revalidate: ttl, timeoutMs: 12_000, allowEmpty: true },
         ),
-      );
-      const pairs: [string, string[]][] = [];
-      for (let index = 0; index < htmls.length; index++) {
-        const html = htmls[index];
-        if (html === null) throw new Error("UNREACHABLE");
-        const rows: BracketMatch[] = parseBracketRows(html, bracketDepth);
-        if (rows.length === 0) break;
-        for (const row of rows) {
-          pairs.push([row.pstCode, row.sides.map((side) => side.name)]);
-        }
+      ),
+    );
+    const pairs: [string, string[]][] = [];
+    for (let index = 0; index < htmls.length; index++) {
+      const html = htmls[index];
+      if (html === null) throw new Error("UNREACHABLE");
+      const rows: BracketMatch[] = parseBracketRows(html, bracketDepth);
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        pairs.push([row.pstCode, row.sides.map((side) => side.name)]);
       }
-      writeParsedCache(memKey, pairs, ttl);
-      return pairs;
-    },
+    }
+    writeParsedCache(memKey, pairs, ttl);
+    return pairs;
+  };
+  const read = revalidate === 0 ? load : unstable_cache(
+    load,
     ["pba-day-english-names", `ttl-${revalidate}`],
     { revalidate },
   );
@@ -265,32 +267,33 @@ async function datedRows(tourCode: string, depth: number, revalidate: number, da
   const hot = readParsedCache<{ rows: DatedMatch[]; pagesRead: number }>(memKey);
   if (hot) return { ...hot, reachable: true };
 
-  const read = unstable_cache(
-    async (code: string, bracketDepth: number, ttl: number, targetDay: string) => {
-      const rows: DatedMatch[] = [];
-      let pagesRead = 0;
-      for (let page = 1; page <= 8; page++) {
-        const html = await fetchDatedHtmlFragment(
-          `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(code)}&iBLCode=${bracketDepth}&iPage=${page}&txt_Search=`,
-          { revalidate: ttl, timeoutMs: 12_000, allowEmpty: true },
-        );
-        if (html === null) throw new Error("UNREACHABLE");
-        pagesRead = page;
-        const pageRows = parseDatedBracketRows(html, bracketDepth);
-        if (pageRows.length === 0) break;
-        rows.push(...pageRows);
-        // Rows arrive newest first: once the oldest row on this page predates the
-        // day, later pages cannot contain it.
-        const oldest = pageRows
-          .map((row) => row.at)
-          .filter((value): value is string => Boolean(value))
-          .sort()[0];
-        if (oldest && oldest.slice(0, 10) < targetDay) break;
-      }
-      const result = { rows, pagesRead: Math.max(1, pagesRead) };
-      writeParsedCache(memKey, result, ttl);
-      return result;
-    },
+  const load = async (code: string, bracketDepth: number, ttl: number, targetDay: string) => {
+    const rows: DatedMatch[] = [];
+    let pagesRead = 0;
+    for (let page = 1; page <= 8; page++) {
+      const html = await fetchDatedHtmlFragment(
+        `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(code)}&iBLCode=${bracketDepth}&iPage=${page}&txt_Search=`,
+        { revalidate: ttl, timeoutMs: 12_000, allowEmpty: true },
+      );
+      if (html === null) throw new Error("UNREACHABLE");
+      pagesRead = page;
+      const pageRows = parseDatedBracketRows(html, bracketDepth);
+      if (pageRows.length === 0) break;
+      rows.push(...pageRows);
+      // Rows arrive newest first: once the oldest row on this page predates the
+      // day, later pages cannot contain it.
+      const oldest = pageRows
+        .map((row) => row.at)
+        .filter((value): value is string => Boolean(value))
+        .sort()[0];
+      if (oldest && oldest.slice(0, 10) < targetDay) break;
+    }
+    const result = { rows, pagesRead: Math.max(1, pagesRead) };
+    writeParsedCache(memKey, result, ttl);
+    return result;
+  };
+  const read = revalidate === 0 ? load : unstable_cache(
+    load,
     ["pba-day-dated-rows", `ttl-${revalidate}`],
     { revalidate },
   );
@@ -477,14 +480,13 @@ function matchPairKey(match: DayMatch): string {
   return pair.sort().join("::");
 }
 
-async function tourMatches(event: CalendarEvent, day: string, now: string): Promise<EventMatches> {
+async function tourMatches(event: CalendarEvent, day: string, now: string, fresh: boolean): Promise<EventMatches> {
   const today = now.slice(0, 10);
-  const tour = await eventTourCode(event.id, ttlFor(day, today));
+  const revalidate = fresh ? 0 : ttlFor(day, today);
+  const tour = await eventTourCode(event.id, revalidate);
   if (tour.failed) return { matches: [], failed: true };
   if (!tour.code) return { matches: [], failed: false };
   const tourCode = tour.code;
-
-  const revalidate = ttlFor(day, today);
 
   // Read all three terminal surfaces in parallel:
   //   1. ended bracket rows (`contest_result_sur.asp`) for recorded results
@@ -607,13 +609,15 @@ class PartialBoard extends Error {
 }
 
 async function matchesForEvent(event: CalendarEvent, day: string, now: string): Promise<EventMatches> {
-  const load = () => event.league === "TLG" ? teamLeagueMatches(event, day, now) : tourMatches(event, day, now);
-  if (day >= now.slice(0, 10)) return load();
+  const load = (fresh: boolean) => event.league === "TLG"
+    ? teamLeagueMatches(event, day, now, fresh)
+    : tourMatches(event, day, now, fresh);
+  if (day >= now.slice(0, 10)) return load(false);
 
   // Cache the completed day, never the full bracket for a still-running tournament.
   try {
-    const rows = await sportsRows("matches", { day, event: event.id }, 86_400, async () => {
-      const result = await load();
+    const rows = await sportsRows("matches", { day, event: event.id }, 86_400, async fresh => {
+      const result = await load(fresh);
       if (result.failed) throw new PartialBoard(result);
       return result.matches.map(({ event: _event, ...row }) => row);
     });
