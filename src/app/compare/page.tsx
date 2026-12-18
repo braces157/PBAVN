@@ -752,6 +752,7 @@ function CompareCard({
 
   return (
     <Link
+      prefetch={false}
       href={`/players/${player.code}`}
       className={cn(
         "group flex items-center gap-3.5 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40 hover:no-underline",

@@ -330,6 +330,7 @@ export function TeamBoutList({
                               {nameIndex > 0 && <span className="mx-1 text-muted-foreground">/</span>}
                               {resolved ? (
                                 <Link
+                                  prefetch={false}
                                   href={`/players/${encodeURIComponent(resolved.code)}`}
                                   title={tooltip}
                                   className="underline-offset-2 transition-colors hover:text-[var(--pba)] hover:underline"

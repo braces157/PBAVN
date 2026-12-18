@@ -421,6 +421,13 @@ const periodRows = await waitFor(`
     .some(table => table.querySelectorAll('tbody tr').length > 10)
 `);
 check("the season form table ranks more than ten players", periodRows === true, String(periodRows));
+const prefetchedProfiles = await evaluate(`
+  performance.getEntriesByType("resource").filter(entry => {
+    const url = new URL(entry.name);
+    return url.pathname.startsWith("/players/M") && url.searchParams.has("_rsc");
+  }).length
+`);
+check("the records table avoids fetching every visible profile", prefetchedProfiles <= 2, String(prefetchedProfiles));
 
 // The player history table is the natural route into any recorded match.
 await navigate("/players/M0017111/matches", 8000);
@@ -489,6 +496,15 @@ for (const route of [
       await evaluate(`${expand}?.click()`);
       check("the full UMB archive opens on demand", await waitFor(`${rows} === ${total}`));
     }
+  }
+  if (route === "/players/M0017111") {
+    check("player profile prioritizes the portrait", await waitFor(`
+      !!document.querySelector('#overview img[fetchpriority="high"]')
+    `));
+    await evaluate(`document.querySelector('#season a[href$="?season=2025"]')?.click()`);
+    check("switching seasons updates the player statistics", await waitFor(`
+      location.search.includes("season=2025") && document.querySelector('#season h2')?.textContent.includes("2025")
+    `));
   }
   const overflow = await evaluate(`
     (() => {

@@ -112,6 +112,7 @@ export function PeriodTable({
               </td>
               <td className="!text-left">
                 <Link
+                  prefetch={false}
                   href={`/players/${row.memCode}`}
                   className="-my-2 inline-flex min-h-10 max-w-[130px] items-center text-[13px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0 sm:max-w-[190px]"
                 >

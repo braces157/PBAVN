@@ -173,6 +173,7 @@ export default async function FixturePage({ searchParams }: PageProps) {
               </p>
               {codeA ? (
                 <Link
+                  prefetch={false}
                   href={`/players/${encodeURIComponent(codeA)}`}
                   className="mt-0.5 block text-lg font-semibold leading-snug text-foreground hover:text-[var(--pba)] hover:underline"
                 >
@@ -224,6 +225,7 @@ export default async function FixturePage({ searchParams }: PageProps) {
               </p>
               {codeB ? (
                 <Link
+                  prefetch={false}
                   href={`/players/${encodeURIComponent(codeB)}`}
                   className="mt-0.5 block text-lg font-semibold leading-snug text-foreground hover:text-[var(--pba)] hover:underline"
                 >

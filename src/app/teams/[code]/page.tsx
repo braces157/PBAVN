@@ -369,6 +369,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {players.map((player) => (
                     <Link
+                      prefetch={false}
                       key={player.code}
                       href={`/players/${player.code}`}
                       className="group flex items-center gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors hover:bg-accent/40 hover:no-underline"

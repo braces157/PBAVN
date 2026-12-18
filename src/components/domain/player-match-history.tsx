@@ -116,6 +116,7 @@ export async function ProfileMatchHistory({
                   const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
                   return (
                     <Link
+                      prefetch={false}
                       key={`form-${m.tourCode}-${m.pstCode}`}
                       href={href}
                       title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
@@ -227,6 +228,7 @@ export async function ProfileMatchHistory({
             Showing latest {visibleGroups.length} of {groups.length} events ({visibleMatchCount} of {played.length} matches)
           </span>
           <Link
+            prefetch={false}
             href={allHref}
             className="inline-flex min-h-10 items-center gap-1 font-medium text-[var(--pba)] hover:underline sm:min-h-0"
           >
@@ -266,6 +268,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
       <td className="!text-left text-[13px] font-semibold text-foreground">
         {opponent?.memCode ? (
           <Link
+            prefetch={false}
             href={`/players/${encodeURIComponent(opponent.memCode)}`}
             className="-my-2 inline-flex min-h-10 items-center text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
           >
@@ -289,6 +292,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
       </td>
       <td className="tnum whitespace-nowrap font-bold">
         <Link
+          prefetch={false}
           href={matchHref}
           className="-my-2 inline-flex min-h-10 items-center text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0"
         >
@@ -311,6 +315,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
       </td>
       <td className="!text-right">
         <Link
+          prefetch={false}
           href={matchHref}
           aria-label={`Open scorecard: ${match.tourTitle}, ${match.round} (${won ? "won" : "lost"} against ${opponent?.name ?? "unknown"})`}
           className="-my-2 inline-flex min-h-10 min-w-10 items-center justify-end text-muted-foreground transition-colors hover:text-foreground sm:my-0 sm:min-h-0 sm:min-w-0"

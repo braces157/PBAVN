@@ -119,6 +119,7 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
       {/* Persistent leader spotlight with stacked crossfading portraits */}
       {top && (
         <Link
+          prefetch={false}
           href={`/players/${encodeURIComponent(top.code)}`}
           className="group relative block h-[154px] overflow-hidden text-foreground hover:text-foreground dark:text-white dark:hover:text-white"
         >
@@ -219,6 +220,7 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
                 className="group/item -mx-2 rounded-md px-2 py-1 transition-colors duration-150 hover:bg-accent/70 dark:hover:bg-white/[0.06]"
               >
                 <Link
+                  prefetch={false}
                   key={`${active.key}-${p.code}-${p.rank}`}
                   href={`/players/${encodeURIComponent(p.code)}`}
                   className={`flex min-h-[34px] items-center gap-2 text-[13px] text-foreground hover:text-foreground sm:min-h-0 dark:text-zinc-200 dark:hover:text-white ${
