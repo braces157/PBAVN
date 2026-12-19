@@ -1,3 +1,4 @@
+import { keepAlive } from "../background";
 /**
  * Composed server-side UMB data services combining:
  *  - SOOP Billiards JSON API (`billiards.sooplive.com`)
@@ -180,6 +181,7 @@ export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<{
           .finally(() => {
             tournamentsRefreshInFlight = null;
           });
+        keepAlive(tournamentsRefreshInFlight);
       }
       return { reachable: true, tournaments: tournamentsCache.tournaments };
     }
@@ -298,6 +300,7 @@ async function fetchTournamentMatchesParsed(
               parsedMatchesRefreshInFlight.delete(gameNo);
             });
           parsedMatchesRefreshInFlight.set(gameNo, bg);
+          keepAlive(bg);
         }
         return hit.matches;
       }
@@ -969,6 +972,7 @@ export async function getUmbRankings(): Promise<UmbRankingsData> {
           .finally(() => {
             rankingsRefreshInFlight = null;
           });
+        keepAlive(rankingsRefreshInFlight);
       }
       return rankingsCache.data;
     }
@@ -1240,6 +1244,16 @@ interface PlayerMatchBucket {
   matches: UmbMatch[];
 }
 
+type BridgeEvent = { tournament: UmbTournament; matches: UmbMatch[] };
+
+class PartialBridge extends Error {
+  events: BridgeEvent[];
+  constructor(events: BridgeEvent[]) {
+    super("Incomplete UMB events");
+    this.events = events;
+  }
+}
+
 interface RecentMatchesIndex {
   expiresAt: number;
   byHangul: Map<string, PlayerMatchBucket[]>;
@@ -1296,15 +1310,28 @@ async function getRecentUmbMatchesIndex(): Promise<RecentMatchesIndex> {
       majorEvents.length >= RECENT_BRIDGE_TOURNAMENT_COUNT ? majorEvents : catalog.tournaments
     ).slice(0, RECENT_BRIDGE_TOURNAMENT_COUNT);
 
-    const perEvent = await Promise.all(
-      selected.map(async (t) => {
-        const matches =
-          (await fetchTournamentMatchesParsed(t.gameNo, {
-            isFinished: t.status.toUpperCase() === "FINISHED",
-          })) ?? [];
-        return { tournament: t, matches };
-      }),
-    );
+    // Keep one copy of each match. Rebuild the name maps locally without storing duplicate rows.
+    const eventKey = selected.map(t => [t.gameNo, t.status]);
+    let partial = false;
+    const { value: perEvent, fetchedAt } = await runWithPersistentCache(
+      ["umb-bridge-v1", JSON.stringify(eventKey)], 900, async () => {
+        const results = await Promise.allSettled(selected.map(async tournament => {
+          const matches = await fetchTournamentMatchesParsed(tournament.gameNo, {
+            isFinished: tournament.status.toUpperCase() === "FINISHED",
+          });
+          if (!matches) throw new Error("Incomplete UMB event");
+          return { tournament, matches };
+        }));
+        const events = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
+        // Throw through both persistent caches so only complete snapshots are published.
+        if (events.length !== selected.length) throw new PartialBridge(events);
+        return events;
+      },
+    ).catch(error => {
+      if (!(error instanceof PartialBridge)) throw error;
+      partial = true;
+      return { value: error.events, fetchedAt: Date.now() };
+    });
 
     for (const { tournament, matches } of perEvent) {
       for (const match of matches) {
@@ -1329,7 +1356,7 @@ async function getRecentUmbMatchesIndex(): Promise<RecentMatchesIndex> {
     }
 
     const built: RecentMatchesIndex = {
-      expiresAt: Date.now() + 15 * 60 * 1000,
+      expiresAt: fetchedAt + (partial ? 60_000 : 900_000),
       byHangul,
       byLatinKey,
     };
@@ -1408,7 +1435,9 @@ export async function findUmbPresenceForPbaPlayer(opts: {
 
   const [rankings, recentIdx] = await Promise.all([
     getUmbRankings(),
-    getRecentUmbMatchesIndex(),
+    getRecentUmbMatchesIndex().catch((): RecentMatchesIndex => ({
+      expiresAt: 0, byHangul: new Map(), byLatinKey: new Map(),
+    })),
   ]);
 
   let umbRanking: UmbRankingRow | null = null;

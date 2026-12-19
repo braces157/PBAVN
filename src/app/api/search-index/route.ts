@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { keepAlive } from "@/lib/background";
 import { unstable_cache } from "next/cache";
 import { getPlayerDirectory, getRanking, refreshDirectoryAfterResponse } from "@/lib/pba/api";
 import { getCurrentSeason } from "@/lib/pba/service";
@@ -254,7 +255,7 @@ export async function GET() {
   const now = Date.now();
   if (cachedBody && cachedBody.staleUntil > now) {
     if (cachedBody.freshUntil <= now) {
-      void triggerFullRefresh();
+      keepAlive(triggerFullRefresh());
     }
     return new NextResponse(cachedBody.json, { headers: INDEX_HEADERS });
   }
@@ -263,7 +264,9 @@ export async function GET() {
     return new NextResponse(getLocalFallbackJson(), { headers: FALLBACK_HEADERS });
   }
 
-  const raced = await raceWithTimeout(triggerFullRefresh(), COLD_RACE_BUDGET_MS);
+  const refresh = triggerFullRefresh();
+  const raced = await raceWithTimeout(refresh, COLD_RACE_BUDGET_MS);
+  if (raced.timedOut) keepAlive(refresh);
   if (!raced.timedOut && raced.value) {
     return new NextResponse(raced.value, { headers: INDEX_HEADERS });
   }

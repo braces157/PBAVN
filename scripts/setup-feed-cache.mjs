@@ -5,6 +5,11 @@ if (!process.env.NEON_LINK) throw new Error("Set NEON_LINK before running db:set
 try {
   const sql = neon(process.env.NEON_LINK);
   await sql.transaction([
+    sql`CREATE TABLE IF NOT EXISTS public.pbavn_replays (
+      code text PRIMARY KEY, tour_code text NOT NULL, tour_title text NOT NULL,
+      blob_url text NOT NULL, digest text NOT NULL, summary jsonb NOT NULL,
+      published_at timestamptz NOT NULL DEFAULT now()
+    )`,
     sql`CREATE TABLE IF NOT EXISTS public.pbavn_feed_cache (
       cache_key text PRIMARY KEY,
       source text NOT NULL,

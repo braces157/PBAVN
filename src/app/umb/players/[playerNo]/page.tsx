@@ -35,7 +35,10 @@ import {
   umbFlagCode,
 } from "@/components/domain/umb/umb-format";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+export function generateStaticParams() {
+  return [];
+}
 
 const PLAYER_NO_RE = /^\d{1,8}$/;
 

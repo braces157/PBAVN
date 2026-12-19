@@ -11,6 +11,9 @@
  *     are rejected so upstream errors can never be reflected or cached.
  */
 
+import { createHash } from "node:crypto";
+import images from "../../../../data/images.json";
+import { keepAlive } from "@/lib/background";
 import { NextResponse } from "next/server";
 import { fetchBinaryResult, peekBinaryCache } from "@/lib/pba/http";
 import { createConcurrencyGate, hasSafeQueryShape } from "@/lib/security";
@@ -196,6 +199,30 @@ async function resolveAndRender(
     ? [remembered, ...baseCandidates.filter((c) => c !== remembered)]
     : baseCandidates;
 
+  const digest = (images as Record<string, string>)[createHash("sha256").update(key).digest("hex")];
+  const mirror = digest && "images/v2/" + digest + ".webp";
+
+  if (mirror && process.env.PBA_OFFLINE !== "1") {
+    try {
+      const res = await fetch("https://xvkasqho3x0ay6es.public.blob.vercel-storage.com/" + mirror, {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(900),
+      });
+      if (res.ok && res.headers.get("content-type")?.startsWith("image/webp")) {
+        const body = Buffer.from(await res.arrayBuffer());
+        if (createHash("sha256").update(body).digest("hex") === digest &&
+            body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP") {
+          const now = Date.now();
+          const entry = { body, contentType: "image/webp", freshUntil: now + RESULT_TTL_MS,
+            staleUntil: now + RESULT_TTL_MS + RESULT_STALE_MS };
+          storeRendered(key, entry);
+          return { status: "ok", rendered: entry };
+        }
+      }
+    } catch {
+      // A missing or unavailable mirror falls through to the validated upstream image.
+    }
+  }
+
   const tryEncode = async (candidate: string, body: Buffer): Promise<ResolveResult | null> => {
     const encoded = await toWebp(body, width, keepAlpha);
     if (encoded.status === "overloaded") return { status: "overloaded" };
@@ -227,32 +254,21 @@ async function resolveAndRender(
 
   let sawTransient = false;
 
-  // Remembered winner or single candidate: single direct fetch before fanning out.
-  if (remembered || candidates.length === 1) {
-    const first = candidates[0];
-    const fetched = await fetchBinaryResult(`https://pbatour.org/resources/upload${first}`);
-    if (fetched.status === "ok") {
-      const encoded = await tryEncode(first, fetched.asset.body);
-      if (encoded) return encoded;
-    } else if (fetched.status === "transient") {
-      sawTransient = true;
-    }
-    if (candidates.length === 1) {
-      if (sawTransient) return { status: "transient" };
-      storeNegative(key);
-      return { status: "missing" };
-    }
+  // Most portraits resolve on the first attempt. Only probe alternatives after a miss.
+  const fetchCandidate = (candidate: string) =>
+    fetchBinaryResult("https://pbatour.org/resources/upload" + candidate);
+  const first = await fetchCandidate(candidates[0]);
+  if (first.status === "ok") {
+    const encoded = await tryEncode(candidates[0], first.asset.body);
+    if (encoded) return encoded;
+  } else if (first.status === "transient") {
+    sawTransient = true;
   }
 
-  // Probe remaining portrait candidates in parallel and pick highest-priority hit.
-  const rest = remembered ? candidates.slice(1) : candidates;
-  const fetched = await Promise.all(
-    rest.map(async (candidate) => ({
-      candidate,
-      result: await fetchBinaryResult(`https://pbatour.org/resources/upload${candidate}`),
-    })),
-  );
-  for (const { candidate, result } of fetched) {
+  const rest = candidates.slice(1);
+  const requests = rest.map(candidate => fetchCandidate(candidate).catch(() => ({ status: "transient" as const })));
+  for (const [i, candidate] of rest.entries()) {
+    const result = await requests[i];
     if (result.status === "transient") {
       sawTransient = true;
       continue;
@@ -299,6 +315,7 @@ export async function GET(request: Request) {
         inFlight.delete(key);
       });
       inFlight.set(key, bg);
+      keepAlive(bg);
     }
     return new NextResponse(new Uint8Array(cached.body), {
       headers: { ...HIT_HEADERS, "Content-Type": cached.contentType },

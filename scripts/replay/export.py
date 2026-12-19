@@ -518,6 +518,9 @@ def select(result):
         "totals": result["totals"],
         "shots": shots,
     }
+    if result.get("tourCode") and result.get("tourTitle"):
+        data["tourCode"] = str(result["tourCode"])
+        data["tourTitle"] = result["tourTitle"]
     if result.get("shootout"):
         shoot = result["shootout"]
         data["shootout"] = source(shoot["video"], shoot["start"])

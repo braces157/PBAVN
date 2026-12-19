@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neonConfig } from "@neondatabase/serverless";
-import { playerStore } from "../src/lib/pba/player-store.ts";
+import { completeHistory, playerStore } from "../src/lib/pba/player-store.ts";
 import { sportsRows } from "../src/lib/pba/sports-store.ts";
 
 process.env.NEON_LINK = "postgresql://mock:mock@ep-test.us-east-2.aws.neon.tech/mock";
@@ -107,16 +107,29 @@ test("profile reads share a miss, keep seasons isolated and never reuse a partia
     }
     return Response.json({ rows: [], fields: [] });
   };
+  const queue = [];
   const read = (season, ok = true) => store("M1", season, async fresh => {
-    assert.equal(fresh, true);
-    return { ok, season, version: ++calls };
-  }, value => value.ok, assert.fail);
+    return { ok, season, version: ++calls, fresh };
+  }, value => value.ok, job => queue.push(job));
   const [a, b] = await Promise.all([read("latest"), read("latest")]);
   assert.deepEqual(a, b);
-  assert.deepEqual(await read("latest"), a);
+  assert.equal(a.fresh, false);
+  assert.equal(writes, 0);
+  await queue.shift()();
+  assert.equal((await read("latest")).fresh, true);
   assert.equal((await read("2024", false)).ok, false);
-  assert.equal((await read("2024")).version, 3);
+  assert.equal((await read("2024")).version, 4);
+  await queue.shift()();
   assert.equal(writes, 2);
+});
+
+test("empty histories require a searchable player and a complete upstream response", () => {
+  const empty = { searchTerm: "Kim", toursFailed: 0, partial: false, matches: [] };
+  assert.equal(completeHistory(empty, "M1"), true);
+  for (const patch of [{ searchTerm: null }, { partial: true }, { toursFailed: 1 },
+    { matches: [{ sides: [{ memCode: "M2" }] }] }]) {
+    assert.equal(completeHistory({ ...empty, ...patch }, "M1"), false);
+  }
 });
 
 test("stale histories serve immediately, coalesce renewals and survive incomplete upstream data", async () => {
@@ -128,9 +141,10 @@ test("stale histories serve immediately, coalesce renewals and survive incomplet
       writes++;
       return Response.json({ rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] });
     }
+    assert.doesNotMatch(JSON.parse(opts.body).query, /fetched_at > now/);
     return Response.json({
       fields: [{ name: "data", dataTypeID: 3802 }, { name: "fetched_at", dataTypeID: 1184 }],
-      rows: [['{"v":1}', new Date(Date.now() - 1800000).toISOString().replace("T", " ").replace("Z", "+00")]],
+      rows: [['{"v":1}', new Date(Date.now() - 172800000).toISOString().replace("T", " ").replace("Z", "+00")]],
     });
   };
   let calls = 0;
@@ -152,4 +166,46 @@ test("profile database failure uses the regular feed without forcing a fresh dow
   neonConfig.fetchFunction = async () => { throw Error("offline"); };
   const store = playerStore("profile");
   assert.equal(await store("M1", "latest", async fresh => fresh, assert.fail, assert.fail), false);
+});
+
+test("scheduled renewal waits for the source, bypasses hot data and shares concurrent work", async () => {
+  let loads = 0;
+  const store = playerStore("profile");
+  neonConfig.fetchFunction = async (_, opts) => Response.json(JSON.parse(opts.body).query.includes("INSERT")
+    ? { rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] }
+    : { rows: [], fields: [] });
+  const read = force => store("M1", "latest", async fresh => ({ fresh, n: ++loads }), () => true, () => {}, force);
+  assert.equal((await read(false)).fresh, false);
+  const values = await Promise.all([read(true), read(true)]);
+  assert.deepEqual(values, [{ fresh: true, n: 2 }, { fresh: true, n: 2 }]);
+  assert.deepEqual(await read(false), values[0]);
+});
+
+test("a slow snapshot cannot undo a completed forced publication", async () => {
+  const store = playerStore("profile");
+  const gate = Promise.withResolvers();
+  neonConfig.fetchFunction = async (_, opts) => {
+    if (JSON.parse(opts.body).query.includes("INSERT")) {
+      return Response.json({ rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] });
+    }
+    await gate.promise;
+    return Response.json({
+      fields: [{ name: "data", dataTypeID: 3802 }, { name: "fetched_at", dataTypeID: 1184 }],
+      rows: [['{"v":1}', new Date(Date.now() - 30000).toISOString().replace("T", " ").replace("Z", "+00")]],
+    });
+  };
+  const read = force => store("M1", "latest", async () => ({ v: 2 }), () => true, assert.fail, force);
+  const slow = read(false);
+  assert.equal((await read(true)).v, 2);
+  gate.resolve();
+  assert.equal((await slow).v, 2);
+  assert.equal((await read(false)).v, 2);
+});
+
+test("forced warming rejects incomplete and unpublished snapshots", async () => {
+  const store = playerStore("history");
+  neonConfig.fetchFunction = async () => { throw Error("offline"); };
+  const run = complete => store("M1", "latest", async () => ({}), () => complete, assert.fail, true);
+  await assert.rejects(run(false), /Incomplete/);
+  await assert.rejects(run(true));
 });

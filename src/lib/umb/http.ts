@@ -1,3 +1,4 @@
+import { defer, keepAlive } from "../background";
 import { readFileSync } from "node:fs";
 import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
@@ -375,7 +376,7 @@ export async function runWithPersistentCache<T>(
   loader: () => Promise<T>,
 ): Promise<Feed<T>> {
   if (useNeonFeed(revalidate)) {
-    return loadFeed("umb", JSON.stringify(keyParts), revalidate, loader);
+    return loadFeed("umb", JSON.stringify(keyParts), revalidate, loader, defer);
   }
   const cached = unstable_cache(loader, keyParts, { revalidate });
   try {
@@ -443,7 +444,7 @@ async function fetchCachedEntry(
   const fetchUpstream = async (target: string, method: "GET" | "POST", body?: string) => {
     const { value: text, parsed, fetchedAt } = await loadTextFeed(
       shared ? "umb" : null, cacheKey, revalidate, options.expectJson ? "optional-json" : "text",
-      () => readUpstream(target, method, body),
+      () => readUpstream(target, method, body), defer,
     );
     if (revalidate > 0) {
       storeCache(cacheKey, text, revalidate, parsed, options.staleGraceSeconds, fetchedAt);
@@ -465,6 +466,7 @@ async function fetchCachedEntry(
             refreshInFlight.delete(cacheKey);
           });
         refreshInFlight.set(cacheKey, bg);
+        keepAlive(bg);
       }
       return hot.entry;
     }

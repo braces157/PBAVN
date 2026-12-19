@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { keepAlive } from "@/lib/background";
 import { getPressDetail, getPressList, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
 import { normalizeArticle } from "@/lib/normalize";
@@ -22,7 +23,7 @@ import { circuitTone } from "@/lib/circuit-tone";
 import { isValidSeqId } from "@/lib/security";
 import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
 
-export const revalidate = 900;
+export const revalidate = 60;
 
 export async function generateStaticParams() {
   const { list } = await getPressList(1, 12);
@@ -33,12 +34,32 @@ interface PageProps {
   params: Promise<{ seq: string }>;
 }
 
+async function withinBudget<T>(task: Promise<T>, fallback: T) {
+  if (process.env.NEXT_PHASE === "phase-production-build") return task;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      task,
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 400); }),
+    ]);
+    if (result !== undefined) return result;
+    // ISR retries the cached translation on its next pass. A prerender cannot invalidate itself.
+    keepAlive(task);
+    return fallback;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const loadArticle = cache(async (seq: string) => {
   const raw = await getPressDetail(seq);
   if (!raw) return null;
   const normalized = normalizeArticle(raw);
   const preSanitized = sanitizeCmsHtml(normalized.body);
-  const { article, body } = await translateArticleFull(normalized, preSanitized);
+  const { article, body } = await withinBudget(
+    translateArticleFull(normalized, preSanitized),
+    { article: normalized, body: preSanitized },
+  );
   // Sanitize again after translation so translated HTML can never introduce unsafe markup.
   const safeBody = sanitizeCmsHtml(body);
   return { raw, article, body: safeBody };
@@ -53,7 +74,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const fallbackTitle = stripTags(loaded.raw.TITLE) || "PBA News";
   const title = loaded.article.title.trim() || fallbackTitle;
   const rawExcerpt = excerpt(loaded.body || loaded.raw.CONTENT, 180);
-  const description = (await translateKoToEn(rawExcerpt)).trim() || rawExcerpt || title;
+  const description = (await withinBudget(translateKoToEn(rawExcerpt), rawExcerpt)).trim() || rawExcerpt || title;
 
   return {
     title,
@@ -122,7 +143,9 @@ export default async function ArticlePage({ params }: PageProps) {
     ...related.map((item) => item.TITLE),
   ];
   const translatedBatch =
-    titlesToTranslate.length > 0 ? await translatePlainTitles(titlesToTranslate) : [];
+    titlesToTranslate.length > 0
+      ? await withinBudget(translatePlainTitles(titlesToTranslate), titlesToTranslate.map(title => stripTags(title)))
+      : [];
   let cursor = 0;
   const newerTitle = newerItem ? translatedBatch[cursor++] || stripTags(newerItem.TITLE) : null;
   const olderTitle = olderItem ? translatedBatch[cursor++] || stripTags(olderItem.TITLE) : null;

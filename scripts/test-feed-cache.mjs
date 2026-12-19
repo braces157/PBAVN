@@ -12,7 +12,7 @@ let calls = 0;
 neonConfig.fetchFunction = async (_url, options) => {
   calls++;
   const { query, params } = JSON.parse(options.body);
-  const [key, , source, payload, fetchedAt, expiresAt] = params;
+  const [key, source, payload, fetchedAt, expiresAt] = params;
   const previous = rows.get(key);
   assert.match(key, /^[a-f0-9]{64}$/);
   if (query.includes("INSERT INTO")) {
@@ -86,6 +86,28 @@ test("a slow earlier request cannot overwrite a later refresh", async () => {
   assert.equal(cached.value, "new");
 });
 
+test("the same stored feed honors shorter caller TTLs and preserves the original age", async () => {
+  const read = (seconds, load) => loadFeed("pba", "ttl-shared", seconds, load);
+  await read(1800, async () => 1);
+  const row = [...rows.values()].at(-1);
+  row.fetchedAt = new Date(Date.now() - 600000).toISOString();
+  assert.equal((await read(900, assert.fail)).value, 1);
+  assert.equal((await read(300, async () => 2)).value, 2);
+  assert.equal((await read(1800, assert.fail)).value, 2);
+});
+
+test("a failed deferred write leaves Neon reads available", async () => {
+  const original = neonConfig.fetchFunction;
+  const tasks = [];
+  const feed = await loadFeed("pba", "deferred", 900, async () => "ok", job => tasks.push(job));
+  assert.equal(feed.value, "ok");
+  assert.equal(tasks.length, 1);
+  neonConfig.fetchFunction = async () => { throw Error("write timeout"); };
+  try { await tasks[0](); } finally { neonConfig.fetchFunction = original; }
+  assert.equal(useNeonFeed(900), true);
+  assert.equal((await loadFeed("umb", "overlap", 900, assert.fail)).value, "new");
+});
+
 test("database outage falls back once and avoids repeated attempts during cooldown", async () => {
   const started = Promise.withResolvers();
   const source = Promise.withResolvers();
@@ -106,4 +128,16 @@ test("database outage falls back once and avoids repeated attempts during cooldo
   source.resolve("fresh data");
   assert.equal((await pending).value, "fresh data");
   assert.equal(calls, before + 1, "a pending refresh must skip its write during cooldown");
+});
+
+test("retention drains multiple batches and signals remaining backlog", async t => {
+  const { pruneFeeds } = await import("../src/lib/feed-cache.ts");
+  const original = neonConfig.fetchFunction;
+  t.after(() => { neonConfig.fetchFunction = original; });
+  let counts = [500, 3];
+  neonConfig.fetchFunction = async (_, opts) => JSON.parse(opts.body).query.includes("SELECT EXISTS")
+    ? Response.json({ fields: [{ name: "backlog", dataTypeID: 16 }], rows: [["t"]] })
+    : Response.json({ fields: [{ name: "total", dataTypeID: 23 }], rows: [[String(counts.shift() ?? 500)]] });
+  assert.deepEqual(await pruneFeeds(), { status: "completed", deleted: 503 });
+  assert.deepEqual(await pruneFeeds(), { status: "retry", deleted: 3000 });
 });

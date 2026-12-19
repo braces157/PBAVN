@@ -151,15 +151,20 @@ const cachedDirectory = unstable_cache(readDirectory, [directoryTag], {
 });
 
 let nextSyncCheck = 0;
+export async function refreshDirectory() {
+  if (!useNeonFeed(CACHE.directory)) throw new Error("Directory storage unavailable");
+  const updated = await syncDirectory(page => getPlayerPage(page, true));
+  if (updated) revalidateTag(directoryTag);
+  return updated;
+}
+
 export function refreshDirectoryAfterResponse() {
   if (!useNeonFeed(CACHE.directory) || Date.now() < nextSyncCheck) return;
   after(async () => {
     if (Date.now() < nextSyncCheck) return;
     nextSyncCheck = Date.now() + 60_000;
     try {
-      if (await syncDirectory(page => getPlayerPage(page, true))) {
-        revalidateTag(directoryTag);
-      }
+      await refreshDirectory();
     } catch {
       console.warn("PBA directory sync failed. Keeping the previous directory.");
     }
@@ -297,12 +302,20 @@ export async function getPlayerTourStats(params: {
   memCode: string;
   seasonCode: string;
   pbaType: string;
-}, fresh = false): Promise<RawPlayerStat[]> {
+}, fresh = false) {
+  return (await readPlayerTours(params, fresh)) ?? [];
+}
+
+export async function readPlayerTours(params: {
+  memCode: string;
+  seasonCode: string;
+  pbaType: string;
+}, fresh = false): Promise<RawPlayerStat[] | null> {
   const data = await fetchJson<PbaEnvelope<RawPlayerStat>>(
     `/stats/service/tour${qs(params)}`,
     { revalidate: fresh ? 0 : seasonTtl(params.seasonCode) },
   );
-  return rows(data);
+  return Array.isArray(data?.list) || Array.isArray(data?.result?.list) ? rows(data) : null;
 }
 
 export async function getPlayerChampionships(memCode: string, fresh = false): Promise<RawChampion[]> {
