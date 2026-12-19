@@ -67,6 +67,26 @@ const nextConfig = (phase: string): NextConfig => {
       const without = (...keys: string[]) => keys.map(key => ({ type: "query" as const, key }));
       return {
         beforeFiles: [
+          {
+            source: "/players/:memCode(M[0-9]{1,12})",
+            missing: without("season"),
+            destination: "/players/:memCode/overview",
+          },
+          {
+            source: "/players/:memCode(M[0-9]{1,12})/matches",
+            missing: without("season", "result"),
+            destination: "/players/:memCode/matches/overview",
+          },
+          {
+            source: "/matches/:pstCode([0-9]{1,12})",
+            missing: without("tour", "seq", "round", "watch", "live"),
+            destination: "/matches/:pstCode/overview",
+          },
+          {
+            source: "/umb/matches/:matchNo([0-9]{1,12})",
+            missing: without("game"),
+            destination: "/umb/matches/:matchNo/overview",
+          },
           ...[
             ["teams", "season", "round"],
             ["teams/players", "season", "round", "sort", "team"],

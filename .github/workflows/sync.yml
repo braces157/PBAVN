@@ -1,0 +1,23 @@
+name: Sync sports data
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: pbavn-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'braces157/PBAVN' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refresh the production feeds
+        env:
+          SYNC_TOKEN: ${{ secrets.PBAVN_SYNC_SECRET }}
+        run: |
+          test -n "$SYNC_TOKEN"
+          curl --fail --silent --show-error --max-time 75 --request POST \
+            --header "Authorization: Bearer $SYNC_TOKEN" \
+            https://pba-hub-beige.vercel.app/api/sync

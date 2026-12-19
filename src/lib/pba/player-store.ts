@@ -1,18 +1,25 @@
 import { database } from "../neon.ts";
 import { useNeonFeed } from "../feed-cache.ts";
+import type { PlayerMatchHistory } from "./service";
 
 const tables = {
   profile: "public.pbavn_player_profiles",
   history: "public.pbavn_player_histories",
 };
 const FRESH = 900;
-const MAX_AGE = 86_400;
 type Defer = (work: () => Promise<void>) => void;
+
+export function completeHistory(history: PlayerMatchHistory, code: string) {
+  return !history.partial && history.toursFailed === 0 && !!history.searchTerm &&
+    Array.isArray(history.matches) &&
+    history.matches.every(match => match.sides.some(side => side.memCode === code));
+}
 
 export function playerStore<T>(kind: keyof typeof tables) {
   const memory = new Map<string, { value: T; until: number }>();
   const reads = new Map<string, Promise<T>>();
   const refreshing = new Set<string>();
+  const renewals = new Map<string, Promise<T>>();
   let retryAt = 0;
 
   function remember(key: string, value: T, fetched: number) {
@@ -27,15 +34,26 @@ export function playerStore<T>(kind: keyof typeof tables) {
     load: (fresh: boolean) => Promise<T>,
     complete: (value: T) => boolean,
     defer: Defer,
+    force = false,
   ): Promise<T> {
-    if (!useNeonFeed(FRESH) || Date.now() < retryAt) return load(false);
+    if (!useNeonFeed(FRESH)) return load(force);
     const key = code + ":" + season;
+    if (force) return renew();
     const hot = memory.get(key);
     if (hot && hot.until > Date.now()) return hot.value;
+    if (Date.now() < retryAt) return load(false);
     const pending = reads.get(key);
     if (pending) return pending;
 
-    async function renew() {
+    function renew() {
+      const running = renewals.get(key);
+      if (running) return running;
+      const task = publish().finally(() => renewals.delete(key));
+      renewals.set(key, task);
+      return task;
+    }
+
+    async function publish() {
       const started = Date.now();
       const value = await load(true);
       if (!complete(value)) return value;
@@ -64,7 +82,6 @@ export function playerStore<T>(kind: keyof typeof tables) {
         [row] = await sql`
           SELECT data, fetched_at FROM ${sql.unsafe(tables[kind])}
           WHERE code = ${code} AND season_key = ${season}
-            AND fetched_at > now() - ${MAX_AGE} * interval '1 second'
         `;
       } catch {
         retryAt = Date.now() + 30_000;
@@ -72,11 +89,21 @@ export function playerStore<T>(kind: keyof typeof tables) {
         return load(false);
       }
 
-      if (!row || !complete(row.data)) return renew();
+      if (!row || !complete(row.data)) {
+        // Transport caches may contain older data. Show it now, but only timestamp a fresh read.
+        const initial = await load(false);
+        if (complete(initial)) scheduleRefresh();
+        return initial;
+      }
       const fetched = new Date(row.fetched_at).getTime();
       if (Date.now() < fetched + FRESH * 1000) return remember(key, row.data, fetched);
 
-      if (!refreshing.has(key)) {
+      scheduleRefresh();
+      return row.data as T;
+    }
+
+    function scheduleRefresh() {
+      if (!refreshing.has(key) && !renewals.has(key)) {
         refreshing.add(key);
         defer(async () => {
           try {
@@ -88,7 +115,6 @@ export function playerStore<T>(kind: keyof typeof tables) {
           }
         });
       }
-      return row.data as T;
     }
 
     const task = readSnapshot().finally(() => reads.delete(key));

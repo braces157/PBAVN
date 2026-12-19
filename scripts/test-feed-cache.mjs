@@ -12,7 +12,7 @@ let calls = 0;
 neonConfig.fetchFunction = async (_url, options) => {
   calls++;
   const { query, params } = JSON.parse(options.body);
-  const [key, , source, payload, fetchedAt, expiresAt] = params;
+  const [key, source, payload, fetchedAt, expiresAt] = params;
   const previous = rows.get(key);
   assert.match(key, /^[a-f0-9]{64}$/);
   if (query.includes("INSERT INTO")) {
@@ -84,6 +84,28 @@ test("a slow earlier request cannot overwrite a later refresh", async () => {
   await first;
   const cached = await loadFeed("umb", "overlap", 900, async () => assert.fail("cache miss"));
   assert.equal(cached.value, "new");
+});
+
+test("the same stored feed honors shorter caller TTLs and preserves the original age", async () => {
+  const read = (seconds, load) => loadFeed("pba", "ttl-shared", seconds, load);
+  await read(1800, async () => 1);
+  const row = [...rows.values()].at(-1);
+  row.fetchedAt = new Date(Date.now() - 600000).toISOString();
+  assert.equal((await read(900, assert.fail)).value, 1);
+  assert.equal((await read(300, async () => 2)).value, 2);
+  assert.equal((await read(1800, assert.fail)).value, 2);
+});
+
+test("a failed deferred write leaves Neon reads available", async () => {
+  const original = neonConfig.fetchFunction;
+  const tasks = [];
+  const feed = await loadFeed("pba", "deferred", 900, async () => "ok", job => tasks.push(job));
+  assert.equal(feed.value, "ok");
+  assert.equal(tasks.length, 1);
+  neonConfig.fetchFunction = async () => { throw Error("write timeout"); };
+  try { await tasks[0](); } finally { neonConfig.fetchFunction = original; }
+  assert.equal(useNeonFeed(900), true);
+  assert.equal((await loadFeed("umb", "overlap", 900, assert.fail)).value, "new");
 });
 
 test("database outage falls back once and avoids repeated attempts during cooldown", async () => {

@@ -1,3 +1,4 @@
+import { keepAlive } from "../background";
 /**
  * Composed server-side UMB data services combining:
  *  - SOOP Billiards JSON API (`billiards.sooplive.com`)
@@ -180,6 +181,7 @@ export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<{
           .finally(() => {
             tournamentsRefreshInFlight = null;
           });
+        keepAlive(tournamentsRefreshInFlight);
       }
       return { reachable: true, tournaments: tournamentsCache.tournaments };
     }
@@ -298,6 +300,7 @@ async function fetchTournamentMatchesParsed(
               parsedMatchesRefreshInFlight.delete(gameNo);
             });
           parsedMatchesRefreshInFlight.set(gameNo, bg);
+          keepAlive(bg);
         }
         return hit.matches;
       }
@@ -969,6 +972,7 @@ export async function getUmbRankings(): Promise<UmbRankingsData> {
           .finally(() => {
             rankingsRefreshInFlight = null;
           });
+        keepAlive(rankingsRefreshInFlight);
       }
       return rankingsCache.data;
     }
@@ -1296,14 +1300,17 @@ async function getRecentUmbMatchesIndex(): Promise<RecentMatchesIndex> {
       majorEvents.length >= RECENT_BRIDGE_TOURNAMENT_COUNT ? majorEvents : catalog.tournaments
     ).slice(0, RECENT_BRIDGE_TOURNAMENT_COUNT);
 
-    const perEvent = await Promise.all(
-      selected.map(async (t) => {
-        const matches =
-          (await fetchTournamentMatchesParsed(t.gameNo, {
-            isFinished: t.status.toUpperCase() === "FINISHED",
-          })) ?? [];
-        return { tournament: t, matches };
-      }),
+    // Keep one copy of each match. Rebuild the name maps locally without storing duplicate rows.
+    const eventKey = selected.map(t => [t.gameNo, t.status]);
+    const { value: perEvent, fetchedAt } = await runWithPersistentCache(
+      ["umb-bridge-v1", JSON.stringify(eventKey)], 900, async () =>
+        Promise.all(selected.map(async tournament => {
+          const matches = await fetchTournamentMatchesParsed(tournament.gameNo, {
+            isFinished: tournament.status.toUpperCase() === "FINISHED",
+          });
+          if (!matches) throw new Error("Incomplete UMB event");
+          return { tournament, matches };
+        })),
     );
 
     for (const { tournament, matches } of perEvent) {
@@ -1329,7 +1336,7 @@ async function getRecentUmbMatchesIndex(): Promise<RecentMatchesIndex> {
     }
 
     const built: RecentMatchesIndex = {
-      expiresAt: Date.now() + 15 * 60 * 1000,
+      expiresAt: fetchedAt + 15 * 60 * 1000,
       byHangul,
       byLatinKey,
     };
@@ -1408,7 +1415,9 @@ export async function findUmbPresenceForPbaPlayer(opts: {
 
   const [rankings, recentIdx] = await Promise.all([
     getUmbRankings(),
-    getRecentUmbMatchesIndex(),
+    getRecentUmbMatchesIndex().catch((): RecentMatchesIndex => ({
+      expiresAt: 0, byHangul: new Map(), byLatinKey: new Map(),
+    })),
   ]);
 
   let umbRanking: UmbRankingRow | null = null;

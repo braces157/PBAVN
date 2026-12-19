@@ -27,3 +27,4 @@ research/
 .vercel
 .env*
 design/
+data/replays/*.json.gz

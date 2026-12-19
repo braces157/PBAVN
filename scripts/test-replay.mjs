@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkedReplay, isSetWinner, replayCoverage } from "../src/lib/replay.ts";
-import { replayPath } from "../src/lib/replay-store.ts";
+import { findReplay, readReplay, replayLibrary, replayPath } from "../src/lib/replay-store.ts";
 import { smoothReplay } from "../src/lib/replay-motion.ts";
 
 const trajectory = xs => xs.map((x, i) => [i * 67, x, 100, 400, 250, 750, 350]);
@@ -178,4 +178,27 @@ test("opponent score must match the current turn order when breaker is known", (
   const bInning1 = { ...shot, player: 1, inning: 1, twos: 0, total: 1, before: [0, 0], after: [0, 1] };
   assert.equal(checkedReplay({ ...base, shots: [bInning1] }, data.code, [twoInningSet]).shots.length, 1);
   assert.equal(checkedReplay({ ...base, shots: [{ ...bInning1, before: [1, 0], after: [1, 1] }] }, data.code, [twoInningSet]), null);
+});
+
+test("replay catalog works without Neon and rejects modified blob bytes", async () => {
+  const previous = process.env.PBA_OFFLINE;
+  process.env.PBA_OFFLINE = "1";
+  const original = globalThis.fetch;
+  try {
+    const rows = await replayLibrary();
+    assert.ok(rows.length >= 5);
+    for (const row of rows) {
+      assert.match(row.tourCode, /^\d+$/);
+      assert.ok(row.tourTitle && row.names.length === 2 && row.linked > 0);
+      assert.equal(replayPath(row.code), row.url);
+      assert.equal((await findReplay(row.code)).digest, row.digest);
+    }
+    assert.equal(await findReplay("../99885"), null);
+    globalThis.fetch = async () => new Response("tampered");
+    await assert.rejects(readReplay(rows[0]), /Corrupt replay/);
+  } finally {
+    globalThis.fetch = original;
+    if (previous === undefined) delete process.env.PBA_OFFLINE;
+    else process.env.PBA_OFFLINE = previous;
+  }
 });

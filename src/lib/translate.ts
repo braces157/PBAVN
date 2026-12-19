@@ -489,6 +489,14 @@ async function translateSingleRaw(text: string): Promise<string> {
   throw new Error("TRANSLATE_UNAVAILABLE");
 }
 
+async function sharedTranslation<T>(key: string, load: () => Promise<T>) {
+  if (!process.env.NEON_LINK || process.env.NEXT_PHASE === "phase-production-build") return load();
+  const { loadFeed } = await import("./feed-cache");
+  const { defer } = await import("./background");
+  const result = await loadFeed("translation", "v4:" + key, TRANSLATE_TTL_SECONDS, load, defer);
+  return result.value;
+}
+
 const cachedTranslateSingle = unstable_cache(
   async (text: string) => translateSingleRaw(text),
   ["pba-translate-ko-en-v4"],
@@ -510,7 +518,7 @@ export async function translateKoToEn(text: string): Promise<string> {
 
   let pending = inFlight.get(key);
   if (!pending) {
-    pending = cachedTranslateSingle(text)
+    pending = sharedTranslation(key, () => cachedTranslateSingle(text))
       .then((out) => {
         const checked = validEnglish(out);
         if (!checked) return text;
@@ -548,6 +556,20 @@ async function mapConcurrent<T, R>(
 
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => runner()));
   return results;
+}
+
+async function sharedBatch(provider: string, texts: string[], translate: () => Promise<string[] | null>) {
+  try {
+    return await sharedTranslation(cacheKey(provider, JSON.stringify(texts)), async () => {
+      const batch = await translate();
+      if (!batch || batch.length !== texts.length || batch.some(line => !validEnglish(line))) {
+        throw new Error("TRANSLATE_INCOMPLETE");
+      }
+      return batch;
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -601,7 +623,7 @@ async function translateManyKoToEn(
   const work = (async () => {
     const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY?.trim();
     if (googleKey && Date.now() < deadline) {
-      const batch = await translateViaGoogleApiBatch(uniqueMissing, googleKey, deadline);
+      const batch = await sharedBatch("google-v1", uniqueMissing, () => translateViaGoogleApiBatch(uniqueMissing, googleKey, deadline));
       if (batch) {
         for (let i = 0; i < uniqueMissing.length; i += 1) {
           writeMemory(cacheKey("txt", uniqueMissing[i]), batch[i]);
@@ -613,7 +635,7 @@ async function translateManyKoToEn(
 
     const deeplKey = process.env.DEEPL_API_KEY?.trim();
     if (deeplKey && Date.now() < deadline) {
-      const batch = await translateViaDeepLBatch(uniqueMissing, deeplKey, deadline);
+      const batch = await sharedBatch("deepl-v1", uniqueMissing, () => translateViaDeepLBatch(uniqueMissing, deeplKey, deadline));
       if (batch) {
         for (let i = 0; i < uniqueMissing.length; i += 1) {
           writeMemory(cacheKey("txt", uniqueMissing[i]), batch[i]);
@@ -764,7 +786,7 @@ export async function translateHtmlKoToEn(html: string): Promise<string> {
 
   let pending = inFlight.get(key);
   if (!pending) {
-    pending = cachedTranslateHtml(html)
+    pending = sharedTranslation(key, () => cachedTranslateHtml(html))
       .then((out) => {
         writeMemory(key, out);
         return out;

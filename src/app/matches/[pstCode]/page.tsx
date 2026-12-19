@@ -17,7 +17,7 @@ import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summar
 import { LiveMatchRefresher } from "@/components/domain/match/live-match-refresher";
 import { ScorecardSets } from "@/components/domain/match/set-panel";
 import { ShotReplays } from "@/components/domain/match/shot-replays";
-import { replayPath } from "@/lib/replay-store";
+import { findReplay, replayPath } from "@/lib/replay-store";
 import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
 import type { MatchTotalRow } from "@/lib/pba/scoreboard";
@@ -316,7 +316,7 @@ export default async function MatchPage({
             playerCodes={playerCodes}
           />
 
-          {!context.live && replayPath(pstCode) && (
+          {!context.live && (replayPath(pstCode) || await findReplay(pstCode)) && (
             <ShotReplays key={pstCode} code={pstCode} sets={analysed} />
           )}
           <ScorecardSets sets={analysed} live={context.live} />

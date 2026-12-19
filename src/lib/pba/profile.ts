@@ -64,13 +64,13 @@ async function loadProfile(memCode: string, season: string, fresh: boolean) {
 type Profile = Awaited<ReturnType<typeof loadProfile>>;
 const readProfile = playerStore<Profile>("profile");
 
-export const getPlayerProfile = cache(async (memCode: string, season?: string) => {
+export const getPlayerProfile = cache(async (memCode: string, season?: string, force = false) => {
   if (!isValidMemCode(memCode)) return null;
   const key = season && /^\d{4}$/.test(season) ? season : "latest";
   return readProfile(memCode, key, fresh => loadProfile(memCode, key, fresh),
     value => !!value && value.raw?.MemCode === memCode && !value.seasonUnavailable &&
       value.failures?.length === 0 && value.seasons?.length > 0 &&
       (key === "latest" || value.requestedSeason === key),
-    after,
+    after, force,
   );
 });

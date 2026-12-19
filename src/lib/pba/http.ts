@@ -1,3 +1,4 @@
+import { defer, keepAlive } from "../background";
 import { readFileSync } from "node:fs";
 import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import tls from "node:tls";
@@ -326,6 +327,7 @@ function requestPlain(
 }
 
 interface TextCacheEntry {
+  storedAt: number;
   value: string;
   parsed?: unknown;
   freshUntil: number;
@@ -353,11 +355,11 @@ export function warmInBackground(
   if (until && until > now) return;
   evictLru(warmCooldown, 500, (exp) => exp <= now);
   warmCooldown.set(key, now + cooldownMs);
-  void Promise.resolve()
+  keepAlive(Promise.resolve()
     .then(task)
     .catch(() => {
       warmCooldown.delete(key);
-    });
+    }));
 }
 
 function evictLru<T>(cache: Map<string, T>, limit: number, isExpired: (v: T) => boolean): void {
@@ -371,17 +373,23 @@ function evictLru<T>(cache: Map<string, T>, limit: number, isExpired: (v: T) => 
   }
 }
 
-function readTextCache(key: string): { entry: TextCacheEntry; stale: boolean } | undefined {
+function staleGrace(ttl: number) {
+  return ttl > 15 ? Math.min(Math.max(ttl * 6, 3600), 86_400) * 1000 : 0;
+}
+
+function readTextCache(key: string, ttl: number): { entry: TextCacheEntry; stale: boolean } | undefined {
   const hit = textCache.get(key);
   if (!hit) return undefined;
   const now = Date.now();
+  const deadline = hit.storedAt + ttl * 1000;
+  if (now >= deadline + staleGrace(ttl)) return;
   if (hit.staleUntil <= now) {
     textCache.delete(key);
     return undefined;
   }
   textCache.delete(key);
   textCache.set(key, hit);
-  return { entry: hit, stale: hit.freshUntil <= now };
+  return { entry: hit, stale: Math.min(hit.freshUntil, deadline) <= now };
 }
 
 function storeTextCache(
@@ -394,8 +402,9 @@ function storeTextCache(
   const now = Date.now();
   const freshMs = Math.max(ttlSeconds, 0) * 1000;
   // Live feeds (<=15s) never serve stale past TTL; slower feeds allow SWR grace.
-  const staleGraceMs = ttlSeconds > 15 ? Math.min(Math.max(ttlSeconds * 6, 3600), 86_400) * 1000 : 0;
+  const staleGraceMs = staleGrace(ttlSeconds);
   const entry: TextCacheEntry = {
+    storedAt: fetchedAt,
     value,
     ...(parsed !== undefined ? { parsed } : {}),
     freshUntil: fetchedAt + freshMs,
@@ -403,7 +412,7 @@ function storeTextCache(
   };
   if (ttlSeconds > 0) {
     evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
-    textCache.set(key, entry);
+    if ((textCache.get(key)?.storedAt ?? 0) <= fetchedAt) textCache.set(key, entry);
   }
   return entry;
 }
@@ -429,8 +438,9 @@ async function cachedEntry(
 ): Promise<TextCacheEntry | null> {
   const hdrSig = headerFingerprint(options.headers);
   const modeSig = `${options.allowEmpty ? "e1" : "e0"}-${options.expectJson ? "j1" : "j0"}`;
-  const flightKey = `${options.revalidate}\0${modeSig}\0${options.method}\0${url}\0${options.body ?? ""}\0${hdrSig}`;
+  const cacheKey = `${modeSig}\0${options.method}\0${url}\0${options.body ?? ""}\0${hdrSig}`;
 
+  const flightKey = options.revalidate <= 0 ? "fresh\0" + cacheKey : cacheKey;
   const shared = useNeonFeed(options.revalidate);
   const readUpstream = async (
     target: string,
@@ -452,17 +462,17 @@ async function cachedEntry(
 
   const fetchUpstreamText = async (target: string, method: "GET" | "POST", body?: string) => {
     const { value: text, parsed, fetchedAt } = await loadTextFeed(
-      shared ? "pba" : null, flightKey, options.revalidate, options.expectJson ? "json" : "text",
-      () => readUpstream(target, method, body),
+      shared ? "pba" : null, cacheKey, options.revalidate, options.expectJson ? "json" : "text",
+      () => readUpstream(target, method, body), defer,
     );
     if (options.revalidate > 0) {
       storeTextCache(flightKey, text, options.revalidate, parsed, fetchedAt);
     }
-    return text;
+    return { text, fetchedAt };
   };
 
   if (options.revalidate > 0) {
-    const hot = readTextCache(flightKey);
+    const hot = readTextCache(cacheKey, options.revalidate);
     if (hot) {
       if (hot.stale && !refreshInFlight.has(flightKey)) {
         const bg = fetchUpstreamText(url, options.method, options.body)
@@ -472,6 +482,7 @@ async function cachedEntry(
             refreshInFlight.delete(flightKey);
           });
         refreshInFlight.set(flightKey, bg);
+        keepAlive(bg);
       }
       return hot.entry;
     }
@@ -489,7 +500,7 @@ async function cachedEntry(
           _mode: string,
           _hdr: string,
         ) => fetchUpstreamText(target, cacheMethod, cacheBody),
-        ["pba-upstream", `ttl-${options.revalidate}`, modeSig],
+        ["pba-upstream-v2", modeSig],
         { revalidate: options.revalidate },
       )
     : null;
@@ -497,16 +508,16 @@ async function cachedEntry(
   let pending = inFlight.get(flightKey);
   if (!pending) {
     pending = (async () => {
-      const text = request
+      const { text, fetchedAt } = request
         ? await request(url, options.method, options.body, modeSig, hdrSig)
         : await fetchUpstreamText(url, options.method, options.body);
       const existing = textCache.get(flightKey);
-      if (existing && existing.value === text) return existing;
+      if (existing && existing.storedAt >= fetchedAt) return existing;
       const parsed = options.expectJson ? JSON.parse(text) : undefined;
       // Warm RAM cache on persistent-cache hits with a short fresh TTL so repeated
       // requests avoid disk deserialization and redundant JSON.parse().
       const ramTtl = options.revalidate > 0 ? Math.min(options.revalidate, 300) : 0;
-      return storeTextCache(flightKey, text, ramTtl, parsed);
+      return storeTextCache(flightKey, text, ramTtl, parsed, fetchedAt);
     })().finally(() => {
       inFlight.delete(flightKey);
     });
@@ -514,7 +525,12 @@ async function cachedEntry(
   }
 
   try {
-    return await pending;
+    const entry = await pending;
+    // A shared read with a longer TTL may have returned an older stored value.
+    if (options.revalidate > 0 && entry.storedAt + options.revalidate * 1000 <= Date.now()) {
+      return cachedEntry(url, { ...options, revalidate: 0 });
+    }
+    return entry;
   } catch {
     recordFailure(url);
     return null;

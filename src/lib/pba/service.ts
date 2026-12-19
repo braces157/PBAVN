@@ -1,3 +1,4 @@
+import { keepAlive } from "../background";
 /**
  * Composed reads. Pages should not talk to `api.ts` directly when the answer is
  * "the current season" or "what is on right now" — those questions have one
@@ -6,7 +7,7 @@
 
 import { cache } from "react";
 import { after } from "next/server";
-import { playerStore } from "./player-store";
+import { completeHistory, playerStore } from "./player-store";
 import {
   getLeagues,
   getPeriodStats,
@@ -20,7 +21,7 @@ import {
   getTeamPlayerStats,
   getTeamStandings,
   getTournaments,
-  getPlayerTourStats,
+  readPlayerTours,
   getTourHistory,
   seasonTtl,
   type RankingKind,
@@ -188,7 +189,7 @@ export const getPlayerCached = cache(getPlayer);
 /**
  * Every recorded individual-tour match of one player in one season.
  *
- * The join runs through `getPlayerTourStats` — one row per tour entered — and
+ * The join runs through `readPlayerTours` — one row per tour entered — and
  * the search itself is one request per tour, paged and capped in
  * `./match-search`. Only complete results can replace a saved history.
  */
@@ -202,12 +203,11 @@ interface HistoryParams {
 
 const readHistory = playerStore<PlayerMatchHistory>("history");
 
-export const getPlayerMatchHistory = cache(async (params: HistoryParams) => {
+export const getPlayerMatchHistory = cache(async (params: HistoryParams, force = false) => {
   return readHistory(params.memCode, params.seasonCode + ":" + params.pbaType,
     fresh => loadHistory(params, fresh),
-    history => !history.partial && history.toursFailed === 0 && history.matches?.length > 0 &&
-      history.matches.every(match => match.sides.some(side => side.memCode === params.memCode)),
-    after,
+    history => completeHistory(history, params.memCode),
+    after, force,
   );
 });
 
@@ -223,11 +223,12 @@ async function loadHistory(params: HistoryParams, fresh: boolean): Promise<Playe
   const searchTerm = searchNameOf(params.nameEn, params.nameEnShort);
   if (!searchTerm) return empty;
 
-  const tours = await getPlayerTourStats({
+  const tours = await readPlayerTours({
     memCode: params.memCode,
     seasonCode: params.seasonCode,
     pbaType: params.pbaType,
   }, fresh);
+  if (!tours) return { ...empty, searchTerm, partial: true };
   if (tours.length === 0) return { ...empty, searchTerm };
 
   const [result, tourHistory] = await Promise.all([getPlayerSeasonMatches({
@@ -303,6 +304,7 @@ export const getPlayerTeamClub = cache(
         teamClubMapFlight = buildTeamClubMap().finally(() => {
           teamClubMapFlight = null;
         });
+        keepAlive(teamClubMapFlight);
       }
       return teamClubMapCache.map.get(memCode) ?? null;
     }
@@ -379,6 +381,7 @@ export const getSeasonCircuitRanks = cache(
             circuitRanksFlight.delete(key);
           });
         circuitRanksFlight.set(key, bg);
+        keepAlive(bg);
       }
       return hit.ranks;
     }

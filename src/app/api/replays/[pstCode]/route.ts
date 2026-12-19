@@ -1,19 +1,19 @@
-import { replayPath, readReplay } from "@/lib/replay-store";
+import { findReplay, readReplay } from "@/lib/replay-store";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ pstCode: string }> }) {
-  const path = replayPath((await params).pstCode);
+  const path = await findReplay((await params).pstCode);
   if (!path) return new Response(null, { status: 404 });
   try {
     const bytes = await readReplay(path);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=60",
+        "Cache-Control": "public, max-age=60, s-maxage=86400, stale-while-revalidate=604800",
       },
     });
   } catch {
-    return new Response(null, { status: 503 });
+    return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }
