@@ -3,7 +3,6 @@ import { promisify } from "node:util";
 import { gunzip } from "node:zlib";
 import index from "../../data/replays/index.json" with { type: "json" };
 import { database } from "./neon.ts";
-import { useNeonFeed } from "./feed-cache.ts";
 
 type Summary = (typeof index)[keyof typeof index];
 const bundled: Record<string, Summary> = index;
@@ -14,12 +13,12 @@ export function replayPath(code: string) {
   return /^\d{1,12}$/.test(code) ? bundled[code]?.url ?? null : null;
 }
 
-let catalog: { until: number; rows: Summary[] } | undefined;
+let catalog: { until: number; degraded: boolean; rows: Summary[] } | undefined;
 let pending: Promise<Summary[]> | undefined;
 
 async function loadLibrary() {
   const rows = new Map(Object.entries(bundled));
-  if (useNeonFeed(300)) {
+  if (process.env.NEON_LINK && process.env.PBA_OFFLINE !== "1" && process.env.NEXT_PHASE !== "phase-production-build") {
     try {
       const records = await database(1500)`SELECT summary FROM public.pbavn_replays`;
       for (const { summary } of records) {
@@ -28,11 +27,12 @@ async function loadLibrary() {
           && url === origin + "/replays/" + code + "-" + digest + ".json.gz") rows.set(code, summary);
       }
     } catch {
-      return catalog?.rows ?? [...rows.values()].reverse();
+      catalog = { rows: catalog?.rows ?? [...rows.values()].reverse(), degraded: true, until: Date.now() + 30_000 };
+      return catalog.rows;
     }
   }
   const sorted = [...rows.values()].sort((a, b) => Number(b.code) - Number(a.code));
-  catalog = { rows: sorted, until: Date.now() + 300_000 };
+  catalog = { rows: sorted, degraded: false, until: Date.now() + 300_000 };
   return sorted;
 }
 
@@ -42,9 +42,11 @@ export async function replayLibrary() {
   return pending;
 }
 
-export async function findReplay(code: string) {
+export async function findReplay(code: string, strict = false) {
   if (!/^\d{1,12}$/.test(code)) return null;
-  return (await replayLibrary()).find(item => item.code === code) ?? null;
+  const item = (await replayLibrary()).find(item => item.code === code);
+  if (!item && strict && catalog?.degraded) throw new Error("Replay catalog unavailable");
+  return item ?? null;
 }
 
 export async function readReplay(item: Summary) {

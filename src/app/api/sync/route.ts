@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { pruneFeeds } from "@/lib/feed-cache";
 import { syncSports } from "@/lib/pba/sports-sync";
 import { refreshDirectory } from "@/lib/pba/api";
 
@@ -11,10 +12,17 @@ export async function POST(request: Request) {
   if (!secret || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
     return new Response(null, { status: 401 });
   }
-  try {
-    const [sports, directory] = await Promise.all([syncSports(), refreshDirectory()]);
-    return Response.json({ sports, directory }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return Response.json({ error: "Sync unavailable" }, { status: 503 });
-  }
+  const [sports, directory, cleanup] = await Promise.allSettled([
+    syncSports(), refreshDirectory(), pruneFeeds(),
+  ]);
+  const retry = { status: "retry" };
+  const jobs = {
+    sports: sports.status === "fulfilled" ? sports.value : retry,
+    directory: directory.status === "fulfilled" ? { status: directory.value ? "published" : "skipped" } : retry,
+    cleanup: cleanup.status === "fulfilled" ? cleanup.value : retry,
+  };
+  return Response.json(jobs, {
+    status: Object.values(jobs).some(job => job.status === "retry") ? 503 : 200,
+    headers: { "Cache-Control": "no-store" },
+  });
 }

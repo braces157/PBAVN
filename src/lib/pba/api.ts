@@ -152,7 +152,7 @@ const cachedDirectory = unstable_cache(readDirectory, [directoryTag], {
 
 let nextSyncCheck = 0;
 export async function refreshDirectory() {
-  if (!useNeonFeed(CACHE.directory)) return false;
+  if (!useNeonFeed(CACHE.directory)) throw new Error("Directory storage unavailable");
   const updated = await syncDirectory(page => getPlayerPage(page, true));
   if (updated) revalidateTag(directoryTag);
   return updated;

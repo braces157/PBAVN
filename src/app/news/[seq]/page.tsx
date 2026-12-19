@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { revalidatePath } from "next/cache";
-import { defer } from "@/lib/background";
+import { keepAlive } from "@/lib/background";
 import { getPressDetail, getPressList, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
 import { normalizeArticle } from "@/lib/normalize";
@@ -24,7 +23,7 @@ import { circuitTone } from "@/lib/circuit-tone";
 import { isValidSeqId } from "@/lib/security";
 import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
 
-export const revalidate = 900;
+export const revalidate = 60;
 
 export async function generateStaticParams() {
   const { list } = await getPressList(1, 12);
@@ -35,7 +34,7 @@ interface PageProps {
   params: Promise<{ seq: string }>;
 }
 
-async function withinBudget<T>(task: Promise<T>, fallback: T, seq: string) {
+async function withinBudget<T>(task: Promise<T>, fallback: T) {
   if (process.env.NEXT_PHASE === "phase-production-build") return task;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -44,12 +43,8 @@ async function withinBudget<T>(task: Promise<T>, fallback: T, seq: string) {
       new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 400); }),
     ]);
     if (result !== undefined) return result;
-    defer(async () => {
-      const completed = await task;
-      if (JSON.stringify(completed) !== JSON.stringify(fallback)) {
-        revalidatePath(`/news/${seq}`);
-      }
-    });
+    // ISR retries the cached translation on its next pass. A prerender cannot invalidate itself.
+    keepAlive(task);
     return fallback;
   } finally {
     clearTimeout(timer);
@@ -64,7 +59,6 @@ const loadArticle = cache(async (seq: string) => {
   const { article, body } = await withinBudget(
     translateArticleFull(normalized, preSanitized),
     { article: normalized, body: preSanitized },
-    seq,
   );
   // Sanitize again after translation so translated HTML can never introduce unsafe markup.
   const safeBody = sanitizeCmsHtml(body);
@@ -80,7 +74,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const fallbackTitle = stripTags(loaded.raw.TITLE) || "PBA News";
   const title = loaded.article.title.trim() || fallbackTitle;
   const rawExcerpt = excerpt(loaded.body || loaded.raw.CONTENT, 180);
-  const description = (await withinBudget(translateKoToEn(rawExcerpt), rawExcerpt, seq)).trim() || rawExcerpt || title;
+  const description = (await withinBudget(translateKoToEn(rawExcerpt), rawExcerpt)).trim() || rawExcerpt || title;
 
   return {
     title,
@@ -150,7 +144,7 @@ export default async function ArticlePage({ params }: PageProps) {
   ];
   const translatedBatch =
     titlesToTranslate.length > 0
-      ? await withinBudget(translatePlainTitles(titlesToTranslate), titlesToTranslate.map(title => stripTags(title)), seq)
+      ? await withinBudget(translatePlainTitles(titlesToTranslate), titlesToTranslate.map(title => stripTags(title)))
       : [];
   let cursor = 0;
   const newerTitle = newerItem ? translatedBatch[cursor++] || stripTags(newerItem.TITLE) : null;

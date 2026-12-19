@@ -78,7 +78,8 @@ export async function syncDirectory(read: ReadPage) {
     )
     SELECT count(*)::int AS updated FROM stats
   `;
-  return result.updated === players.length;
+  if (result.updated !== players.length) throw new Error("Directory publication incomplete or superseded");
+  return true;
 }
 
 export async function readDirectory(): Promise<RawPlayer[]> {

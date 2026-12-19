@@ -18,6 +18,11 @@ jobs:
           SYNC_TOKEN: ${{ secrets.PBAVN_SYNC_SECRET }}
         run: |
           test -n "$SYNC_TOKEN"
-          curl --fail --silent --show-error --max-time 75 --request POST \
+          curl --fail-with-body --output result.json --silent --show-error --max-time 75 --request POST \
             --header "Authorization: Bearer $SYNC_TOKEN" \
-            https://pba-hub-beige.vercel.app/api/sync
+            https://pba-hub-beige.vercel.app/api/sync || { cat result.json; exit 1; }
+          cat result.json
+          jq -e '.sports.status == "completed" or .sports.status == "skipped"' result.json
+          jq -e '.directory.status == "published" or .directory.status == "skipped"' result.json
+          jq -e '.cleanup.status == "completed"' result.json
+          jq -r 'to_entries[] | "- \(.key) = \(.value.status)"' result.json >> "$GITHUB_STEP_SUMMARY"

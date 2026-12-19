@@ -129,3 +129,15 @@ test("database outage falls back once and avoids repeated attempts during cooldo
   assert.equal((await pending).value, "fresh data");
   assert.equal(calls, before + 1, "a pending refresh must skip its write during cooldown");
 });
+
+test("retention drains multiple batches and signals remaining backlog", async t => {
+  const { pruneFeeds } = await import("../src/lib/feed-cache.ts");
+  const original = neonConfig.fetchFunction;
+  t.after(() => { neonConfig.fetchFunction = original; });
+  let counts = [500, 3];
+  neonConfig.fetchFunction = async (_, opts) => JSON.parse(opts.body).query.includes("SELECT EXISTS")
+    ? Response.json({ fields: [{ name: "backlog", dataTypeID: 16 }], rows: [["t"]] })
+    : Response.json({ fields: [{ name: "total", dataTypeID: 23 }], rows: [[String(counts.shift() ?? 500)]] });
+  assert.deepEqual(await pruneFeeds(), { status: "completed", deleted: 503 });
+  assert.deepEqual(await pruneFeeds(), { status: "retry", deleted: 3000 });
+});

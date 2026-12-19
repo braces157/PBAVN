@@ -180,3 +180,32 @@ test("scheduled renewal waits for the source, bypasses hot data and shares concu
   assert.deepEqual(values, [{ fresh: true, n: 2 }, { fresh: true, n: 2 }]);
   assert.deepEqual(await read(false), values[0]);
 });
+
+test("a slow snapshot cannot undo a completed forced publication", async () => {
+  const store = playerStore("profile");
+  const gate = Promise.withResolvers();
+  neonConfig.fetchFunction = async (_, opts) => {
+    if (JSON.parse(opts.body).query.includes("INSERT")) {
+      return Response.json({ rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] });
+    }
+    await gate.promise;
+    return Response.json({
+      fields: [{ name: "data", dataTypeID: 3802 }, { name: "fetched_at", dataTypeID: 1184 }],
+      rows: [['{"v":1}', new Date(Date.now() - 30000).toISOString().replace("T", " ").replace("Z", "+00")]],
+    });
+  };
+  const read = force => store("M1", "latest", async () => ({ v: 2 }), () => true, assert.fail, force);
+  const slow = read(false);
+  assert.equal((await read(true)).v, 2);
+  gate.resolve();
+  assert.equal((await slow).v, 2);
+  assert.equal((await read(false)).v, 2);
+});
+
+test("forced warming rejects incomplete and unpublished snapshots", async () => {
+  const store = playerStore("history");
+  neonConfig.fetchFunction = async () => { throw Error("offline"); };
+  const run = complete => store("M1", "latest", async () => ({}), () => complete, assert.fail, true);
+  await assert.rejects(run(false), /Incomplete/);
+  await assert.rejects(run(true));
+});

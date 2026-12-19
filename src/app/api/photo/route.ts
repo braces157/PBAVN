@@ -12,8 +12,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { put } from "@vercel/blob";
-import { defer, keepAlive } from "@/lib/background";
+import images from "../../../../data/images.json";
+import { keepAlive } from "@/lib/background";
 import { NextResponse } from "next/server";
 import { fetchBinaryResult, peekBinaryCache } from "@/lib/pba/http";
 import { createConcurrencyGate, hasSafeQueryShape } from "@/lib/security";
@@ -199,19 +199,18 @@ async function resolveAndRender(
     ? [remembered, ...baseCandidates.filter((c) => c !== remembered)]
     : baseCandidates;
 
-  const mirror = process.env.BLOB_READ_WRITE_TOKEN && (isPlayer || keepAlpha)
-    ? "images/v1/" + createHash("sha256").update(key).digest("hex") + ".webp"
-    : null;
+  const digest = (images as Record<string, string>)[createHash("sha256").update(key).digest("hex")];
+  const mirror = digest && "images/v2/" + digest + ".webp";
 
   if (mirror && process.env.PBA_OFFLINE !== "1") {
     try {
       const res = await fetch("https://xvkasqho3x0ay6es.public.blob.vercel-storage.com/" + mirror, {
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(900),
       });
-      const age = Date.now() - Date.parse(res.headers.get("last-modified") ?? "");
-      if (res.ok && age < 7 * 86_400_000 && res.headers.get("content-type")?.startsWith("image/webp")) {
+      if (res.ok && res.headers.get("content-type")?.startsWith("image/webp")) {
         const body = Buffer.from(await res.arrayBuffer());
-        if (body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP") {
+        if (createHash("sha256").update(body).digest("hex") === digest &&
+            body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP") {
           const now = Date.now();
           const entry = { body, contentType: "image/webp", freshUntil: now + RESULT_TTL_MS,
             staleUntil: now + RESULT_TTL_MS + RESULT_STALE_MS };
@@ -240,12 +239,6 @@ async function resolveAndRender(
       if (oldest !== undefined) resolvedCandidateCache.delete(oldest);
     }
     resolvedCandidateCache.set(resolvedKey, candidate);
-    if (mirror) defer(async () => {
-      await put(mirror, encoded.body, {
-        access: "public", addRandomSuffix: false, allowOverwrite: true,
-        contentType: "image/webp", cacheControlMaxAge: 604800,
-      });
-    });
     storeRendered(key, entry);
     return { status: "ok", rendered: entry };
   };

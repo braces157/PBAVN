@@ -16,15 +16,17 @@ export function completeHistory(history: PlayerMatchHistory, code: string) {
 }
 
 export function playerStore<T>(kind: keyof typeof tables) {
-  const memory = new Map<string, { value: T; until: number }>();
+  const memory = new Map<string, { value: T; fetched: number; until: number }>();
   const reads = new Map<string, Promise<T>>();
   const refreshing = new Set<string>();
   const renewals = new Map<string, Promise<T>>();
   let retryAt = 0;
 
   function remember(key: string, value: T, fetched: number) {
-    if (memory.size >= 96) memory.delete(memory.keys().next().value!);
-    memory.set(key, { value, until: Math.min(Date.now() + 60_000, fetched + FRESH * 1000) });
+    const current = memory.get(key);
+    if (current && current.fetched >= fetched) return current.value;
+    if (!current && memory.size >= 96) memory.delete(memory.keys().next().value!);
+    memory.set(key, { value, fetched, until: Math.min(Date.now() + 60_000, fetched + FRESH * 1000) });
     return value;
   }
 
@@ -36,7 +38,10 @@ export function playerStore<T>(kind: keyof typeof tables) {
     defer: Defer,
     force = false,
   ): Promise<T> {
-    if (!useNeonFeed(FRESH)) return load(force);
+    if (!useNeonFeed(FRESH)) {
+      if (force) throw new Error("Player storage unavailable");
+      return load(false);
+    }
     const key = code + ":" + season;
     if (force) return renew();
     const hot = memory.get(key);
@@ -56,7 +61,7 @@ export function playerStore<T>(kind: keyof typeof tables) {
     async function publish() {
       const started = Date.now();
       const value = await load(true);
-      if (!complete(value)) return value;
+      if (!complete(value)) throw new Error("Incomplete player snapshot");
       try {
         const sql = database(2500);
         const written = await sql`
@@ -67,10 +72,12 @@ export function playerStore<T>(kind: keyof typeof tables) {
           WHERE snapshot.fetched_at < excluded.fetched_at
           RETURNING code
         `;
-        if (written.length) remember(key, value, started);
-      } catch {
+        if (!written.length) throw new Error('Player publication superseded');
+        remember(key, value, started);
+      } catch (error) {
         retryAt = Date.now() + 30_000;
         console.warn(`Neon player ${kind} write unavailable`);
+        throw error;
       }
       return value;
     }
@@ -89,6 +96,8 @@ export function playerStore<T>(kind: keyof typeof tables) {
         return load(false);
       }
 
+      const latest = memory.get(key);
+      if (latest && latest.until > Date.now() && (!row || latest.fetched >= new Date(row.fetched_at).getTime())) return latest.value;
       if (!row || !complete(row.data)) {
         // Transport caches may contain older data. Show it now, but only timestamp a fresh read.
         const initial = await load(false);

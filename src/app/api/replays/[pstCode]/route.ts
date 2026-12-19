@@ -3,9 +3,9 @@ import { findReplay, readReplay } from "@/lib/replay-store";
 export const revalidate = 3600;
 
 export async function GET(_request: Request, { params }: { params: Promise<{ pstCode: string }> }) {
-  const path = await findReplay((await params).pstCode);
-  if (!path) return new Response(null, { status: 404 });
   try {
+    const path = await findReplay((await params).pstCode, true);
+    if (!path) return new Response(null, { status: 404 });
     const bytes = await readReplay(path);
     return new Response(new Uint8Array(bytes), {
       headers: {

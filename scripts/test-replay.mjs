@@ -202,3 +202,26 @@ test("replay catalog works without Neon and rejects modified blob bytes", async 
     else process.env.PBA_OFFLINE = previous;
   }
 });
+
+test("catalog outages preserve known replays and retry unknown codes after backoff", async t => {
+  const { neonConfig } = await import("@neondatabase/serverless");
+  const { findReplay } = await import("../src/lib/replay-store.ts?outage");
+  const original = neonConfig.fetchFunction;
+  const env = process.env;
+  process.env = { ...env, NEON_LINK: "postgresql://mock:mock@ep-test.us-east-2.aws.neon.tech/mock", PBA_OFFLINE: "0" };
+  t.after(() => { neonConfig.fetchFunction = original; process.env = env; });
+  let calls = 0;
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now);
+  neonConfig.fetchFunction = async () => {
+    if (++calls === 1) throw Error("offline");
+    return Response.json({ rows: [], fields: [] });
+  };
+  await assert.rejects(findReplay("111111", true), /unavailable/);
+  assert.equal((await findReplay("99885", true)).code, "99885");
+  assert.equal(await findReplay("111111"), null);
+  assert.equal(calls, 1);
+  clock.mock.mockImplementation(() => now + 31000);
+  assert.equal(await findReplay("111111", true), null);
+  assert.equal(calls, 2);
+});

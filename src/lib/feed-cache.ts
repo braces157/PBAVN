@@ -115,10 +115,21 @@ export async function loadFeed<T>(
 }
 
 export async function pruneFeeds() {
-  await database(3000)`
-    DELETE FROM public.pbavn_feed_cache WHERE cache_key IN (
-      SELECT cache_key FROM public.pbavn_feed_cache WHERE expires_at <= now()
-      ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED
-    )
+  let deleted = 0;
+  for (let batch = 0; batch < 6; batch++) {
+    const [row] = await database(3000)`
+      WITH removed AS (
+        DELETE FROM public.pbavn_feed_cache WHERE cache_key IN (
+          SELECT cache_key FROM public.pbavn_feed_cache WHERE expires_at <= now()
+          ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED
+        ) RETURNING 1
+      ) SELECT count(*)::int AS total FROM removed
+    `;
+    deleted += row.total;
+    if (row.total < 500) return { status: "completed", deleted };
+  }
+  const [remaining] = await database(3000)`
+    SELECT EXISTS(SELECT 1 FROM public.pbavn_feed_cache WHERE expires_at <= now()) AS backlog
   `;
+  return { status: remaining.backlog ? "retry" : "completed", deleted };
 }
