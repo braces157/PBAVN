@@ -16,7 +16,7 @@ import { youtubeWatchUrl } from "@/lib/format";
 import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summary";
 import { LiveMatchRefresher } from "@/components/domain/match/live-match-refresher";
 import { ScorecardSets } from "@/components/domain/match/set-panel";
-import { ShotReplays } from "@/components/domain/match/shot-replays";
+import { ShotVod } from "@/components/domain/match/shot-vod";
 import { findReplay, replayPath } from "@/lib/replay-store";
 import { ShareButton } from "@/components/ui/share-button";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
@@ -316,10 +316,13 @@ export default async function MatchPage({
             playerCodes={playerCodes}
           />
 
-          {!context.live && (replayPath(pstCode) || await findReplay(pstCode)) && (
-            <ShotReplays key={pstCode} code={pstCode} sets={analysed} />
+          {!context.live && (replayPath(pstCode) || await findReplay(pstCode)) ? (
+            <ShotVod key={pstCode} code={pstCode} sets={analysed}>
+              <ScorecardSets sets={analysed} live={false} />
+            </ShotVod>
+          ) : (
+            <ScorecardSets sets={analysed} live={context.live} />
           )}
-          <ScorecardSets sets={analysed} live={context.live} />
         </div>
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">

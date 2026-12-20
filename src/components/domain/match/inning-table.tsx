@@ -1,3 +1,4 @@
+import { TurnVideo } from "./shot-vod";
 import { cn } from "@/components/ui/primitives";
 import type { AnalysedSet } from "@/lib/match";
 
@@ -195,21 +196,23 @@ export function InningTable({
                       firstScored ? tone[0] : "font-normal text-muted-foreground",
                     )}
                   >
-                    {firstScored && turn ? (
-                      <>
-                        {turn.scored}
-                        {!showBreakdown && turn.twoPoint > 0 && (
-                          <sup
-                            className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
-                            title={`${turn.twoPoint} two-point bank shot${turn.twoPoint > 1 ? "s" : ""}`}
-                          >
-                            {turn.twoPoint > 1 ? `${turn.twoPoint}×2P` : "2P"}
-                          </sup>
-                        )}
-                      </>
-                    ) : (
-                      "—"
-                    )}
+                    <TurnVideo set={set} inning={inning} player={0}>
+                      {firstScored && turn ? (
+                        <>
+                          {turn.scored}
+                          {!showBreakdown && turn.twoPoint > 0 && (
+                            <sup
+                              className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
+                              title={`${turn.twoPoint} two-point bank shot${turn.twoPoint > 1 ? "s" : ""}`}
+                            >
+                              {turn.twoPoint > 1 ? `${turn.twoPoint}×2P` : "2P"}
+                            </sup>
+                          )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TurnVideo>
                   </td>
                   <td
                     className={cn(
@@ -246,21 +249,23 @@ export function InningTable({
                       secondScored ? tone[1] : "font-normal text-muted-foreground",
                     )}
                   >
-                    {secondScored && other ? (
-                      <>
-                        {other.scored}
-                        {!showBreakdown && other.twoPoint > 0 && (
-                          <sup
-                            className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
-                            title={`${other.twoPoint} two-point bank shot${other.twoPoint > 1 ? "s" : ""}`}
-                          >
-                            {other.twoPoint > 1 ? `${other.twoPoint}×2P` : "2P"}
-                          </sup>
-                        )}
-                      </>
-                    ) : (
-                      "—"
-                    )}
+                    <TurnVideo set={set} inning={inning} player={1}>
+                      {secondScored && other ? (
+                        <>
+                          {other.scored}
+                          {!showBreakdown && other.twoPoint > 0 && (
+                            <sup
+                              className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
+                              title={`${other.twoPoint} two-point bank shot${other.twoPoint > 1 ? "s" : ""}`}
+                            >
+                              {other.twoPoint > 1 ? `${other.twoPoint}×2P` : "2P"}
+                            </sup>
+                          )}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TurnVideo>
                   </td>
                   <td
                     className={cn(

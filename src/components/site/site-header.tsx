@@ -21,7 +21,6 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/", label: "Matches" },
   { href: "/live", label: "Live", live: true },
-  { href: "/replays", label: "Replays" },
   { href: "/tournaments", label: "Tournaments" },
   { href: "/schedule", label: "Schedule" },
   { href: "/players", label: "Players" },

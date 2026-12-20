@@ -134,3 +134,22 @@ export function checkedReplay(value: unknown, code: string, sets: AnalysedSet[])
     ? data.shootout : undefined;
   return shots.length || shootout ? { shots, shootout } : null;
 }
+
+// Keep tracking coordinates out of the scorecard download.
+export function vodIndex({ code, players, totals, shots }: {
+  code: string; players: string[]; totals: number[][]; shots: Shot[];
+}) {
+  return {
+    code, players, totals,
+    shots: shots.map(({ video, time, set, inning, player, shot, run, twos, total, before, after }) =>
+      ({ video, time, set, inning, player, shot, run, twos, total, before, after })),
+  };
+}
+
+export function shotVideoUrls({ video, time }: Shot) {
+  const start = Math.max(0, time - 2);
+  return {
+    embed: `https://www.youtube-nocookie.com/embed/${video}?start=${start}&autoplay=1&playsinline=1`,
+    watch: `https://www.youtube.com/watch?v=${video}&t=${start}s`,
+  };
+}
