@@ -34,6 +34,11 @@ function fixturePairKey(home: string, away: string): string {
   return [home.trim().toLowerCase(), away.trim().toLowerCase()].sort().join("::");
 }
 
+function fixtureNation(row: HomeFixtureRow, side: "home" | "away"): string | null {
+  const nation = side === "home" ? row.homeNation : row.awayNation;
+  return nation ?? (row.circuit === "DREAM" ? "KOR" : null);
+}
+
 function pickDefaultDayKey(days: HomeDaySlice[]): HomeDaySlice["key"] {
   const byKey = new Map(days.map((d) => [d.key, d]));
   if ((byKey.get("today")?.rows.length ?? 0) > 0) return "today";
@@ -106,7 +111,7 @@ export function HomeFixturesCard({
         continue;
       }
       const seen = new Set<string>();
-      for (const n of [row.homeNation, row.awayNation]) {
+      for (const n of [fixtureNation(row, "home"), fixtureNation(row, "away")]) {
         const code = normalizeNationCode(n);
         if (!code || seen.has(code)) continue;
         seen.add(code);
@@ -140,8 +145,8 @@ export function HomeFixturesCard({
         return false;
       }
       if (effectiveNation !== "ALL") {
-        const h = normalizeNationCode(row.homeNation);
-        const a = normalizeNationCode(row.awayNation);
+        const h = normalizeNationCode(fixtureNation(row, "home"));
+        const a = normalizeNationCode(fixtureNation(row, "away"));
         if (h !== effectiveNation && a !== effectiveNation) return false;
       }
       return true;
@@ -497,6 +502,10 @@ export function HomeFixturesCard({
                           !row.isPointsFormat && isFinal && row.homeScore === 2 && row.awayScore === 2;
                         const homeLabel = formatPlayerName(row.home);
                         const awayLabel = formatPlayerName(row.away);
+                        // The Dream Tour's upcoming feed omits flags, while its fixture detail
+                        // identifies these domestic draw players as Korean.
+                        const homeNation = fixtureNation(row, "home");
+                        const awayNation = fixtureNation(row, "away");
 
                         return (
                           <Link
@@ -549,7 +558,7 @@ export function HomeFixturesCard({
                                 >
                                   {homeLabel}
                                 </span>
-                                <i className={flagClass(row.homeNation)} aria-hidden="true" />
+                                {homeNation && <i className={flagClass(homeNation)} aria-hidden="true" />}
                               </div>
 
                               <div className="mono flex flex-col items-center justify-center gap-0.5">
@@ -611,7 +620,7 @@ export function HomeFixturesCard({
                               </div>
 
                               <div className="flex min-w-0 items-center justify-start gap-2 text-left">
-                                <i className={flagClass(row.awayNation)} aria-hidden="true" />
+                                {awayNation && <i className={flagClass(awayNation)} aria-hidden="true" />}
                                 <span
                                   title={awayLabel}
                                   className={`truncate text-[13.5px] ${
