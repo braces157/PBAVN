@@ -8,7 +8,13 @@ import { cache } from "react";
 import { getPlayer, getRanking, getSeasonLeaders, type RankingKind } from "./api";
 
 export * from "./seasons";
-export * from "./team-service";
+export {
+  getActiveTeamSeason,
+  getEventTeamFixtures,
+  getEventTeamRound,
+  getPlayerTeamClub,
+  getTeamBoard,
+} from "./team-service";
 export * from "./player-history";
 export * from "./circuit-ranks";
 export * from "./tour-labels";

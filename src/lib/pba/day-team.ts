@@ -3,7 +3,7 @@ import type { CalendarEvent } from "./calendar";
 import type { EventMatches } from "./day-cache";
 import type { DayMatch, MatchState } from "./matches-on-day";
 import type { TeamFixture } from "./team-matches";
-import { getEventTeamRound } from "./team-service";
+import { readEventTeamRound } from "./team-service";
 
 function fixtureState(fixture: TeamFixture, day: string, now: string): MatchState {
   if (fixture.played) return "final";
@@ -57,7 +57,7 @@ export async function teamLeagueMatches(
   now: string,
   fresh: boolean,
 ): Promise<EventMatches> {
-  const teamEvent = await getEventTeamRound(roundCode, event.season, fresh);
+  const teamEvent = await readEventTeamRound(roundCode, event.season, fresh);
   if (!teamEvent) return { matches: [], failed: true };
 
   const fixtures = await teamEvent.readFixtures();

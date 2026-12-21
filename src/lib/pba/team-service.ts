@@ -29,7 +29,7 @@ export const getTeamBoard = cache(
   },
 );
 
-export async function getEventTeamRound(matchCode: string, seasonCode: string, fresh = false) {
+export async function readEventTeamRound(matchCode: string, seasonCode: string, fresh = false) {
   const seasons = await getTeamLeagueSeasons(fresh ? 0 : undefined);
   const season = seasons.find(s => s.시즌코드 === seasonCode);
   if (!season) return null;
@@ -39,13 +39,18 @@ export async function getEventTeamRound(matchCode: string, seasonCode: string, f
   if (!round) return null;
 
   const ttl = round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL;
-  const readFixtures = () => readRoundFixtures(matchCode, round.라운드, fresh ? 0 : ttl);
   return {
     season,
     round,
-    readFixtures,
-    loadFixtures: async () => (await readFixtures()) ?? [],
+    readFixtures: () => readRoundFixtures(matchCode, round.라운드, fresh ? 0 : ttl),
   };
+}
+
+export async function getEventTeamRound(matchCode: string, seasonCode: string, fresh = false) {
+  const details = await readEventTeamRound(matchCode, seasonCode, fresh);
+  if (!details) return null;
+  const { season, round, readFixtures } = details;
+  return { season, round, loadFixtures: async () => (await readFixtures()) ?? [] };
 }
 
 /**
