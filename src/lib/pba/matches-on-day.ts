@@ -22,12 +22,8 @@
  *                 read twice — Korean for the day and the result, English for the
  *                 names — and the two join on the match code, never on a name.
  *
- * ## Why page one is enough
- *
- * Each bracket is served 20 rows to a page, newest first. A reader looking at a
- * day only needs the most recent 20 matches of each bracket, so page one is read
- * for depths 2–32 and the loop stops at the first page whose rows all predate the
- * day. A 128-draw's earliest rounds are days behind and are never fetched.
+ * Bracket pages arrive newest first. Stop once a page predates the target
+ * day or the draw has no more slots.
  *
  * ## The stamp is local time
  *
@@ -36,6 +32,7 @@
  * to the next day in a viewer's timezone.
  */
 
+import { bracketPageLimit, bracketSizesForLeague } from "./bracket";
 import { unstable_cache } from "next/cache";
 import { fetchDatedHtmlFragment, fetchHtmlFragment } from "./http";
 import { getTournamentDetail } from "./api";
@@ -56,18 +53,6 @@ import type { TeamFixture } from "./team-matches";
 /** A day that is over does not change; today is re-read within the minute. */
 const PAST_TTL = 600;
 const TODAY_TTL = 60;
-
-/** Bracket depths read per circuit: LPBA qualifying uses 256 (`Q`), Dream Tour uses 256/512. */
-const PBA_DEPTHS = [2, 4, 8, 16, 32, 64, 128] as const;
-const LPBA_DEPTHS = [2, 4, 8, 16, 32, 64, 128, 256] as const;
-const ALL_DEPTHS = [2, 4, 8, 16, 32, 64, 128, 256, 512] as const;
-
-function depthsForLeague(league: string | null | undefined): readonly number[] {
-  const upper = (league ?? "").toUpperCase();
-  if (upper === "PBA1") return PBA_DEPTHS;
-  if (upper === "LPBA1") return LPBA_DEPTHS;
-  return ALL_DEPTHS;
-}
 
 export type MatchState = "final" | "live" | "next";
 
@@ -218,7 +203,7 @@ function writeParsedCache(key: string, value: unknown, ttlSeconds: number): void
 
 /** The Latin names for a bracket across `1..pages`, keyed by match code. */
 async function englishNames(tourCode: string, depth: number, revalidate: number, pages: number) {
-  const pageCount = Math.max(1, Math.min(8, pages));
+  const pageCount = pages;
   const memKey = `en:${tourCode}:${depth}:${revalidate}:p${pageCount}`;
   const hot = readParsedCache<[string, string[]][]>(memKey);
   if (hot) return { names: new Map<string, string[]>(hot), reachable: true };
@@ -270,7 +255,7 @@ async function datedRows(tourCode: string, depth: number, revalidate: number, da
   const load = async (code: string, bracketDepth: number, ttl: number, targetDay: string) => {
     const rows: DatedMatch[] = [];
     let pagesRead = 0;
-    for (let page = 1; page <= 8; page++) {
+    for (let page = 1; page <= bracketPageLimit(bracketDepth); page++) {
       const html = await fetchDatedHtmlFragment(
         `/mob/contest_new/code_behind/contest_result_sur.asp?TourCode=${encodeURIComponent(code)}&iBLCode=${bracketDepth}&iPage=${page}&txt_Search=`,
         { revalidate: ttl, timeoutMs: 12_000, allowEmpty: true },
@@ -492,7 +477,7 @@ async function tourMatches(event: CalendarEvent, day: string, now: string, fresh
   //   1. ended bracket rows (`contest_result_sur.asp`) for recorded results
   //   2. live tables (`live_info.asp`) when looking at today
   //   3. scheduled fixtures (`next_game_new2.asp`) for today and upcoming days
-  const depths = depthsForLeague(event.league);
+  const depths = [...bracketSizesForLeague(event.league)].reverse();
   const [perDepth, liveResult, upcomingResult] = await Promise.all([
     Promise.all(
       depths.map(async (depth) => {

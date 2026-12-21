@@ -398,3 +398,34 @@ test("a fresh poll links the broadcast and uses the card's player code from one 
   assert.equal(match.sides[0].nation, undefined);
   assert.equal(reads, 1);
 });
+
+const historicalDay = "2024-06-12";
+const historicalEvent = { id: "21", season: "2024", start: new Date(2024, 5, 12), league: "PBA2" };
+
+test("event and day boards include both languages through page 13 of a 512-player draw", async () => {
+  const page = async path => {
+    const search = new URL(path, "https://app.pbatour.org").searchParams;
+    if (search.get("iBLCode") !== "512") return "[]";
+    const offset = 20 * (Number(search.get("iPage")) - 1);
+    assert.ok(offset < 256);
+    return JSON.stringify(Array.from({ length: Math.min(20, 256 - offset) }, (_, i) => {
+      const id = String(offset + i + 1);
+      return {
+        pstCode: id, matchNo: id, bracketSize: 512, day: historicalDay,
+        at: historicalDay + " 10:00", sides: [{ name: "Home " + id, won: true }, { name: "Away " + id }],
+      };
+    }));
+  };
+  const mocks = {
+    "./http": { fetchDatedHtmlFragment: page, fetchHtmlFragment: page },
+    "./api": { getTournamentDetail: async () => ({ MATCH_CODE: "123" }) },
+    "./sports-store": { sportsRows: (_kind, _scope, _ttl, load) => load(true) },
+    "./bracket-parse": { ...loadPba("bracket-parse"), parseBracketRows: JSON.parse, mergeDatedBracketRows: en => en },
+    "./bracket-dated-parse": { parseDatedBracketRows: JSON.parse },
+  };
+  const event = await loadPba("bracket", mocks).getEventMatches("123", { settled: true });
+  const board = await loadPba("matches-on-day", mocks).getDayBoard(historicalDay, [historicalEvent]);
+  assert.deepEqual([event.length, board.matches.length], [256, 256]);
+  assert.equal(board.partial, false);
+  assert.equal(board.matches.find(m => m.pstCode === "256").home, "Home 256");
+});
