@@ -544,4 +544,60 @@ await routeCheck("upcoming never publishes a superseded generation or a prior KS
   assert.equal(cache(await midnight), "no-store");
 });
 
+await routeCheck("search rejects incomplete directories inside persistent cache and retries after fallback", async () => {
+  const env = { PBA_OFFLINE: "1" };
+  const player = { MemCode: "M1", PlayerNameEN: "Ranked", LeagueCode: "PBA1" };
+  let mode = "empty";
+  let attempts = 0;
+  const published = [];
+  const get = loadRoute("search-index", {
+    "@/lib/background": { keepAlive: () => {} },
+    "next/cache": {
+      unstable_cache(load, keys, options) {
+        assert.equal(options.revalidate, 3600);
+        return async () => {
+          attempts++;
+          const rows = await load();
+          published.push(rows);
+          return rows;
+        };
+      },
+    },
+    "@/lib/pba/api": {
+      refreshDirectoryAfterResponse() {},
+      async getPlayerDirectory() {
+        if (mode === "empty") return [];
+        if (mode === "invalid") return [player, {}];
+        if (mode === "failed") failures.recordFailure("player directory");
+        if (mode === "thrown") throw new Error("unavailable");
+        return [player];
+      },
+      getRanking: async () => [{ MemCode: "M1", Rank: 7 }],
+    },
+    "@/lib/pba/service": { getCurrentSeason: async () => ({ SeasonCode: "2026" }) },
+    "@/lib/pba/sports-sync": { refreshSportsAfterResponse() {} },
+    "@/lib/pba/data/player-codes.json": { default: { Local: "M2" } },
+    "@/lib/pba/data/player-names.json": { default: { Local: "Local" } },
+    "@/lib/umb/player-index": { getUmbPlayerIndex: () => [] },
+    "@/lib/umb/player-bridge": {},
+  }, { process: { env } });
+  assert.match(cache(await get()), /s-maxage=30\b/);
+  assert.equal(attempts, 0);
+  env.PBA_OFFLINE = "0";
+  for (mode of ["empty", "invalid", "failed", "thrown"]) {
+    const fallback = await get();
+    assert.match(cache(fallback), /s-maxage=30\b/);
+    assert.equal((await fallback.json()).rows[0].c, "M2");
+    assert.deepEqual(published, []);
+  }
+  mode = "ok";
+  const response = await get();
+  assert.match(cache(response), /s-maxage=3600\b/);
+  const body = await response.json();
+  assert.equal(body.rows[0].r, 7);
+  assert.deepEqual(published, [body.rows]);
+  assert.deepEqual(await (await get()).json(), body);
+  assert.equal(attempts, 5);
+});
+
 console.log(`\n${passed}/${passed} security & regression checks passed`);
