@@ -1,51 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Clock, Radio, Star } from "lucide-react";
 import { flagClass, normalizeNationCode } from "@/lib/flag";
-import { formatPlayerName, formatRoundLabel, isQualifyingRound } from "@/lib/format";
+import { formatPlayerName } from "@/lib/format";
 import { useFollowing } from "@/lib/following";
 import { useLocale, useTimeMode } from "@/lib/prefs";
 import { KickoffTime } from "@/components/site/kickoff-time";
 import { Button } from "@/components/ui/button";
 import { circuitTone } from "@/lib/circuit-tone";
-import type { HomeCircuit, HomeDaySlice, HomeFixtureRow } from "./home-types";
+import type { HomeDaySlice, HomeFixtureRow } from "./home-types";
 
-type CircuitFilter = "ALL" | "PBA" | "LPBA" | "TEAM" | "FOLLOWING";
-
-function roundPriority(round: string): number {
-  const r = formatRoundLabel(round).toLowerCase();
-  if (r === "final") return 0;
-  if (r === "semi-final") return 1;
-  if (r === "quarter-final") return 2;
-  if (r.includes("16")) return 3;
-  if (r.includes("32")) return 4;
-  if (r.includes("64")) return 5;
-  if (r.includes("128")) return 6;
-  if (r.includes("256")) return 7;
-  if (r.includes("512")) return 8;
-  if (r.includes("team") || r.startsWith("round ")) return 9;
-  if (isQualifyingRound(r)) return 20;
-  return 10;
-}
-
-function fixturePairKey(home: string, away: string): string {
-  return [home.trim().toLowerCase(), away.trim().toLowerCase()].sort().join("::");
-}
-
-function fixtureNation(row: HomeFixtureRow, side: "home" | "away"): string | null {
-  const nation = side === "home" ? row.homeNation : row.awayNation;
-  return nation ?? (row.circuit === "DREAM" ? "KOR" : null);
-}
-
-function pickDefaultDayKey(days: HomeDaySlice[]): HomeDaySlice["key"] {
-  const byKey = new Map(days.map((d) => [d.key, d]));
-  if ((byKey.get("today")?.rows.length ?? 0) > 0) return "today";
-  if ((byKey.get("tomorrow")?.rows.length ?? 0) > 0) return "tomorrow";
-  if ((byKey.get("yesterday")?.rows.length ?? 0) > 0) return "yesterday";
-  return "today";
-}
+import { fixtureNation, followsFixture, groupFixtures, pickDefaultDayKey, type CircuitFilter } from "./home-fixture-model";
 
 export function HomeFixturesCard({
   days,
@@ -72,18 +39,10 @@ export function HomeFixturesCard({
   const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
   const { t } = useLocale();
 
-  const followedCodes = useMemo(() => new Set(followedPlayers.map((p) => p.code)), [followedPlayers]);
-  const followedNames = useMemo(
-    () => new Set(followedPlayers.map((p) => p.name.trim().toLowerCase())),
+  const matchesFollowed = useCallback(
+    (row: HomeFixtureRow) => followsFixture(row, followedPlayers),
     [followedPlayers],
   );
-  const matchesFollowed = (row: HomeFixtureRow) =>
-    Boolean(
-      (row.homeMemCode && followedCodes.has(row.homeMemCode)) ||
-        (row.awayMemCode && followedCodes.has(row.awayMemCode)) ||
-        followedNames.has(row.home.trim().toLowerCase()) ||
-        followedNames.has(row.away.trim().toLowerCase()),
-    );
 
   const todayCount = days.find((d) => d.key === "today")?.rows.length ?? 0;
   // If the user hasn't manually switched tabs and live matches just appeared today, surface Today.
@@ -95,11 +54,10 @@ export function HomeFixturesCard({
     [days, effectiveDayKey],
   );
 
-  const isShownInHero = (row: HomeFixtureRow): boolean => {
-    if (row.state !== "live" || !heroLiveKeys || heroLiveKeys.size === 0) return false;
-    if (row.pstCode && heroLiveKeys.has(`pst:${row.pstCode}`)) return true;
-    return heroLiveKeys.has(`pair:${fixturePairKey(row.home, row.away)}`);
-  };
+  const isShownInHero = useCallback(
+    (row: HomeFixtureRow) => row.state === "live" && heroLiveKeys?.has(row.key),
+    [heroLiveKeys],
+  );
 
   const activeNations = useMemo(() => {
     const counts = new Map<string, number>();
@@ -125,8 +83,7 @@ export function HomeFixturesCard({
         return b[1] - a[1] || a[0].localeCompare(b[0]);
       })
       .slice(0, 7);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDay, circuit, liveOnly, followedCodes, followedNames]);
+  }, [activeDay, circuit, liveOnly, matchesFollowed]);
 
   const effectiveNation =
     nation === "ALL" || activeNations.some(([code]) => code === nation) ? nation : "ALL";
@@ -151,8 +108,7 @@ export function HomeFixturesCard({
       }
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDay, circuit, liveOnly, effectiveNation, effectiveDayKey, heroLiveKeys, followedCodes, followedNames]);
+  }, [activeDay, circuit, liveOnly, effectiveNation, effectiveDayKey, isShownInHero, matchesFollowed]);
 
   const circuitCounts = useMemo(() => {
     const counts = { PBA: 0, LPBA: 0, TEAM: 0, FOLLOWING: 0 };
@@ -164,8 +120,7 @@ export function HomeFixturesCard({
       if (matchesFollowed(row)) counts.FOLLOWING += 1;
     }
     return counts;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeDay, liveOnly, followedCodes, followedNames]);
+  }, [activeDay, liveOnly, matchesFollowed]);
 
   // Suggest other days that actually have matches when the active view is empty.
   const alternateDays = useMemo(() => {
@@ -195,45 +150,7 @@ export function HomeFixturesCard({
     [activeDay],
   );
 
-  const groupedFixtures = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        key: string;
-        circuit: HomeCircuit;
-        circuitLabel: string;
-        roundLabel: string;
-        isQualifying: boolean;
-        isPointsFormat: boolean;
-        priority: number;
-        rows: HomeFixtureRow[];
-      }
-    >();
-
-    for (const row of filteredFixtures) {
-      const roundLabel = formatRoundLabel(row.round);
-      const key = `${row.circuitLabel}::${roundLabel}`;
-      let group = groups.get(key);
-      if (!group) {
-        group = {
-          key,
-          circuit: row.circuit,
-          circuitLabel: row.circuitLabel,
-          roundLabel,
-          isQualifying: isQualifyingRound(roundLabel),
-          isPointsFormat: Boolean(row.isPointsFormat),
-          priority: roundPriority(roundLabel),
-          rows: [],
-        };
-        groups.set(key, group);
-      } else if (row.isPointsFormat) {
-        group.isPointsFormat = true;
-      }
-      group.rows.push(row);
-    }
-
-    return [...groups.values()].sort((a, b) => a.priority - b.priority || b.rows.length - a.rows.length);
-  }, [filteredFixtures]);
+  const groupedFixtures = useMemo(() => groupFixtures(filteredFixtures), [filteredFixtures]);
 
   const hasMainDrawGroup = groupedFixtures.some((g) => !g.isQualifying);
   const deduplicatedHeroCount =
@@ -372,11 +289,8 @@ export function HomeFixturesCard({
             variant={liveOnly ? "destructive" : "outline"}
             size="sm"
             onClick={() => {
-              setLiveOnly((v) => {
-                const next = !v;
-                if (next) onRequestLiveRefresh?.();
-                return next;
-              });
+              setLiveOnly(!liveOnly);
+              if (!liveOnly) onRequestLiveRefresh?.();
             }}
             aria-pressed={liveOnly}
             className="h-auto min-h-[38px] gap-1.5 px-2.5 text-xs sm:min-h-[32px]"

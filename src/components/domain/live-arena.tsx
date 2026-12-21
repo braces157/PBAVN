@@ -28,6 +28,7 @@ import {
   subscribeLiveRefreshing,
 } from "@/lib/live-client";
 import { formatPlayerName } from "@/lib/format";
+import { matchesPlayer } from "./player-identity-match";
 import { useFollowing } from "@/lib/following";
 import { formatKickoffDisplay, playScoreChime, useLocale, useTimeMode } from "@/lib/prefs";
 import { RollingNumber } from "@/components/ui/rolling-number";
@@ -173,12 +174,6 @@ export function LiveArena({
   const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
   const { t } = useLocale();
 
-  const followedCodes = useMemo(() => new Set(followedPlayers.map((p) => p.code)), [followedPlayers]);
-  const followedNames = useMemo(
-    () => new Set(followedPlayers.map((p) => p.name.trim().toLowerCase())),
-    [followedPlayers],
-  );
-
   const refresh = useCallback(async (fresh = false) => {
     if (fresh) setManualRefreshTick((n) => n + 1);
     await fetchSharedLiveFeed({ force: true, fresh });
@@ -252,14 +247,10 @@ export function LiveArena({
   const allMatches = feed.matches;
   const matches = useMemo(() => {
     if (!followingOnly || followedPlayers.length === 0) return allMatches;
-    return allMatches.filter((m) =>
-      m.sides.some(
-        (s) =>
-          (s.memCode && followedCodes.has(s.memCode)) ||
-          followedNames.has(s.name.trim().toLowerCase()),
-      ),
+    return allMatches.filter((match) =>
+      match.sides.some((side) => followedPlayers.some((player) => matchesPlayer(player, side))),
     );
-  }, [allMatches, followingOnly, followedPlayers.length, followedCodes, followedNames]);
+  }, [allMatches, followingOnly, followedPlayers]);
 
   // Chime gently when a point or set changes on any active table while sound alerts are on.
   useEffect(() => {
