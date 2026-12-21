@@ -91,12 +91,6 @@ export function LiveChip({ label = "Live" }: { label?: string }) {
   );
 }
 
-export function StatusPill({ status }: { status: "live" | "upcoming" | "completed" }) {
-  if (status === "live") return <LiveChip />;
-  if (status === "upcoming") return <Chip tone="amber">Upcoming</Chip>;
-  return <Chip tone="neutral">Final</Chip>;
-}
-
 export function RankBadge({ rank, size = "md" }: { rank: number; size?: "sm" | "md" }) {
   const top3 = rank > 0 && rank <= 3;
   return (
@@ -311,10 +305,6 @@ export function TabLinks({
   );
 }
 
-export function Rule({ className }: { className?: string }) {
-  return <div className={cn("h-px w-full bg-border", className)} />;
-}
-
 export function KeyValue({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-0">
@@ -413,18 +403,5 @@ export function TabStrip({
         </Link>
       ))}
     </nav>
-  );
-}
-
-export function CountTag({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "mono inline-block rounded-md border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground",
-        className,
-      )}
-    >
-      {children}
-    </span>
   );
 }

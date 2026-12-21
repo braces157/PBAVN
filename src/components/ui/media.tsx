@@ -46,28 +46,6 @@ export function InitialsPlate({
   );
 }
 
-export function EventLogo({
-  src,
-  name,
-  className,
-}: {
-  src?: string | null;
-  name: string;
-  className?: string;
-}) {
-  if (!src) return null;
-  return (
-    <span className={cn("inline-grid place-items-center", className)}>
-      <SafeImage
-        src={src}
-        alt={name}
-        className="max-h-full max-w-full object-contain"
-        fallback={<span />}
-      />
-    </span>
-  );
-}
-
 const CREST_SIZES = {
   sm: "h-9 w-9 text-[10px]",
   md: "h-11 w-11 text-xs",
@@ -164,12 +142,6 @@ const COUNTRIES: Record<string, string> = {
   CAM: "Cambodia", KHM: "Cambodia", KH: "Cambodia",
   CHN: "China", CN: "China",
 };
-
-export function NationFlag({ code }: { code: string | null | undefined }) {
-  const trimmed = (code || "").trim().toUpperCase();
-  if (!trimmed || trimmed === "—") return null;
-  return <i className={flagClass(trimmed)} title={COUNTRIES[trimmed] ?? trimmed} aria-hidden="true" />;
-}
 
 export function NationPlate({ code, dark = false }: { code: string; dark?: boolean }) {
   const trimmed = (code || "").trim().toUpperCase();
