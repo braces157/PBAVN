@@ -10,21 +10,21 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid query" }, { status: 400 });
   }
 
-  const gameNoParam = searchParams.get("gameNo")?.trim() ?? "";
+  const gameNoParam = searchParams.get("gameNo");
   const requestedFresh = searchParams.get("fresh") === "1";
 
-  if (gameNoParam) {
-    if (!/^\d{1,8}$/.test(gameNoParam)) {
+  if (gameNoParam !== null) {
+    if (!/^\d{1,8}$/.test(gameNoParam) || Number(gameNoParam) <= 0) {
       return NextResponse.json({ error: "Invalid gameNo parameter" }, { status: 400 });
     }
-    const gameNo = Number.parseInt(gameNoParam, 10);
+    const gameNo = Number(gameNoParam);
     const fresh = requestedFresh && allowFreshBypass(`umb-game:${gameNo}`, 5_000);
     const data = await getUmbTournamentMatches(gameNo, { fresh });
-    const isPlaying = data.tournament?.status.toUpperCase() === "PLAYING";
+    const finished = data.tournament?.status.toUpperCase() === "FINISHED";
     return NextResponse.json(data, {
       headers: {
         "Cache-Control":
-          !requestedFresh && data.reachable && !isPlaying
+          !requestedFresh && data.reachable && finished
             ? "public, max-age=0, s-maxage=300, stale-while-revalidate=3600"
             : "no-store",
       },
@@ -32,7 +32,8 @@ export async function GET(request: Request) {
   }
 
   const statusFilter = searchParams.get("status")?.trim().toUpperCase() ?? "";
-  const data = await getUmbTournaments();
+  const fresh = requestedFresh && allowFreshBypass("umb-catalog", 5_000);
+  const data = await getUmbTournaments({ fresh });
   const tournaments =
     statusFilter === "PLAYING" || statusFilter === "FINISHED"
       ? data.tournaments.filter((t) => t.status.toUpperCase() === statusFilter)
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
     { reachable: data.reachable, tournaments },
     {
       headers: {
-        "Cache-Control": data.reachable
+        "Cache-Control": !requestedFresh && data.reachable
           ? "public, max-age=0, s-maxage=120, stale-while-revalidate=300"
           : "no-store",
       },

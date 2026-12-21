@@ -417,4 +417,58 @@ await routeCheck("mobile validates shared IDs, comparisons, query shape and posi
   assert.equal((await get(request(), context({ topic: "world-schedule" }))).status, 200);
 });
 
+await routeCheck("UMB records need a terminal result for archive caching, even with innings", async () => {
+  const calls = [];
+  const record = { sets: [{ innings: [{}] }], players: [{ result: "NONE" }] };
+  const get = loadRoute("umb/match/[matchNo]", {
+    "@/lib/umb/service": {
+      getUmbMatchRecord(no, options) {
+        calls.push(options);
+        return { reachable: true, record };
+      },
+    },
+  });
+  const match = context({ matchNo: "42" });
+  assert.equal((await get(request(), context({ matchNo: "0" }))).status, 400);
+  const live = await get(request(), match);
+  assert.equal(cache(live), "no-store");
+  assert.equal(calls[0].shortCache, true);
+  for (const result of ["WIN", "DRAW"]) {
+    record.players[0].result = result;
+    assert.match(cache(await get(request(), match)), /s-maxage=1800\b/);
+  }
+  for (const fresh of [true, false]) {
+    assert.equal(cache(await get(request("fresh=1"), match)), "no-store");
+    assert.deepEqual(calls.at(-1), { fresh, shortCache: true });
+  }
+});
+
+await routeCheck("UMB games require positive IDs, explicit FINISHED and throttled catalog refresh", async () => {
+  let tournament = null;
+  const calls = [];
+  const get = loadRoute("umb/games", {
+    "@/lib/umb/service": {
+      getUmbTournamentMatches() { calls.push("game"); return { reachable: true, tournament }; },
+      getUmbTournaments(options) { calls.push(options); return { reachable: true, tournaments: [] }; },
+    },
+  });
+  for (const id of ["0", "000", "-1", "", "12x", "123456789"]) {
+    assert.equal((await get(request("gameNo=" + id))).status, 400);
+  }
+  assert.deepEqual(calls, []);
+  for (const status of [null, "PLAYING", "UPCOMING", "UNKNOWN"]) {
+    tournament = status && { status };
+    assert.equal(cache(await get(request("gameNo=1"))), "no-store");
+  }
+  tournament = { status: "FINISHED" };
+  assert.match(cache(await get(request("gameNo=1"))), /s-maxage=300\b/);
+  assert.equal(cache(await get(request("gameNo=1&fresh=1"))), "no-store");
+  for (const fresh of [true, false]) {
+    const response = await get(request("fresh=1&status=" + (fresh ? "PLAYING" : "FINISHED")));
+    assert.equal(cache(response), "no-store");
+    assert.deepEqual(calls.at(-1), { fresh });
+  }
+  assert.match(cache(await get(request())), /s-maxage=120\b/);
+});
+
 console.log(`\n${passed}/${passed} security & regression checks passed`);
