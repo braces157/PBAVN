@@ -12,6 +12,7 @@ import {
 import {
   parseScheduleParams, serializeScheduleParams, resultLabel,
 } from "../src/components/domain/umb/umb-schedule-params.ts";
+import { drawForGame } from "../src/components/domain/umb/umb-schedule-model.ts";
 import { setProgress } from "../src/components/domain/umb/umb-match-presentation.ts";
 
 const seeds = [{ playerNo: 10 }, { playerNo: 20 }];
@@ -131,4 +132,14 @@ test("each set carries a blank final turn forward without counting an extra turn
     values: [2, 5], runs: [2, 3], score: 5, highRun: 3, average: 2.5,
   });
   assert.equal(setProgress([{ players: [{ addScore: 1, sumScore: 1 }] }], 0).score, 1);
+});
+
+test("tournament, rows and crossover links move as a unit, including an empty draw", () => {
+  const draw = { selectedTournament: { gameNo: 7 }, matches: [{ gameNo: 7 }], pbaCodeByPlayerKey: { a: "A" } };
+  assert.equal(drawForGame(7, draw), draw);
+  assert.equal(drawForGame(8, draw), null);
+  assert.equal(drawForGame(8, null), null);
+  assert.equal(drawForGame(8, { ...draw, selectedTournament: { gameNo: 8 } }), null);
+  const empty = { selectedTournament: { gameNo: 8 }, matches: [], pbaCodeByPlayerKey: {} };
+  assert.equal(drawForGame(8, empty), empty);
 });

@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useUmbScheduleUrl } from "./use-umb-schedule-url";
+import { useUmbScheduleData, type ScheduleProps } from "./use-umb-schedule-data";
+import { GAME_NO_RE, resultLabel } from "./umb-schedule-params";
+import { alignPlayers } from "./umb-match-identity";
+import { UmbDegradedBanner } from "./umb-subnav";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Calendar,
@@ -20,11 +24,9 @@ import {
   X,
 } from "lucide-react";
 import type {
-  UmbLiveFeed,
   UmbLiveTable,
   UmbMatch,
   UmbMatchPlayer,
-  UmbTournament,
 } from "@/lib/umb/types";
 import { Card } from "@/components/ui/card";
 import { Chip, EmptyState, LiveChip, cn } from "@/components/ui/primitives";
@@ -58,30 +60,10 @@ import {
   type UmbTzMode,
 } from "./umb-format";
 
-export type ScheduleViewMode = "chronological" | "players";
+export type { ScheduleViewMode } from "./umb-schedule-params";
 
 const PINNED_COUNTRIES = ["VN", "KR"] as const;
 const MAX_QUICK_SECONDARY = 10;
-const GAME_NO_RE = /^\d{1,6}$/;
-const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseScheduleParams(sp: URLSearchParams, defaultGameNo: number | null) {
-  const rawCountry = sp.get("country");
-  const normCountry = rawCountry ? umbFlagCode(rawCountry) : "";
-  const country = normCountry && /^[A-Z]{2}$/.test(normCountry) ? normCountry : "ALL";
-  const viewMode: ScheduleViewMode = sp.get("view") === "players" ? "players" : "chronological";
-  const rawDay = sp.get("day");
-  const selectedDay =
-    rawDay === "all"
-      ? "all"
-      : rawDay && ISO_DAY_RE.test(rawDay)
-        ? rawDay
-        : "auto";
-  const rawGameNo = sp.get("gameNo");
-  const gameNo =
-    rawGameNo && GAME_NO_RE.test(rawGameNo) ? Number(rawGameNo) : defaultGameNo;
-  return { country, viewMode, selectedDay, gameNo };
-}
 
 interface PlayerScheduleGroup {
   key: string;
@@ -94,183 +76,30 @@ interface PlayerScheduleGroup {
     match: UmbMatch;
     self: UmbMatchPlayer;
     opponent: UmbMatchPlayer | null;
-    zonedDay: string;
   }>;
 }
 
-export function UmbScheduleView({
-  defaultTournament,
-  tournaments,
-  defaultMatches,
-  pbaCodeByPlayerKey,
-}: {
-  defaultTournament: UmbTournament | null;
-  tournaments: UmbTournament[];
-  defaultMatches: UmbMatch[];
-  pbaCodeByPlayerKey: Record<string, string>;
-}) {
-  const searchParams = useSearchParams();
-  const defaultGameNo = defaultTournament?.gameNo ?? null;
-  const parsedInitial = parseScheduleParams(searchParams, defaultGameNo);
-
-  const [selectedGameNo, setSelectedGameNo] = useState<number | null>(parsedInitial.gameNo);
-  const [selectedTournament, setSelectedTournament] = useState<UmbTournament | null>(
-    () =>
-      (parsedInitial.gameNo !== null
-        ? tournaments.find((t) => t.gameNo === parsedInitial.gameNo)
-        : null) ?? defaultTournament,
-  );
-  const [matches, setMatches] = useState<UmbMatch[]>(defaultMatches);
-  const [loadingTournament, setLoadingTournament] = useState<boolean>(
-    parsedInitial.gameNo !== null && parsedInitial.gameNo !== defaultGameNo,
-  );
-  const [liveTables, setLiveTables] = useState<UmbLiveTable[]>([]);
+export function UmbScheduleView(props: ScheduleProps) {
+  const { tournaments } = props;
+  const {
+    selectedGameNo, setSelectedGameNo, country, setCountry, viewMode, setViewMode,
+    selectedDay, setSelectedDay,
+  } = useUmbScheduleUrl(props.defaultDraw.selectedTournament?.gameNo ?? null);
+  const {
+    selectedTournament, matches, pbaCodeByPlayerKey, loadingTournament, liveTables, header, failed,
+  } = useUmbScheduleData(selectedGameNo, props);
 
   const venueTimeZone = selectedTournament?.venueTimeZone ?? null;
   const { mode, setMode, hydrated, targetTimeZone } = useUmbTzMode(venueTimeZone);
 
-  const [country, setCountry] = useState<string>(parsedInitial.country);
-  const [viewMode, setViewMode] = useState<ScheduleViewMode>(parsedInitial.viewMode);
-  const [selectedDay, setSelectedDay] = useState<string>(parsedInitial.selectedDay);
   const [query, setQuery] = useState<string>("");
   const [nowMs, setNowMs] = useState<number | null>(null);
-
-  const searchKey = searchParams.toString();
-  const prevSearchKeyRef = useRef(searchKey);
-  useEffect(() => {
-    if (prevSearchKeyRef.current === searchKey) return;
-    prevSearchKeyRef.current = searchKey;
-    const next = parseScheduleParams(searchParams, defaultGameNo);
-    setCountry(next.country);
-    setViewMode(next.viewMode);
-    setSelectedDay(next.selectedDay);
-    setSelectedGameNo(next.gameNo);
-  }, [searchKey, searchParams, defaultGameNo]);
-
-  // Fetch non-default tournament schedules client-side so /umb/schedule stays static ISR.
-  useEffect(() => {
-    if (selectedGameNo === null || selectedGameNo === defaultGameNo) {
-      setSelectedTournament(defaultTournament);
-      setMatches(defaultMatches);
-      setLoadingTournament(false);
-      return;
-    }
-
-    const fromCatalog = tournaments.find((t) => t.gameNo === selectedGameNo) ?? null;
-    if (fromCatalog) setSelectedTournament(fromCatalog);
-
-    const controller = new AbortController();
-    setLoadingTournament(true);
-    fetch(`/api/umb/games?gameNo=${encodeURIComponent(String(selectedGameNo))}`, {
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { tournament?: UmbTournament | null; matches?: UmbMatch[] } | null) => {
-        if (controller.signal.aborted || !data) return;
-        if (data.tournament) setSelectedTournament(data.tournament);
-        if (Array.isArray(data.matches)) setMatches(data.matches);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setLoadingTournament(false);
-      });
-
-    return () => controller.abort();
-  }, [selectedGameNo, defaultGameNo, defaultTournament, defaultMatches, tournaments]);
-
-  // Non-blocking Cuesco live table overlay + fresh schedule sync when viewing an active live tournament.
-  const viewingLiveTournament = Boolean(selectedTournament && isTournamentLive(selectedTournament));
-  const activeTournamentGameNo = selectedTournament?.gameNo ?? null;
-  useEffect(() => {
-    if (!viewingLiveTournament) {
-      setLiveTables([]);
-      return;
-    }
-    let cancelled = false;
-    const pullLive = async (fresh = false) => {
-      try {
-        const res = await fetch(
-          fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll",
-          { cache: "no-store" },
-        );
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as Partial<UmbLiveFeed>;
-        if (!cancelled && Array.isArray(data.tables)) {
-          setLiveTables(data.tables);
-        }
-      } catch {
-        // Non-fatal: schedule remains fully usable without live table badges.
-      }
-    };
-    const pullScheduleMatches = async () => {
-      if (!activeTournamentGameNo) return;
-      try {
-        const res = await fetch(
-          `/api/umb/games?gameNo=${encodeURIComponent(String(activeTournamentGameNo))}&fresh=1`,
-          { cache: "no-store" },
-        );
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { matches?: UmbMatch[] };
-        if (!cancelled && Array.isArray(data.matches) && data.matches.length > 0) {
-          setMatches(data.matches);
-        }
-      } catch {
-        // Non-fatal
-      }
-    };
-    void pullLive(false);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void pullLive(true);
-        void pullScheduleMatches();
-      }
-    };
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) {
-        void pullLive(true);
-        void pullScheduleMatches();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pageshow", onPageShow);
-
-    const timer = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      void pullLive(false);
-    }, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pageshow", onPageShow);
-    };
-  }, [viewingLiveTournament, activeTournamentGameNo]);
 
   useEffect(() => {
     setNowMs(Date.now());
     const tick = setInterval(() => setNowMs(Date.now()), 30_000);
     return () => clearInterval(tick);
   }, []);
-
-  // Keep browser URL cleanly synced when tournament, country, view, or explicit day changes.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams();
-    if (selectedGameNo !== null && selectedGameNo !== defaultGameNo) {
-      params.set("gameNo", String(selectedGameNo));
-    }
-    if (country && country !== "ALL") params.set("country", country);
-    if (viewMode !== "chronological") params.set("view", viewMode);
-    if (selectedDay && selectedDay !== "auto" && selectedDay !== "all") {
-      params.set("day", selectedDay);
-    }
-    const qs = params.toString();
-    const targetUrl = qs ? `/umb/schedule?${qs}` : "/umb/schedule";
-    if (window.location.pathname + window.location.search !== targetUrl) {
-      prevSearchKeyRef.current = qs;
-      window.history.replaceState(null, "", targetUrl);
-    }
-  }, [selectedGameNo, defaultGameNo, country, viewMode, selectedDay]);
 
   // Index active (truly playing/paused) live tables by SOOP matchNo for real-time overlay.
   const activeTableByMatchNo = useMemo(() => {
@@ -284,7 +113,8 @@ export function UmbScheduleView({
 
   // Compute reference Today/Tomorrow/Yesterday ISO days in the active timezone.
   const zonedToday = useMemo(() => {
-    const ref = nowMs ? new Date(nowMs) : new Date();
+    if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
+    const ref = new Date(nowMs);
     const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
     return {
       today,
@@ -310,7 +140,6 @@ export function UmbScheduleView({
   // Count matches per ISO-2 country across the tournament (each match counted once per country).
   const countryStats = useMemo(() => {
     const matchCounts = new Map<string, number>();
-    const playerSets = new Map<string, Set<string>>();
     for (const m of matches) {
       const seenInMatch = new Set<string>();
       for (const p of m.players) {
@@ -321,19 +150,13 @@ export function UmbScheduleView({
           seenInMatch.add(iso2);
           matchCounts.set(iso2, (matchCounts.get(iso2) ?? 0) + 1);
         }
-        let set = playerSets.get(iso2);
-        if (!set) {
-          set = new Set<string>();
-          playerSets.set(iso2, set);
-        }
-        set.add(umbPlayerLookupKey(p));
       }
     }
     const sorted = [...matchCounts.entries()].sort((a, b) => {
       if (b[1] !== a[1]) return b[1] - a[1];
       return a[0].localeCompare(b[0]);
     });
-    return { matchCounts, playerSets, sorted };
+    return { matchCounts, sorted };
   }, [matches]);
 
   const secondaryCountries = useMemo(
@@ -456,7 +279,6 @@ export function UmbScheduleView({
     const q = query.trim().toLowerCase();
 
     for (const m of visibleMatches) {
-      const zonedDay = matchDayByNo.get(m.matchNo) ?? "tba";
       const kickoffDate = parseUmbKickoffDate(m.kickoffIso, m.datetime);
       const kickoffMs = kickoffDate ? kickoffDate.getTime() : Number.MAX_SAFE_INTEGER;
       const isLiveNow = isMatchLive(m) || activeTableByMatchNo.has(m.matchNo);
@@ -495,7 +317,7 @@ export function UmbScheduleView({
         if (!isFinished && kickoffMs < group.nextKickoffMs) {
           group.nextKickoffMs = kickoffMs;
         }
-        group.matches.push({ match: m, self, opponent, zonedDay });
+        group.matches.push({ match: m, self, opponent });
       }
     }
 
@@ -508,7 +330,7 @@ export function UmbScheduleView({
       if (a.nextKickoffMs !== b.nextKickoffMs) return a.nextKickoffMs - b.nextKickoffMs;
       return formatUmbPlayerName(a.player).localeCompare(formatUmbPlayerName(b.player));
     });
-  }, [visibleMatches, matchDayByNo, activeTableByMatchNo, country, query, pbaCodeByPlayerKey]);
+  }, [visibleMatches, activeTableByMatchNo, country, query, pbaCodeByPlayerKey]);
 
   // Summary metrics for the active selection.
   const activeSummary = useMemo(() => {
@@ -568,6 +390,10 @@ export function UmbScheduleView({
   const hasActiveFilter = country !== "ALL" || effectiveDay !== "all" || Boolean(query.trim());
 
   return (
+    <>
+      {header}
+      <div className="wrap space-y-5 py-6 pb-12">
+        {failed && <UmbDegradedBanner message="Could not load this tournament schedule. Retrying automatically." />}
     <div className="space-y-5">
       {/* Control Card: Tournament selector + View Mode + TZ Switcher + Country Strip + Day Strip */}
       <Card className="overflow-hidden">
@@ -586,10 +412,13 @@ export function UmbScheduleView({
                 <label className="block">
                   <span className="sr-only">Select UMB tournament</span>
                   <select
-                    value={selectedTournament ? String(selectedTournament.gameNo) : ""}
+                    value={selectedGameNo ?? ""}
                     onChange={(e) => handleTournamentChange(e.target.value)}
                     className="h-8 max-w-[290px] rounded-md border border-input bg-card px-2.5 text-xs font-semibold text-foreground focus:border-ring focus:outline-none sm:max-w-[360px]"
                   >
+                    {selectedGameNo && !tournaments.some(t => t.gameNo === selectedGameNo) && (
+                      <option value={selectedGameNo}>{selectedTournament?.titleEn || `Tournament #${selectedGameNo}`}</option>
+                    )}
                     {tournaments.slice(0, 20).map((t) => (
                       <option key={t.gameNo} value={String(t.gameNo)}>
                         {isTournamentLive(t) ? "● LIVE · " : ""}
@@ -824,13 +653,12 @@ export function UmbScheduleView({
           <div className="space-y-2 px-4 py-3 sm:px-5">
             <div
               className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
-              role="tablist"
+              role="group"
               aria-label="Filter by day"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={effectiveDay === "all"}
+                aria-pressed={effectiveDay === "all"}
                 onClick={() => setSelectedDay("all")}
                 className={cn(
                   "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors sm:min-h-[30px]",
@@ -852,8 +680,7 @@ export function UmbScheduleView({
                   <button
                     key={d.isoDay}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     onClick={() => setSelectedDay(d.isoDay)}
                     className={cn(
                       "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[30px]",
@@ -926,7 +753,9 @@ export function UmbScheduleView({
       )}
 
       {/* Results Area */}
-      {visibleMatches.length === 0 ? (
+      {!matches.length && (loadingTournament || failed) ? (
+        <EmptyState title={loadingTournament ? "Loading schedule…" : "Schedule unavailable"} />
+      ) : visibleMatches.length === 0 ? (
         (() => {
           const selectedDayLabel =
             effectiveDay !== "all"
@@ -1053,6 +882,8 @@ export function UmbScheduleView({
         </div>
       )}
     </div>
+      </div>
+    </>
   );
 }
 
@@ -1197,7 +1028,7 @@ function ScheduleMatchRow({
         {[p1, p2].map((pl, idx) => {
           const tbd = isPlayerTbd(pl);
           const other = idx === 0 ? p2 : p1;
-          const liveSide = liveTable?.players[idx];
+          const liveSide = liveTable && alignPlayers(match.players, liveTable.players)[idx];
           const iso2 = pl && !tbd ? umbFlagCode(pl.nationality) : "";
           const isHighlightedCountry =
             highlightCountry !== "ALL" && Boolean(iso2) && iso2 === highlightCountry;
@@ -1419,8 +1250,6 @@ function PlayerScheduleCard({
           const oppName = formatUmbPlayerName(opponent);
           const vodHref = soopVodUrl(match.replayNo);
           const won = finished && self.result === "WIN";
-          const lost = finished && self.result === "LOSE";
-          const draw = finished && self.result === "DRAW";
 
           return (
             <li
@@ -1491,14 +1320,10 @@ function PlayerScheduleCard({
                         "rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
                         won
                           ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
-                          : draw
-                            ? "bg-secondary text-muted-foreground"
-                            : lost
-                              ? "bg-secondary text-muted-foreground"
-                              : "bg-secondary text-muted-foreground",
+                          : "bg-secondary text-muted-foreground",
                       )}
                     >
-                      {won ? "W" : draw ? "D" : "L"}
+                      {resultLabel(self.result)}
                     </span>
                     <span className="font-semibold text-foreground">
                       {self.score}–{opponent?.score ?? 0}

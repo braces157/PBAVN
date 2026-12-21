@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { UmbScheduleData, UmbTournament } from "@/lib/umb/types";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Radio } from "lucide-react";
@@ -32,10 +33,49 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function UmbSchedulePage() {
-  const data = await getUmbScheduleData(undefined, { includeLiveTables: false });
-  const { reachable, selectedTournament, tournaments, matches } = data;
+function ScheduleHeader({ selectedTournament, count }: {
+  selectedTournament: UmbTournament | null;
+  count: number;
+}) {
+  const title = selectedTournament
+    ? `${selectedTournament.titleEn} — Schedule`
+    : "UMB Player Schedule";
 
+  const descriptionParts = [
+    selectedTournament
+      ? formatUmbDateRange(selectedTournament.startDate, selectedTournament.endDate)
+      : null,
+    count > 0 ? `${count} matches` : null,
+    "Local / KST / Venue timezone",
+  ].filter(Boolean);
+
+  return (
+    <PageHeader
+      eyebrow="UMB Schedule"
+      title={title}
+      description={descriptionParts.join(" · ")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <UmbSubnav active="schedule" />
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedTournament && isTournamentLive(selectedTournament) && (
+            <Link
+              href="/umb/live"
+              prefetch={false}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 hover:text-white hover:no-underline sm:min-h-[32px]"
+            >
+              <Radio className="size-3.5" aria-hidden="true" />
+              Live Arena
+            </Link>
+          )}
+          <ShareButton title={`${title} — PBA Hub`} />
+        </div>
+      </div>
+    </PageHeader>
+  );
+}
+
+function scheduleDraw({ selectedTournament, matches }: UmbScheduleData) {
   // Resolve PBA crossover profile links server-side for every unique player.
   const pbaCodeByPlayerKey: Record<string, string> = {};
   for (const m of matches) {
@@ -47,69 +87,51 @@ export default async function UmbSchedulePage() {
       if (code) pbaCodeByPlayerKey[key] = code;
     }
   }
+  return {
+    selectedTournament,
+    matches: matches.map(stripUmbMatchForUi),
+    pbaCodeByPlayerKey,
+    header: <ScheduleHeader selectedTournament={selectedTournament} count={matches.length} />,
+  };
+}
 
-  const slimMatches = matches.map(stripUmbMatchForUi);
-  const recentTournaments = tournaments.slice(0, 20);
+async function loadDraw(gameNo: number) {
+  "use server";
+  if (!Number.isInteger(gameNo) || gameNo <= 0 || gameNo > 999999) return null;
+  const data = await getUmbScheduleData(gameNo, { includeLiveTables: false });
+  // The service falls back to the default tournament for unknown game numbers.
+  if (!data.reachable || data.selectedTournament?.gameNo !== gameNo) return null;
+  return scheduleDraw(data);
+}
 
-  const title = selectedTournament
-    ? `${selectedTournament.titleEn} — Schedule`
-    : "UMB Player Schedule";
-
-  const descriptionParts = [
-    selectedTournament
-      ? formatUmbDateRange(selectedTournament.startDate, selectedTournament.endDate)
-      : null,
-    matches.length > 0 ? `${matches.length} matches` : null,
-    "Local / KST / Venue timezone",
-  ].filter(Boolean);
-
-  return (
-    <>
-      <PageHeader
-        eyebrow="UMB Schedule"
-        title={title}
-        description={descriptionParts.join(" · ")}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <UmbSubnav active="schedule" />
-          <div className="flex flex-wrap items-center gap-2">
-            {selectedTournament && isTournamentLive(selectedTournament) && (
-              <Link
-                href="/umb/live"
-                prefetch={false}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 hover:text-white hover:no-underline sm:min-h-[32px]"
-              >
-                <Radio className="size-3.5" aria-hidden="true" />
-                Live Arena
-              </Link>
-            )}
-            <ShareButton title={`${title} — PBA Hub`} />
-          </div>
-        </div>
-      </PageHeader>
-
-      <div className="wrap space-y-5 py-6 pb-12">
-        {!reachable && (
+export default async function UmbSchedulePage() {
+  const data = await getUmbScheduleData(undefined, { includeLiveTables: false });
+  const fallbackHeader = <ScheduleHeader selectedTournament={null} count={0} />;
+  if (!data.reachable && !data.matches.length) {
+    return (
+      <>
+        {fallbackHeader}
+        <div className="wrap space-y-5 py-6 pb-12">
           <UmbDegradedBanner message="SOOP Billiards schedule API is currently unreachable or running in offline mode." />
-        )}
-
-        {!reachable && matches.length === 0 ? (
           <EmptyState
             title="UMB schedule unavailable"
             description="Could not load UMB tournament schedules while upstream feeds are offline."
             action={<TextLink href="/umb">Back to UMB Hub</TextLink>}
           />
-        ) : (
-          <Suspense fallback={<div className="h-[520px] rounded-xl border border-border bg-card" />}>
-            <UmbScheduleView
-              defaultTournament={selectedTournament}
-              tournaments={recentTournaments}
-              defaultMatches={slimMatches}
-              pbaCodeByPlayerKey={pbaCodeByPlayerKey}
-            />
-          </Suspense>
-        )}
-      </div>
-    </>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Suspense fallback={<>{fallbackHeader}<div className="h-[520px] rounded-xl border border-border bg-card" /></>}>
+      <UmbScheduleView
+        defaultDraw={scheduleDraw(data)}
+        tournaments={data.tournaments.slice(0, 20)}
+        fallbackHeader={fallbackHeader}
+        loadDrawAction={loadDraw}
+        reachable={data.reachable}
+      />
+    </Suspense>
   );
 }
