@@ -183,7 +183,7 @@ function boutSides(block: string): BoutSide[] {
     const rawName = item.match(/class="t_name"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "";
     const names = rawName
       .split(/<br\s*\/?>/i)
-      .map((part) => text(part))
+      .map(text)
       .filter((name) => name.length > 0);
     if (names.length === 0) continue;
 
@@ -352,9 +352,9 @@ export function parseInnings(json: string | null): BoutInnings {
   if (length === 0) return { maxInnings: 0, rows: [] };
 
   const maxInnings = toNumber(raw.MaxInn);
-  const rows = Array.from({ length }, (_, index) => ({
+  const rows: BoutInnings["rows"] = Array.from({ length }, (_, index) => ({
     inning: index + 1,
-    sides: [inningOf(first[index]), inningOf(second[index])] as [InningSide | null, InningSide | null],
+    sides: [inningOf(first[index]), inningOf(second[index])],
   }));
 
   return { maxInnings: maxInnings ?? length, rows };

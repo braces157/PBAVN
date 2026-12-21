@@ -1,5 +1,14 @@
-import { resultSides, span, text, withoutImages, type ResultSide } from "./terminal-parse.ts";
+import {
+  bracketRound,
+  qualifyingHeading,
+  resultSides,
+  span,
+  text,
+  withoutImages,
+  type ResultSide,
+} from "./terminal-parse.ts";
 
+export { bracketRound };
 export type BracketSide = ResultSide;
 
 export interface BracketMatch {
@@ -16,23 +25,6 @@ export interface BracketMatch {
   /** True when the match came from the live-tables feed (`live_info.asp`). */
   live?: boolean;
   sides: BracketSide[];
-}
-
-const ROUNDS: Record<number, string> = {
-  2: "Final",
-  4: "Semi-final",
-  8: "Quarter-final",
-  16: "Round of 16",
-  32: "Round of 32",
-  64: "Round of 64",
-  128: "Round of 128",
-  256: "Round of 256",
-  512: "Round of 512",
-};
-
-/** The round a bracket depth represents. */
-export function bracketRound(bracketSize: number): string {
-  return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
 }
 
 /** Map an upstream round heading (`Round 128`, `Quarter-final`, `Q`, `128강`) to its bracket depth and canonical name. */
@@ -53,16 +45,6 @@ export function parseRoundBracketSize(raw: string | null | undefined): { bracket
       return { bracketSize: n, round: bracketRound(n) };
     }
   }
-  return null;
-}
-
-function qualifyingHeading(block: string): string | null {
-  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
-  if (!raw) return null;
-  const label = text(raw).toUpperCase();
-  if (label === "Q") return "Qualifying";
-  if (label === "PQ") return "Prelim Qualifying";
-  if (label === "PPQ") return "Pre-Qualifying";
   return null;
 }
 

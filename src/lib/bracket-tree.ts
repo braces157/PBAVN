@@ -482,7 +482,7 @@ export function buildBracketTree(
     finalsSection && (finalsSection.playedCount > 0 || hasPublishedInSection(finalsSection))
       ? "finals"
       : sections.find((s) => s.playedCount > 0)?.id ??
-        sections.find((s) => hasPublishedInSection(s))?.id ??
+        sections.find(hasPublishedInSection)?.id ??
         sections[0]?.id ??
         "full";
 

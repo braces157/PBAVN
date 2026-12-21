@@ -32,8 +32,8 @@ export async function loadHome() {
     ]),
   );
 
-  const teamBundlePromise = teamSeasonPromise.then((ts) => {
-    if (!ts) return [[], []] as [ReturnType<typeof normalizeTeam>[], TeamFixture[]];
+  const teamBundlePromise = teamSeasonPromise.then<[ReturnType<typeof normalizeTeam>[], TeamFixture[]]>((ts) => {
+    if (!ts) return [[], []];
     const lr = ts.liveRound;
     return Promise.all([
       getTeamStandings({
@@ -47,7 +47,7 @@ export async function loadHome() {
             lr.라운드,
             lr.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL,
           )
-        : Promise.resolve([] as TeamFixture[]),
+        : Promise.resolve([]),
     ]);
   });
 

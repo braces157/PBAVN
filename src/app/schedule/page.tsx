@@ -382,7 +382,7 @@ export default async function SchedulePage({ searchParams }: PageProps) {
 async function ActiveUmbBannerSection() {
   const umbCatalog = await getUmbTournaments().catch(() => ({
     reachable: false,
-    tournaments: [] as UmbTournament[],
+    tournaments: [],
   }));
   const activeUmbEvents = umbCatalog.tournaments.filter(
     (tournament) => tournament.status.toUpperCase() === "PLAYING",

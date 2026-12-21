@@ -8,7 +8,7 @@
  *   next_game_new2.asp       scheduled upcoming matches (MM-DD | HH:MM kickoffs)
  */
 
-import { clean, text, toNumber } from "./terminal-parse.ts";
+import { clean, extractFlagNation, text, toNumber } from "./terminal-parse.ts";
 
 export interface UpcomingTourSide {
   name: string;
@@ -50,12 +50,6 @@ export interface LiveTourCard {
   round: string;
   table: string | null;
   sides: LiveTourSide[];
-}
-
-/** Extract uppercase ISO-2 country code from `flags_big/{iso2}.jpg` before stripping tags. */
-function extractFlagNation(fragment: string): string | null {
-  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
-  return match ? match[1].toUpperCase() : null;
 }
 
 function normaliseRound(raw: string): string {

@@ -18,7 +18,18 @@
  *       …
  */
 
-import { clean, readScore, span, text, toNumber } from "./terminal-parse.ts";
+import {
+  bracketRound as roundName,
+  clean,
+  extractFlagNation,
+  qualifyingHeading,
+  readScore,
+  span,
+  text,
+  toNumber,
+} from "./terminal-parse.ts";
+
+export { roundName };
 
 export interface DatedSide {
   /** Korean display name as the terminal publishes it ("몬테스", "조건휘"). */
@@ -46,32 +57,6 @@ export interface DatedMatch {
   sides: DatedSide[];
 }
 
-const ROUNDS: Record<number, string> = {
-  2: "Final",
-  4: "Semi-final",
-  8: "Quarter-final",
-  16: "Round of 16",
-  32: "Round of 32",
-  64: "Round of 64",
-  128: "Round of 128",
-  256: "Round of 256",
-  512: "Round of 512",
-};
-
-export function roundName(bracketSize: number): string {
-  return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
-}
-
-function qualifyingHeading(block: string): string | null {
-  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
-  if (!raw) return null;
-  const label = text(raw).toUpperCase();
-  if (label === "Q") return "Qualifying";
-  if (label === "PQ") return "Prelim Qualifying";
-  if (label === "PPQ") return "Pre-Qualifying";
-  return null;
-}
-
 /** `26-10-27 00:08` and its four-digit-year cousin → `2026-10-27 00:08`. */
 const STAMP = /^(?:(\d{2})|(\d{4}))-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/;
 
@@ -82,11 +67,6 @@ export function normaliseStamp(value: string | null | undefined): string | null 
   const [, twoDigitYear, fourDigitYear, month, day, hour, minute] = match;
   const year = twoDigitYear ? 2000 + Number(twoDigitYear) : Number(fourDigitYear);
   return `${year}-${month}-${day} ${hour.padStart(2, "0")}:${minute}`;
-}
-
-function extractFlagNation(fragment: string): string | null {
-  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
-  return match ? match[1].toUpperCase() : null;
 }
 
 export function parseDatedBracketRows(html: string | null, bracketSize: number): DatedMatch[] {
@@ -110,7 +90,7 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
     const spans = [...block.matchAll(/<span class="t14"[^>]*>([\s\S]*?)<\/span>/gi)].map((match) =>
       text(match[1]),
     );
-    const rawStamp = spans.map((value) => normaliseStamp(value)).find(Boolean) ?? null;
+    const rawStamp = spans.map(normaliseStamp).find(Boolean) ?? null;
     // The table is the short token that is not the stamp and not the heading.
     const table = spans.find((value) => /^[A-Z]{0,2}\d{1,3}$/i.test(value)) ?? null;
 

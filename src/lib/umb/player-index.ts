@@ -34,7 +34,7 @@ function pushEntry(
 function ensureIndex(): BuiltPlayerIndex {
   if (cached) return cached;
 
-  const list = playersJson as UmbPlayerIndexEntry[];
+  const list: UmbPlayerIndexEntry[] = playersJson;
   const byNo = new Map<number, UmbPlayerIndexEntry>();
   const byHangul = new Map<string, UmbPlayerIndexEntry[]>();
   const byLatinKey = new Map<string, UmbPlayerIndexEntry[]>();

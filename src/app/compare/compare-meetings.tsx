@@ -82,7 +82,7 @@ export function CompareMeetings({ model }: { model: CompareModel }) {
                   ["Long run rate", h2h.player1_long_rate, h2h.player2_long_rate, "pct", false],
                   ["First shot", h2h.player1_first_shot_rate, h2h.player2_first_shot_rate, "pct", false],
                   ["Sets won", h2h.player1_set_wins, h2h.player2_set_wins, "int", false],
-                ] as [string, number, number, "avg" | "int" | "pct", boolean][]
+                ] as const
               ).map(([label, left, right, unit, isNeutral]) => {
                 const l = Number(left) || 0;
                 const r = Number(right) || 0;

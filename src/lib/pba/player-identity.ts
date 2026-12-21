@@ -43,7 +43,7 @@ let playerNameIndex: Map<string, string> | null = null;
 
 export function getPlayerNameIndex(): Map<string, string> {
   if (!playerNameIndex) {
-    playerNameIndex = new Map(Object.entries(playerNames as Record<string, string>));
+    playerNameIndex = new Map(Object.entries(playerNames));
   }
   return playerNameIndex;
 }
@@ -54,7 +54,7 @@ let playerAliasesByCodeIndex: Map<string, string[]> | null = null;
 
 export function getPlayerCodeIndex(): Map<string, string> {
   if (!playerCodeIndex) {
-    playerCodeIndex = new Map(Object.entries(playerCodes as Record<string, string>));
+    playerCodeIndex = new Map(Object.entries(playerCodes));
   }
   return playerCodeIndex;
 }
@@ -138,7 +138,7 @@ export function resolvePlayerCode(name: string | null | undefined): string | nul
  * weighted by active circuit tier and career prize/wins.
  */
 export const resolveMatchPlayerCodes = cache(async (names: string[]): Promise<(string | null)[]> => {
-  const direct = names.map((name) => resolvePlayerCode(name));
+  const direct = names.map(resolvePlayerCode);
   if (direct.every(Boolean)) return direct;
 
   const list = await getPlayerDirectory();
@@ -181,11 +181,9 @@ export function lookupKoreanName(champion: string, index: Map<string, string>): 
   const raw = cleanDisplayText(champion);
   if (!raw || isPlaceholder(raw) || !hasHangul(raw)) return null;
 
-  const finish = (candidate: string): string => cleanPlayerName(candidate);
-
   const exact = index.get(raw);
   if (exact && !hasHangul(exact) && !isPlaceholder(exact)) {
-    const cleaned = finish(exact);
+    const cleaned = cleanPlayerName(exact);
     if (cleaned) return cleaned;
   }
 
@@ -193,7 +191,7 @@ export function lookupKoreanName(champion: string, index: Map<string, string>): 
   if (withoutInitial && withoutInitial !== raw) {
     const direct = index.get(withoutInitial);
     if (direct && !hasHangul(direct) && !isPlaceholder(direct)) {
-      const cleaned = finish(direct);
+      const cleaned = cleanPlayerName(direct);
       if (cleaned) return cleaned;
     }
   }
@@ -201,7 +199,7 @@ export function lookupKoreanName(champion: string, index: Map<string, string>): 
   const needle = withoutInitial || raw;
   for (const [ko, en] of index) {
     if (ko.endsWith(needle) && !hasHangul(en) && !isPlaceholder(en)) {
-      const cleaned = finish(en);
+      const cleaned = cleanPlayerName(en);
       if (cleaned) return cleaned;
     }
   }

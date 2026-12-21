@@ -3,10 +3,8 @@ import type { CompareData } from "./compare-loader";
 
 export function compareModel(data: CompareData) {
   const { q1, q2, seasons, seasonCode, isAllSeasons, playerA, playerB, h2h } = data;
-  const seasonTitle = isAllSeasons
-    ? "all seasons"
-    : seasons.find((s) => s.SeasonCode === seasonCode)?.SeasonTitle ?? seasonCode;
   const statsSeasonTitle = seasons.find((s) => s.SeasonCode === seasonCode)?.SeasonTitle ?? seasonCode;
+  const seasonTitle = isAllSeasons ? "all seasons" : statsSeasonTitle;
   const missedSearch = Boolean((q1 && !playerA) || (q2 && !playerB));
 
   const h2hWinsA = Number(h2h?.player1_wins) || 0;

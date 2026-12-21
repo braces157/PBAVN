@@ -198,7 +198,7 @@ export function HomeArenaHub({
       };
     }
     return {
-      upcomingMatches: [] as HomeFixtureRow[],
+      upcomingMatches: [],
       upcomingDayLabel: "today" as const,
       upcomingIso: todaySlice?.iso ?? "",
     };

@@ -46,6 +46,39 @@ export function toNumber(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+const ROUNDS: Record<number, string> = {
+  2: "Final",
+  4: "Semi-final",
+  8: "Quarter-final",
+  16: "Round of 16",
+  32: "Round of 32",
+  64: "Round of 64",
+  128: "Round of 128",
+  256: "Round of 256",
+  512: "Round of 512",
+};
+
+/** The round a bracket depth represents. */
+export function bracketRound(bracketSize: number): string {
+  return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
+}
+
+export function qualifyingHeading(block: string): string | null {
+  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
+  if (!raw) return null;
+  const label = text(raw).toUpperCase();
+  if (label === "Q") return "Qualifying";
+  if (label === "PQ") return "Prelim Qualifying";
+  if (label === "PPQ") return "Pre-Qualifying";
+  return null;
+}
+
+/** Read the flag before stripping image tags. */
+export function extractFlagNation(fragment: string): string | null {
+  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
+  return match ? match[1].toUpperCase() : null;
+}
+
 export interface ResultSide {
   name: string;
   /** Member code, when the row carries one. */

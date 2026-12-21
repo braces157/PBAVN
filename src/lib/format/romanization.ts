@@ -86,7 +86,7 @@ export function romanizeKoreanName(value: string | null | undefined): string {
 
   const stripped = cleaned.replace(/[1-9]+$/, "").trim();
   const syllables = [...stripped];
-  if (syllables.length >= 2 && syllables.length <= 4 && syllables.every((c) => hasHangul(c))) {
+  if (syllables.length >= 2 && syllables.length <= 4 && syllables.every(hasHangul)) {
     const surname = SURNAMES_RR[syllables[0]] ?? romanizeSyllable(syllables[0]).toUpperCase();
     const givenParts = syllables.slice(1).map(romanizeSyllable);
     const given = givenParts.join("-");

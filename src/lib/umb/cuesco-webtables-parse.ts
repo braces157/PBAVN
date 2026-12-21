@@ -1,4 +1,5 @@
 import type { UmbLiveTable } from "./types";
+import { normalizeUmbPhotoUrl } from "./soop-parse.ts";
 import { toInt } from "./json-parse.ts";
 import { decodeHtml, stripTags } from "./html-parse.ts";
 
@@ -51,37 +52,12 @@ interface ParsedWebtableSide {
   highRun: number;
 }
 
-function normalizeCuescoPhotoUrl(raw: string | null | undefined): string | null {
-  const s = (raw ?? "").trim();
-  if (!s) return null;
-
-  let candidate = s;
-  if (/^http:\/\/eukzintl\.cuesco\.net\/players\//i.test(candidate)) {
-    candidate = candidate.replace(
-      /^http:\/\/eukzintl\.cuesco\.net/i,
-      "https://d10vbuomtgnp40.cloudfront.net",
-    );
-  } else if (/^http:\/\/live\.kozoom\.com\//i.test(candidate)) {
-    candidate = candidate.replace(/^http:\/\//i, "https://");
-  }
-
-  if (!/^https:\/\//i.test(candidate)) return null;
-  try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:" || !parsed.hostname) return null;
-    if (/\/fs\.png$/i.test(parsed.pathname)) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
-
 function parseWebtablePlayerBox(boxHtml: string, innings: number, score: number): ParsedWebtableSide {
   const imgMatch = boxHtml.match(/<img\b[^>]*src=["']([^"']+)["']/i);
   const rawImg = imgMatch ? decodeHtml(imgMatch[1]) : "";
   const idMatch = rawImg.match(/\/players\/(\d+)\//i) ?? boxHtml.match(/\/players\/(\d+)\//i);
   const id = idMatch ? idMatch[1] : null;
-  const photoUrl = normalizeCuescoPhotoUrl(rawImg);
+  const photoUrl = normalizeUmbPhotoUrl(rawImg);
 
   const nameMatch = boxHtml.match(/<div[^>]*class=["'][^"']*\bname\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
   const name = nameMatch ? stripTags(nameMatch[1]) : "";

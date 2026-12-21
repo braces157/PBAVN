@@ -9,19 +9,14 @@ import type { UmbLiveTable, UmbMatch } from "@/lib/umb/types";
 import { useUmbTzMode } from "./umb-time";
 import {
   compareUmbMatchesSchedule,
-  formatInstantInTimeZone,
   formatZonedDayHeader,
   isLiveTableActive,
   isMatchFinished,
-  isPlayerTbd,
   matchSearchHaystack,
   matchesSearchTokens,
-  parseUmbKickoffDate,
-  shiftCalendarDay,
-  umbFlagCode,
 } from "./umb-format";
-import { countryIndex } from "./umb-country-index";
-import { groupPlayers, summarizeSchedule } from "./umb-schedule-model";
+import { countryIndex, hasCountry } from "./umb-country-index";
+import { groupPlayers, matchDaysByNumber, scheduleDays, summarizeSchedule } from "./umb-schedule-model";
 import { ScheduleControls } from "./umb-schedule-controls";
 import { ScheduleResults } from "./umb-schedule-results";
 
@@ -59,29 +54,15 @@ function useScheduleView(props: ScheduleProps) {
     return map;
   }, [liveTables]);
 
-  const zonedToday = useMemo(() => {
-    if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
-    const ref = new Date(nowMs);
-    const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
-    return {
-      today,
-      tomorrow: shiftCalendarDay(today, 1),
-      yesterday: shiftCalendarDay(today, -1),
-    };
-  }, [nowMs, targetTimeZone]);
+  const zonedToday = useMemo(
+    () => scheduleDays(nowMs, targetTimeZone),
+    [nowMs, targetTimeZone],
+  );
 
-  const matchDayByNo = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const m of matches) {
-      const dt = parseUmbKickoffDate(m.kickoffIso, m.datetime);
-      if (dt) {
-        map.set(m.matchNo, formatInstantInTimeZone(dt, targetTimeZone).isoDay);
-      } else {
-        map.set(m.matchNo, "tba");
-      }
-    }
-    return map;
-  }, [matches, targetTimeZone]);
+  const matchDayByNo = useMemo(
+    () => matchDaysByNumber(matches, targetTimeZone),
+    [matches, targetTimeZone],
+  );
 
   const countryStats = useMemo(() => countryIndex(matches, MAX_QUICK_SECONDARY), [matches]);
 
@@ -89,12 +70,7 @@ function useScheduleView(props: ScheduleProps) {
   const countryAndSearchMatches = useMemo(() => {
     const q = query.trim();
     return matches.filter((m) => {
-      if (country !== "ALL") {
-        const hasCountry = m.players.some(
-          (p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country,
-        );
-        if (!hasCountry) return false;
-      }
+      if (country !== "ALL" && !hasCountry(m, country)) return false;
       if (q && !matchesSearchTokens(matchSearchHaystack(m), q)) return false;
       return true;
     });

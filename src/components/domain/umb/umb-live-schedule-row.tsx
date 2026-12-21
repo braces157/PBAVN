@@ -197,15 +197,15 @@ export function ScheduleMatchListItem({
                   </span>
                 ) : (
                   <>
-                    {pl!.playerNo > 0 ? (
+                    {pl.playerNo > 0 ? (
                       <Link
-                        href={`/umb/players/${pl!.playerNo}`}
+                        href={`/umb/players/${pl.playerNo}`}
                         prefetch={false}
                         className="group flex min-w-0 items-center gap-2 hover:no-underline"
                         title={name}
                       >
-                        <UmbPlayerAvatar photoUrl={pl!.photoUrl} name={name} size="xs" />
-                        <UmbCountryFlag code={pl!.nationality} />
+                        <UmbPlayerAvatar photoUrl={pl.photoUrl} name={name} size="xs" />
+                        <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
                             "truncate text-[13px] group-hover:text-[var(--pba)] group-hover:underline",
@@ -221,8 +221,8 @@ export function ScheduleMatchListItem({
                       </Link>
                     ) : (
                       <>
-                        <UmbPlayerAvatar photoUrl={pl!.photoUrl} name={name} size="xs" />
-                        <UmbCountryFlag code={pl!.nationality} />
+                        <UmbPlayerAvatar photoUrl={pl.photoUrl} name={name} size="xs" />
+                        <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
                             "truncate text-[13px]",
@@ -253,9 +253,9 @@ export function ScheduleMatchListItem({
               </div>
               {!tbd && (finished || live) && (
                 <div className="flex shrink-0 items-baseline gap-2.5 font-mono tabular-nums">
-                  {pl!.average !== null && (
+                  {pl.average !== null && (
                     <span className="text-[11px] text-muted-foreground">
-                      {formatAvg(pl!.average)}
+                      {formatAvg(pl.average)}
                     </span>
                   )}
                   <span
@@ -264,10 +264,10 @@ export function ScheduleMatchListItem({
                       side.won || live ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
-                    {pl!.score}
-                    {pl!.extScore > 0 && (
+                    {pl.score}
+                    {pl.extScore > 0 && (
                       <span className="ml-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                        ({pl!.extScore})
+                        ({pl.extScore})
                       </span>
                     )}
                   </span>

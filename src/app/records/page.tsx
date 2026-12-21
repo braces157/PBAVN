@@ -486,7 +486,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                           {seasonLabels[index]?.championCode ? (
                             <Link
                               prefetch={false}
-                              href={`/players/${encodeURIComponent(seasonLabels[index].championCode!)}`}
+                              href={`/players/${encodeURIComponent(seasonLabels[index].championCode)}`}
                               className="-my-2 inline-flex min-h-10 items-center text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                             >
                               {seasonLabels[index]?.champion || "—"}

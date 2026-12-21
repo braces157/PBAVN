@@ -134,7 +134,7 @@ export default async function ArticlePage({ params }: PageProps) {
   ];
   const translatedBatch =
     titlesToTranslate.length > 0
-      ? await withinBudget(translatePlainTitles(titlesToTranslate), titlesToTranslate.map(title => stripTags(title)))
+      ? await withinBudget(translatePlainTitles(titlesToTranslate), titlesToTranslate.map(stripTags))
       : [];
   let cursor = 0;
   const newerTitle = newerItem ? translatedBatch[cursor++] || stripTags(newerItem.TITLE) : null;

@@ -12,17 +12,13 @@ import { useUmbTzMode } from "./umb-time";
 import {
   compareUmbMatchesSchedule,
   federationLabel,
-  formatInstantInTimeZone,
   formatZonedDayHeader,
   isMatchFinished,
   isMatchLive,
-  isPlayerTbd,
-  parseUmbKickoffDate,
-  shiftCalendarDay,
   shortZoneBadge,
-  umbFlagCode,
 } from "./umb-format";
-import { countryIndex, PINNED_COUNTRIES } from "./umb-country-index";
+import { countryIndex, hasCountry, PINNED_COUNTRIES } from "./umb-country-index";
+import { matchDaysByNumber, scheduleDays } from "./umb-schedule-model";
 import { ScheduleMatchListItem } from "./umb-live-schedule-row";
 
 type StatusFilter = "all" | "live" | "scheduled" | "finished";
@@ -53,15 +49,10 @@ export function LiveSchedule({
     () => overlayLiveDraw(draw, activeTables), [draw, activeTables],
   );
 
-  const zonedToday = useMemo(() => {
-    const ref = new Date(nowMs ?? (Date.parse(feed.fetchedAt) || 0));
-    const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
-    return {
-      today,
-      tomorrow: shiftCalendarDay(today, 1),
-      yesterday: shiftCalendarDay(today, -1),
-    };
-  }, [nowMs, feed.fetchedAt, targetTimeZone]);
+  const zonedToday = useMemo(
+    () => scheduleDays(nowMs ?? (Date.parse(feed.fetchedAt) || 0), targetTimeZone),
+    [nowMs, feed.fetchedAt, targetTimeZone],
+  );
 
   // If the tab stays open across local midnight, refresh the full schedule automatically.
   useEffect(() => {
@@ -72,14 +63,10 @@ export function LiveSchedule({
     lastZonedDayRef.current = zonedToday.today;
   }, [hydrated, zonedToday.today, fetchFeed]);
 
-  const matchDayByNo = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const m of schedulePool) {
-      const dt = parseUmbKickoffDate(m.kickoffIso, m.datetime);
-      map.set(m.matchNo, dt ? formatInstantInTimeZone(dt, targetTimeZone).isoDay : "tba");
-    }
-    return map;
-  }, [schedulePool, targetTimeZone]);
+  const matchDayByNo = useMemo(
+    () => matchDaysByNumber(schedulePool, targetTimeZone),
+    [schedulePool, targetTimeZone],
+  );
 
   const { matchCounts: countryCounts, secondaryCountries } = useMemo(
     () => countryIndex(schedulePool, 6), [schedulePool],
@@ -87,9 +74,7 @@ export function LiveSchedule({
 
   const countryFilteredPool = useMemo(() => {
     if (countryFilter === "ALL") return schedulePool;
-    return schedulePool.filter((m) =>
-      m.players.some((p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === countryFilter),
-    );
+    return schedulePool.filter((m) => hasCountry(m, countryFilter));
   }, [schedulePool, countryFilter]);
 
   const dayTabs = useMemo(() => {

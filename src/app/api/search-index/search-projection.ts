@@ -90,12 +90,11 @@ export function getUmbSearchPlayers(): UmbSearchPlayer[] {
 
 export function getLocalFallbackJson(): string {
   if (cachedLocalFallbackJson) return cachedLocalFallbackJson;
-  const codes = playerCodesJson as Record<string, string>;
-  const names = playerNamesJson as Record<string, string>;
+  const codes: Record<string, string> = playerCodesJson;
   const seen = new Set<string>();
   const rows: IndexRow[] = [];
 
-  for (const [koRaw, enRaw] of Object.entries(names)) {
+  for (const [koRaw, enRaw] of Object.entries(playerNamesJson)) {
     const ko = koRaw.trim();
     const en = (enRaw || "").trim();
     const code = codes[ko] ?? (en ? codes[en.toLowerCase()] : undefined);

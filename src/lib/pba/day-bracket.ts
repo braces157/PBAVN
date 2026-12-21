@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { bracketPageLimit, bracketSizesForLeague } from "./bracket";
-import { parseBracketRows, type BracketMatch } from "./bracket-parse";
+import { parseBracketRows } from "./bracket-parse";
 import { parseDatedBracketRows, type DatedMatch } from "./bracket-dated-parse";
 import type { CalendarEvent } from "./calendar";
 import { datedToDayMatch, liveCardToDayMatch, upcomingCardToDayMatch } from "./day-adapters";
@@ -8,7 +8,6 @@ import { readParsedCache, writeParsedCache, type EventMatches } from "./day-cach
 import { parseLiveTourCards, parseUpcomingTourCards } from "./day-cards-parse";
 import { mergeDayMatches } from "./day-merge";
 import { fetchDatedHtmlFragment, fetchHtmlFragment } from "./http";
-import type { DayMatch } from "./matches-on-day";
 
 /** The Latin names for a bracket across `1..pages`, keyed by match code. */
 async function englishNames(tourCode: string, depth: number, revalidate: number, pages: number) {
@@ -26,10 +25,9 @@ async function englishNames(tourCode: string, depth: number, revalidate: number,
       ),
     );
     const pairs: [string, string[]][] = [];
-    for (let index = 0; index < htmls.length; index++) {
-      const html = htmls[index];
+    for (const html of htmls) {
       if (html === null) throw new Error("UNREACHABLE");
-      const rows: BracketMatch[] = parseBracketRows(html, bracketDepth);
+      const rows = parseBracketRows(html, bracketDepth);
       if (rows.length === 0) break;
       for (const row of rows) {
         pairs.push([row.pstCode, row.sides.map((side) => side.name)]);
@@ -95,7 +93,7 @@ async function datedRows(tourCode: string, depth: number, revalidate: number, da
     const result = await read(tourCode, depth, revalidate, day);
     return { ...result, reachable: true };
   } catch {
-    return { rows: [] as DatedMatch[], pagesRead: 1, reachable: false };
+    return { rows: [], pagesRead: 1, reachable: false };
   }
 }
 
@@ -148,13 +146,12 @@ export async function tourMatches(
   const depths = [...bracketSizesForLeague(event.league)].reverse();
   const [perDepth, liveResult, upcomingResult] = await Promise.all([
     Promise.all(
-      depths.map(async (depth) => {
+      depths.map(async (depth): Promise<EventMatches> => {
         const dated = await datedRows(tourCode, depth, revalidate, day);
-        if (!dated.reachable) return { matches: [] as DayMatch[], failed: true };
-        if (dated.rows.length === 0) return { matches: [] as DayMatch[], failed: false };
+        if (!dated.reachable) return { matches: [], failed: true };
 
         const onDay = dated.rows.filter((row) => row.day === day);
-        if (onDay.length === 0) return { matches: [] as DayMatch[], failed: false };
+        if (onDay.length === 0) return { matches: [], failed: false };
 
         const english = await englishNames(tourCode, depth, revalidate, dated.pagesRead);
         return {

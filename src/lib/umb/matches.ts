@@ -2,6 +2,7 @@ import { keepAlive } from "../background";
 import { getCachedTournamentSync, getUmbTournaments } from "./catalog";
 import { fetchUmbJson, isUmbOffline, runWithPersistentCache, SOOP_ORIGIN } from "./http";
 import { soopMatchList } from "./json-parse";
+import { timedLoader } from "./response-cache";
 import { parseSoopMatches, parseSoopMatchRecord, sortUmbMatchesChronologically } from "./soop-parse";
 import type { UmbMatch, UmbMatchRecord, UmbTournament } from "./types";
 
@@ -68,7 +69,7 @@ async function loadMatches(gameNo: number, status: string, bypassArchive: boolea
     }
     return sortUmbMatchesChronologically(matches);
   };
-  const direct = async () => ({ value: await load(), fetchedAt: Date.now() });
+  const direct = timedLoader(load);
   let feed = finished && !bypassArchive
     ? await runWithPersistentCache(["umb-finished-matches-v2", String(gameNo)], ttl, load)
     : await direct();

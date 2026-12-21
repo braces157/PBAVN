@@ -2,11 +2,12 @@ import type { UmbMatch } from "@/lib/umb/types";
 import {
   compareUmbMatchesChrono,
   describeUmbStage,
-  isPlayerTbd,
   matchSearchHaystack,
   matchesSearchTokens,
-  umbFlagCode,
 } from "./umb-format.ts";
+import { countryIndex, hasCountry } from "./umb-country-index.ts";
+
+export { PINNED_COUNTRIES } from "./umb-country-index.ts";
 
 export interface StageBucket {
   key: string;
@@ -15,7 +16,6 @@ export interface StageBucket {
   matches: UmbMatch[];
 }
 
-export const PINNED_COUNTRIES = ["VN", "KR"] as const;
 const INITIAL_MATCH_LIMIT = 48;
 
 export interface TournamentFilters {
@@ -42,13 +42,13 @@ export function buildStages(matches: UmbMatch[]) {
   return [...map.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
 }
 
-export function groupStageMatches(stage: StageBucket) {
+export function groupStageMatches(stage: StageBucket): { label: string | null; matches: UmbMatch[] }[] {
   const distinctGroups = new Set(
     stage.matches.map((m) => (m.groupName ?? "").trim()).filter(Boolean),
   );
   const shouldGroup = distinctGroups.size > 1 && stage.order >= 5;
   if (!shouldGroup) {
-    return [{ label: null as string | null, matches: stage.matches }];
+    return [{ label: null, matches: stage.matches }];
   }
   const map = new Map<string, UmbMatch[]>();
   for (const m of stage.matches) {
@@ -70,21 +70,7 @@ function hasVod(match: UmbMatch) {
 }
 
 export function tournamentOptions(matches: UmbMatch[]) {
-  const countryCounts = new Map<string, number>();
-  for (const m of matches) {
-    const seen = new Set<string>();
-    for (const p of m.players) {
-      if (isPlayerTbd(p)) continue;
-      const iso2 = umbFlagCode(p.nationality);
-      if (!iso2 || seen.has(iso2)) continue;
-      seen.add(iso2);
-      countryCounts.set(iso2, (countryCounts.get(iso2) ?? 0) + 1);
-    }
-  }
-  const secondaryCountries = [...countryCounts]
-    .filter(([code]) => !PINNED_COUNTRIES.some((pinned) => pinned === code))
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, 8);
+  const { matchCounts: countryCounts, secondaryCountries } = countryIndex(matches, 8);
   const vodCount = matches.filter(hasVod).length;
   return { countryCounts, secondaryCountries, vodCount };
 }
@@ -100,12 +86,7 @@ export function tournamentResults(
     .map((stage) => {
       const filtered = stage.matches.filter((m) => {
         if (vodOnly && !hasVod(m)) return false;
-        if (country !== "ALL") {
-          const hasCountry = m.players.some(
-            (p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country,
-          );
-          if (!hasCountry) return false;
-        }
+        if (country !== "ALL" && !hasCountry(m, country)) return false;
         if (q && !matchesSearchTokens(matchSearchHaystack(m), q)) return false;
         return true;
       });

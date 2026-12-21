@@ -196,19 +196,19 @@ export function ScheduleMatchRow({
                         aria-hidden="true"
                       />
                     )}
-                    {pl!.playerNo > 0 ? (
+                    {pl.playerNo > 0 ? (
                       <Link
-                        href={`/umb/players/${pl!.playerNo}`}
+                        href={`/umb/players/${pl.playerNo}`}
                         prefetch={false}
                         className="group flex min-w-0 items-center gap-2 hover:no-underline"
                         title={formatUmbPlayerName(pl)}
                       >
                         <UmbPlayerAvatar
-                          photoUrl={pl!.photoUrl}
+                          photoUrl={pl.photoUrl}
                           name={formatUmbPlayerName(pl)}
                           size="xs"
                         />
-                        <UmbCountryFlag code={pl!.nationality} />
+                        <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
                             "truncate text-[13px] group-hover:text-[var(--pba)] group-hover:underline",
@@ -225,11 +225,11 @@ export function ScheduleMatchRow({
                     ) : (
                       <>
                         <UmbPlayerAvatar
-                          photoUrl={pl!.photoUrl}
+                          photoUrl={pl.photoUrl}
                           name={formatUmbPlayerName(pl)}
                           size="xs"
                         />
-                        <UmbCountryFlag code={pl!.nationality} />
+                        <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
                             "truncate text-[13px]",
@@ -278,7 +278,7 @@ export function ScheduleMatchRow({
                     {liveSide ? liveSide.score : (pl?.score ?? 0)}
                     {(pl?.extScore ?? 0) > 0 && (
                       <span className="ml-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                        ({pl!.extScore})
+                        ({pl.extScore})
                       </span>
                     )}
                   </span>

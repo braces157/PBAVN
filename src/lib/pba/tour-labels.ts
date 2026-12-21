@@ -101,7 +101,7 @@ let tourTitleIndex: Map<string, TourTitleEntry> | null = null;
 export function getTourTitleIndex(): Map<string, TourTitleEntry> {
   if (!tourTitleIndex) {
     const index = new Map<string, TourTitleEntry>();
-    for (const [key, title] of Object.entries(tourTitles as Record<string, string>)) {
+    for (const [key, title] of Object.entries(tourTitles)) {
       if (title) index.set(key, { titleEn: title, titleKo: title, seq: key });
     }
     tourTitleIndex = index;

@@ -20,7 +20,7 @@ import {
   resolveKoreanName,
   resolveOfficialTeamPlayer,
 } from "@/lib/pba/service";
-import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures, type TeamFixture } from "@/lib/pba/team-matches";
+import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
 import {
   matchMatrix,
   normalizeTeam,
@@ -76,7 +76,7 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
               round.라운드,
               round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL,
             )
-          : Promise.resolve([] as TeamFixture[]),
+          : Promise.resolve([]),
       ]);
       return {
         rosterRaw,

@@ -3,6 +3,10 @@ import { isPlayerTbd, umbFlagCode } from "./umb-format.ts";
 
 export const PINNED_COUNTRIES = ["VN", "KR"] as const;
 
+export function hasCountry(match: UmbMatch, country: string): boolean {
+  return match.players.some((p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country);
+}
+
 export function countryIndex(matches: UmbMatch[], limit: number) {
   const counts = new Map<string, number>();
   for (const m of matches) {

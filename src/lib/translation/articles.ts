@@ -57,7 +57,7 @@ export function createArticleTranslators(
   }
 
   async function translatePlainTitles(titles: string[]): Promise<string[]> {
-    const translated = await translateManyKoToEn(titles.map((title) => stripTags(title)));
+    const translated = await translateManyKoToEn(titles.map(stripTags));
     return translated.map(normalizeNewsPlayerNames);
   }
 

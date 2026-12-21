@@ -160,8 +160,8 @@ export async function getEventMatches(
   const sizes = bracketSizesForLeague(league);
   const [bySize, live, scheduled] = await Promise.all([
     Promise.all(sizes.map((size) => fetchBracket(tourCode, size, revalidate))),
-    settled ? Promise.resolve([] as BracketMatch[]) : fetchLiveBracketMatches(tourCode, league),
-    settled ? Promise.resolve([] as BracketMatch[]) : fetchScheduledMatches(tourCode),
+    settled ? Promise.resolve([]) : fetchLiveBracketMatches(tourCode, league),
+    settled ? Promise.resolve([]) : fetchScheduledMatches(tourCode),
   ]);
 
   return mergeEventBracketMatches(bySize.flat(), live, scheduled);

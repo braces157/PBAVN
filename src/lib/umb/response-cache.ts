@@ -52,6 +52,11 @@ function evictLru(now: number): void {
   }
 }
 
+// Next can return a stale result while revalidating. Timestamp the load, never the read.
+export function timedLoader<T>(loader: () => Promise<T>): () => Promise<Feed<T>> {
+  return async () => ({ value: await loader(), fetchedAt: Date.now() });
+}
+
 /**
  * Stores compact parsed feeds in Neon when configured. Next.js falls back
  * to direct execution when invoked outside a Next.js incrementalCache context
@@ -65,8 +70,7 @@ export async function runWithPersistentCache<T>(
   if (useNeonFeed(revalidate)) {
     return loadFeed("umb", JSON.stringify(keyParts), revalidate, loader, defer);
   }
-  // Next can return a stale result while revalidating. Timestamp the load, never the read.
-  const timedLoad = async () => ({ value: await loader(), fetchedAt: Date.now() });
+  const timedLoad = timedLoader(loader);
   const cached = unstable_cache(timedLoad, ["umb-timed-v1", ...keyParts], { revalidate });
   try {
     return await cached();
@@ -93,7 +97,7 @@ async function loadResponse(url: string, key: string, options: Options, ttl: num
     parsed = parse(text); // Validate before persistence.
     return text;
   };
-  const direct = async () => ({ value: await load(), fetchedAt: Date.now() });
+  const direct = timedLoader(load);
   const feed = ttl > 15 && options.persistent !== false
     ? await runWithPersistentCache(["umb-upstream", key], ttl, load)
     : await direct();

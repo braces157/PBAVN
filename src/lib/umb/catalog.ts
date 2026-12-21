@@ -1,6 +1,7 @@
 import { keepAlive } from "../background";
 import { isUmbOffline, runWithPersistentCache, SOOP_ORIGIN } from "./http";
 import { soopGameList } from "./json-parse";
+import { timedLoader } from "./response-cache";
 import { parseSoopGames } from "./soop-parse";
 import { readUmbResponse } from "./transport";
 import type { UmbTournament } from "./types";
@@ -61,7 +62,7 @@ async function loadTournamentsFromUpstream(fresh: boolean): Promise<Catalog> {
     }
     return parseSoopGames(rows);
   };
-  const direct = async () => ({ value: await load(), fetchedAt: Date.now() });
+  const direct = timedLoader(load);
   try {
     let feed = fresh ? await direct() : await runWithPersistentCache(["umb-catalog-v1"], 300, load);
     if (feed.fetchedAt + TOURNAMENTS_STALE_MS <= Date.now()) feed = await direct();
@@ -77,10 +78,7 @@ async function loadTournamentsFromUpstream(fresh: boolean): Promise<Catalog> {
   return { reachable: true, tournaments: tournamentsCache?.tournaments ?? [] };
 }
 
-export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<{
-  reachable: boolean;
-  tournaments: UmbTournament[];
-}> {
+export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<Catalog> {
   if (isUmbOffline()) {
     return { reachable: false, tournaments: [] };
   }

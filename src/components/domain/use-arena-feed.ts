@@ -8,7 +8,7 @@ import { kstDay } from "@/lib/format";
 import type { UpcomingLite } from "@/app/api/upcoming/route";
 
 function useUpcoming(initial: LiveArenaUpcomingItem[], matches: LiveMatch[]) {
-  const [day, setDay] = useState(() => kstDay());
+  const [day, setDay] = useState(kstDay);
   const [queue, setQueue] = useState(() => stillUpcoming(initial, matches));
   const history = useRef({ day, seen: new Map<string, LiveMatch>() });
   const membership = JSON.stringify(matches.map(m => m.pstCode || m.key).sort());

@@ -40,7 +40,7 @@ export interface CalendarEvent extends Omit<Event, "raw"> {
   top: boolean;
 }
 
-const ROWS = raw as CalendarRow[];
+const ROWS: CalendarRow[] = raw;
 
 /**
  * The crest for an event, sized for a 56 px header or a 44 px row.

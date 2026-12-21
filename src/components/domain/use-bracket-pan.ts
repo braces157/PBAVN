@@ -19,7 +19,7 @@ export function useBracketPan(sectionId: string, compact: boolean) {
     const el = scrollRef.current;
     if (!el) return;
     updatePanState();
-    const ro = new ResizeObserver(() => updatePanState());
+    const ro = new ResizeObserver(updatePanState);
     ro.observe(el);
     return () => ro.disconnect();
   }, [sectionId, compact, updatePanState]);

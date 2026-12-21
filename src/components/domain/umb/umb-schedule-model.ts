@@ -2,15 +2,36 @@ import type { UmbLiveTable, UmbMatch, UmbMatchPlayer, UmbTournament } from "@/li
 import {
   compareUmbMatchesChrono,
   federationLabel,
+  formatInstantInTimeZone,
   formatUmbPlayerName,
   isMatchFinished,
   isMatchLive,
   isPlayerTbd,
   matchesSearchTokens,
   parseUmbKickoffDate,
+  shiftCalendarDay,
   umbFlagCode,
   umbPlayerLookupKey,
 } from "./umb-format.ts";
+
+export function scheduleDays(nowMs: number | null, timeZone?: string) {
+  if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
+  const today = formatInstantInTimeZone(new Date(nowMs), timeZone).isoDay;
+  return {
+    today,
+    tomorrow: shiftCalendarDay(today, 1),
+    yesterday: shiftCalendarDay(today, -1),
+  };
+}
+
+export function matchDaysByNumber(matches: UmbMatch[], timeZone?: string) {
+  const days = new Map<number, string>();
+  for (const match of matches) {
+    const kickoff = parseUmbKickoffDate(match.kickoffIso, match.datetime);
+    days.set(match.matchNo, kickoff ? formatInstantInTimeZone(kickoff, timeZone).isoDay : "tba");
+  }
+  return days;
+}
 
 type Draw = {
   selectedTournament: UmbTournament | null;

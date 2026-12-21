@@ -1,11 +1,10 @@
 import { cache } from "react";
 import { getRanking, getTournamentDetail, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
-import { getEventMatches, type BracketMatch } from "@/lib/pba/bracket";
+import { getEventMatches } from "@/lib/pba/bracket";
 import { getEventTeamFixtures } from "@/lib/pba/service";
 import { calendarEvent } from "@/lib/pba/calendar";
 import { getLiveFeed } from "@/lib/pba/live";
-import type { RawRankingRow } from "@/lib/pba/types";
 import { detailCalendarEntry } from "./event-model";
 
 export type Tab = "fixtures" | "bracket" | "standings" | "overview";
@@ -45,7 +44,7 @@ export async function loadEvent(seq: string, search: { tab?: string; all?: strin
         : Promise.resolve(null),
       !isTeamLeague && matchCode
         ? getEventMatches(matchCode, { settled: entry.status === "completed", league: entry.league })
-        : Promise.resolve([] as BracketMatch[]),
+        : Promise.resolve([]),
       liveFeedMaybe
         ? Promise.resolve(liveFeedMaybe)
         : entry.status === "live"
@@ -68,8 +67,8 @@ export async function loadEvent(seq: string, search: { tab?: string; all?: strin
                     tourCode: matchCode,
                   }),
             )
-            .catch(() => [] as RawRankingRow[])
-        : Promise.resolve([] as RawRankingRow[]),
+            .catch(() => [])
+        : Promise.resolve([]),
     ]);
     return { teamEvent, matches, feed, eventRankings, dataFailures: getRequestFailures() };
   });

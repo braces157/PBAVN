@@ -71,7 +71,7 @@ function foldedTokens(text: string): string[] {
     .replace(/[^a-z0-9\uac00-\ud7a3]+/g, " ")
     .trim()
     .split(/\s+/)
-    .map((token) => foldNewsRomanization(token))
+    .map(foldNewsRomanization)
     .filter((token) => token.length > 1);
 }
 

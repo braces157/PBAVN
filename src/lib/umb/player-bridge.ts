@@ -11,6 +11,9 @@ import { caromLatinKeys, HANGUL_RE, normalizeCaromName } from "./player-identity
 
 export { caromLatinKeys, normalizeCaromName, normalizeCountryToIso2 } from "./player-identity.ts";
 
+const codes: Record<string, string> = playerCodesJson;
+const names: Record<string, string> = playerNamesJson;
+
 function isLikelyAbbreviation(rawKey: string): boolean {
   if (rawKey.includes(".")) return true;
   const tokens = normalizeCaromName(rawKey).split(" ").filter(Boolean);
@@ -43,9 +46,6 @@ function setUnique(map: Map<string, string | null>, key: string, code: string): 
 
 function getPbaBridgeIndex(): PbaBridgeIndex {
   if (cachedIndex) return cachedIndex;
-
-  const codes = playerCodesJson as Record<string, string>;
-  const names = playerNamesJson as Record<string, string>;
 
   const byHangul = new Map<string, string | null>();
   const byHangulCompact = new Map<string, string | null>();
@@ -148,7 +148,6 @@ export function findPbaEnglishNameByKorean(nameKo: string | null | undefined): s
   if (!nameKo) return null;
   const trimmed = nameKo.trim();
   if (!trimmed) return null;
-  const names = playerNamesJson as Record<string, string>;
   const direct = names[trimmed];
   if (direct && !HANGUL_RE.test(direct)) return direct;
   const compactTarget = normalizeCaromName(trimmed).replace(/\s+/g, "");
@@ -173,7 +172,7 @@ export function namesMatchCarom(
   if (a.nameKo && b.nameKo) {
     const ak = normalizeCaromName(a.nameKo).replace(/\s+/g, "");
     const bk = normalizeCaromName(b.nameKo).replace(/\s+/g, "");
-    if (ak && bk && ak === bk) return true;
+    if (ak && ak === bk) return true;
   }
 
   if (a.nameEn && b.nameEn) {

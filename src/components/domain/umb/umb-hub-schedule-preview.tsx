@@ -12,17 +12,15 @@ import {
   compareUmbMatchesSchedule,
   describeUmbStage,
   federationLabel,
-  formatInstantInTimeZone,
   formatUmbPlayerName,
   formatZonedDayHeader,
   isMatchFinished,
   isMatchLive,
   isPlayerTbd,
-  parseUmbKickoffDate,
-  shiftCalendarDay,
   umbFlagCode,
 } from "./umb-format";
-import { countryIndex, PINNED_COUNTRIES } from "./umb-country-index";
+import { countryIndex, hasCountry, PINNED_COUNTRIES } from "./umb-country-index";
+import { matchDaysByNumber, scheduleDays } from "./umb-schedule-model";
 
 export function UmbHubSchedulePreview({
   matches,
@@ -43,47 +41,30 @@ export function UmbHubSchedulePreview({
     setNowMs(Date.now());
   }, []);
 
-  const zonedToday = useMemo(() => {
-    if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
-    const ref = new Date(nowMs);
-    const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
-    return {
-      today,
-      tomorrow: shiftCalendarDay(today, 1),
-      yesterday: shiftCalendarDay(today, -1),
-    };
-  }, [nowMs, targetTimeZone]);
+  const zonedToday = useMemo(
+    () => scheduleDays(nowMs, targetTimeZone),
+    [nowMs, targetTimeZone],
+  );
 
-  const matchDayByNo = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const m of matches) {
-      const dt = parseUmbKickoffDate(m.kickoffIso, m.datetime);
-      map.set(m.matchNo, dt ? formatInstantInTimeZone(dt, targetTimeZone).isoDay : "tba");
-    }
-    return map;
-  }, [matches, targetTimeZone]);
+  const matchDayByNo = useMemo(
+    () => matchDaysByNumber(matches, targetTimeZone),
+    [matches, targetTimeZone],
+  );
 
   const { matchCounts: countryCounts, secondaryCountries: topOtherCountries } = useMemo(
     () => countryIndex(matches, 5), [matches],
   );
 
   const { displayMatches, focusHeader } = useMemo(() => {
-    const byCountry =
-      country === "ALL"
-        ? matches
-        : matches.filter((m) =>
-            m.players.some((p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country),
-          );
-
     if (country !== "ALL") {
-      const sorted = [...byCountry].sort(compareUmbMatchesSchedule);
+      const sorted = matches.filter((m) => hasCountry(m, country)).sort(compareUmbMatchesSchedule);
       return {
         displayMatches: sorted.slice(0, 8),
         focusHeader: `${federationLabel(country)} Schedule`,
       };
     }
 
-    const todayMatches = byCountry.filter((m) => matchDayByNo.get(m.matchNo) === zonedToday.today);
+    const todayMatches = matches.filter((m) => matchDayByNo.get(m.matchNo) === zonedToday.today);
     if (todayMatches.length > 0) {
       const sorted = [...todayMatches].sort(compareUmbMatchesSchedule);
       return {
@@ -97,12 +78,12 @@ export function UmbHubSchedulePreview({
       };
     }
 
-    const upcomingDays = [...new Set(byCountry.map((m) => matchDayByNo.get(m.matchNo) ?? ""))]
+    const upcomingDays = [...new Set(matches.map((m) => matchDayByNo.get(m.matchNo) ?? ""))]
       .filter((d) => d && d !== "tba" && d >= zonedToday.today)
       .sort();
     const nextDay = upcomingDays[0];
     if (nextDay) {
-      const nextDayMatches = byCountry
+      const nextDayMatches = matches
         .filter((m) => matchDayByNo.get(m.matchNo) === nextDay)
         .sort(compareUmbMatchesSchedule);
       return {
@@ -116,7 +97,7 @@ export function UmbHubSchedulePreview({
       };
     }
 
-    const fallback = [...byCountry].sort(compareUmbMatchesSchedule);
+    const fallback = [...matches].sort(compareUmbMatchesSchedule);
     return {
       displayMatches: fallback.slice(0, 8),
       focusHeader: "Scheduled Matches",
@@ -302,14 +283,14 @@ export function UmbHubSchedulePreview({
                               ) : (
                                 <>
                                   <UmbPlayerAvatar
-                                    photoUrl={pl!.photoUrl}
+                                    photoUrl={pl.photoUrl}
                                     name={playerName}
                                     size="xs"
                                   />
-                                  <UmbCountryFlag code={pl!.nationality} />
-                                  {pl!.playerNo > 0 ? (
+                                  <UmbCountryFlag code={pl.nationality} />
+                                  {pl.playerNo > 0 ? (
                                     <Link
-                                      href={`/umb/players/${pl!.playerNo}`}
+                                      href={`/umb/players/${pl.playerNo}`}
                                       prefetch={false}
                                       className={cn(
                                         "break-words leading-snug hover:text-[var(--pba)] hover:underline",
@@ -341,7 +322,7 @@ export function UmbHubSchedulePreview({
                                 won ? "font-bold text-foreground" : "text-muted-foreground",
                               )}
                             >
-                              {!tbd && (finished || live) ? pl!.score : ""}
+                              {!tbd && (finished || live) ? pl.score : ""}
                             </span>
                           </div>
                         );
