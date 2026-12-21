@@ -273,6 +273,7 @@ test("each live failure publishes the same unreachable snapshot to cache and sub
   const replies = [
     new Response(null, { status: 503 }), null, Response.json({}),
     Response.json({ ...liveFeed(20), reachable: false }), Response.json(liveFeed(30)),
+    Response.json({ ...liveFeed(25), reachable: false }),
   ];
   t.mock.method(globalThis, "fetch", async () => {
     const next = replies.shift();
@@ -288,6 +289,11 @@ test("each live failure publishes the same unreachable snapshot to cache and sub
   }
   await client.fetchSharedLiveFeed({ force: true });
   assert.deepEqual(client.getCachedLiveFeed(), liveFeed(30));
+  const seed = client.seedLiveFeed(liveFeed(40));
+  assert.equal(snapshots.at(-1)[0], seed);
+  assert.equal(client.getCachedLiveFeed(), seed);
+  await client.fetchSharedLiveFeed({ fresh: true });
+  assert.equal(client.getCachedLiveFeed(), seed);
 });
 
 // The app uses Next's extensionless TypeScript imports. Compile just the local

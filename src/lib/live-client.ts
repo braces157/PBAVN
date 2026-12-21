@@ -117,8 +117,7 @@ function isOlder(feed: LiveFeed): boolean {
 
 export function seedLiveFeed(feed: LiveFeed): LiveFeed {
   if (currentFeed && isOlder(feed)) return currentFeed;
-  currentFeed = feed;
-  return feed;
+  return publish(feed);
 }
 
 async function readFeed(id: number, fresh: boolean, controller: AbortController) {
@@ -136,8 +135,8 @@ async function readFeed(id: number, fresh: boolean, controller: AbortController)
   }
   if (id !== generation) return currentFeed;
   if (!data || !Array.isArray(data.matches) || controller.signal.aborted) return failedPoll();
-  if (data.reachable === false) return failedPoll(data);
   if (isOlder(data)) return currentFeed;
+  if (data.reachable === false) return failedPoll(data);
 
   consecutiveFailures = 0;
   lastSyncedAt = Date.now();
