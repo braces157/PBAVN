@@ -1,3 +1,4 @@
+import { formatPlayerName } from "../../lib/format.ts";
 import type { UpcomingLite } from "@/app/api/upcoming/route";
 import type { LiveMatch } from "@/lib/pba/live";
 import { leagueShort } from "../../lib/normalize/leagues.ts";
@@ -54,3 +55,21 @@ export function upcomingQueue(matches: UpcomingLite[], today: string, seen: Seen
     }));
   return stillUpcoming(items, seen).slice(0, 12);
 }
+
+export function displaySideName(name: string | null | undefined, isTeam: boolean, fallback: string): string {
+  const raw = (name ?? "").trim();
+  if (!raw) return fallback;
+  return isTeam ? raw : formatPlayerName(raw);
+}
+
+export function formatBoutPlayers(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .split(",")
+    .map((part) => formatPlayerName(part.trim()))
+    .filter(Boolean)
+    .join(", ");
+}
+
+export const WHITE_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full border border-zinc-600/80 bg-white shadow-xs dark:border-white/40";
+export const RED_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500";
