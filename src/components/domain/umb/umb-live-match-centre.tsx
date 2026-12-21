@@ -1,8 +1,10 @@
 "use client";
 
+import { alignPlayers } from "./umb-match-identity";
+import { useUmbLiveMatch } from "./use-umb-live-match";
+import { inferUmbStageTarget, overlayPlayer } from "./umb-live-match-model";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import {
   ArrowRight,
   Clock,
@@ -15,7 +17,6 @@ import {
   Tv,
 } from "lucide-react";
 import type {
-  UmbLiveFeed,
   UmbLiveStream,
   UmbLiveTable,
   UmbMatchPlayer,
@@ -34,37 +35,6 @@ import {
   parseUmbKickoffDate,
   soopStreamUrl,
 } from "./umb-format";
-
-function inferUmbStageTarget(stageName: string): number | null {
-  const upper = (stageName ?? "").trim().toUpperCase();
-  if (upper === "PPPQ" || upper === "PPQ" || upper === "PQ" || upper === "PRE-QUAL.") return 30;
-  if (
-    upper === "QUAL." ||
-    upper === "QUAL" ||
-    upper === "Q" ||
-    upper === "L32" ||
-    upper === "FINAL-32" ||
-    upper === "R32"
-  ) {
-    return 40;
-  }
-  if (
-    upper === "FINAL-16" ||
-    upper === "R16" ||
-    upper === "L16" ||
-    upper === "FINAL-8" ||
-    upper === "QF" ||
-    upper === "FINAL-4" ||
-    upper === "SF" ||
-    upper === "FINAL-2" ||
-    upper === "FINAL"
-  ) {
-    return 50;
-  }
-  return null;
-}
-
-const POLL_INTERVAL_MS = 15_000;
 
 const BALL_DOTS = [
   "bg-white border border-zinc-500 shadow-xs",
@@ -108,39 +78,6 @@ function TimeoutPips({ used, dark = true }: { used: number; dark?: boolean }) {
       ))}
     </span>
   );
-}
-
-function findStreamForMatch(
-  streams: UmbLiveStream[],
-  matchNo: number,
-  tableNo: number,
-  liveId: string,
-  broadNo: number,
-): UmbLiveStream | null {
-  if (streams.length === 0) return null;
-  if (broadNo > 0) {
-    const byBroad = streams.find((s) => s.broadNo === broadNo);
-    if (byBroad) return byBroad;
-  }
-  const byMatch =
-    streams.find((s) => s.matchNo === matchNo && s.official) ??
-    streams.find((s) => s.matchNo === matchNo);
-  if (byMatch) return byMatch;
-  if (liveId) {
-    const lower = liveId.toLowerCase();
-    const byId =
-      streams.find((s) => s.official && s.liveId.toLowerCase() === lower) ??
-      streams.find((s) => s.liveId.toLowerCase() === lower);
-    if (byId) return byId;
-  }
-  if (tableNo > 0) {
-    return (
-      streams.find((s) => s.official && s.tableNo === tableNo) ??
-      streams.find((s) => s.official && s.liveId.toLowerCase() === `afbilliards${tableNo}`) ??
-      null
-    );
-  }
-  return null;
 }
 
 interface StatCompareRow {
@@ -187,15 +124,11 @@ export function UmbLiveMatchCentre({
   fallbackBroadNo: number;
   isInitiallyLive: boolean;
 }) {
-  const router = useRouter();
-  const [table, setTable] = useState<UmbLiveTable | null>(initialTable);
-  const [stream, setStream] = useState<UmbLiveStream | null>(initialStream);
-  const [refreshing, setRefreshing] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [nowMs, setNowMs] = useState<number | null>(null);
-  const [finalizing, setFinalizing] = useState(false);
-  const hadActiveTableRef = useRef<boolean>(Boolean(initialTable && isLiveTableActive(initialTable)));
-  const finalizeTriggeredRef = useRef<boolean>(false);
+  const stageTarget = inferUmbStageTarget(stageLabel);
+  const { table, stream, refreshing, elapsedSec, nowMs, finalizing, syncLive } = useUmbLiveMatch({
+    matchNo, tableNo, initialPlayers, initialTable, initialStream, isInitiallyLive,
+    fallbackBroadNo, fallbackLiveId, stageTarget,
+  });
 
   const { mode } = useUmbTzMode(venueTimeZone);
 
@@ -204,183 +137,15 @@ export function UmbLiveMatchCentre({
   const name1 = formatUmbPlayerName(seedP1);
   const name2 = formatUmbPlayerName(seedP2);
 
-  // Align Cuesco live table sides to the canonical [seedP1, seedP2] match order.
-  const alignedSides = useMemo(() => {
-    if (!table || table.players.length < 2) return [null, null] as const;
-    const [tp0, tp1] = table.players;
-    const swapped =
-      (seedP1.playerNo > 0 && tp1.playerNo === seedP1.playerNo) ||
-      (seedP2.playerNo > 0 && tp0.playerNo === seedP2.playerNo);
-    return swapped ? ([tp1, tp0] as const) : ([tp0, tp1] as const);
-  }, [table, seedP1.playerNo, seedP2.playerNo]);
-
-  const liveP1 = useMemo<UmbMatchPlayer>(() => {
-    const s = alignedSides[0];
-    if (!s) return seedP1;
-    return {
-      ...seedP1,
-      score: s.score,
-      innings: table && table.innings > 0 ? table.innings : seedP1.innings,
-      average: s.average ?? seedP1.average,
-      highRun1: Math.max(s.highRun, seedP1.highRun1),
-      highRun2: Math.max(s.highRun2 ?? 0, seedP1.highRun2),
-      extScore: Math.max(s.extScore ?? 0, seedP1.extScore),
-      brokeFirst: Boolean(s.brokeFirst || seedP1.brokeFirst),
-      photoUrl: seedP1.photoUrl ?? s.photoUrl ?? null,
-    };
-  }, [alignedSides, seedP1, table]);
-
-  const liveP2 = useMemo<UmbMatchPlayer>(() => {
-    const s = alignedSides[1];
-    if (!s) return seedP2;
-    return {
-      ...seedP2,
-      score: s.score,
-      innings: table && table.innings > 0 ? table.innings : seedP2.innings,
-      average: s.average ?? seedP2.average,
-      highRun1: Math.max(s.highRun, seedP2.highRun1),
-      highRun2: Math.max(s.highRun2 ?? 0, seedP2.highRun2),
-      extScore: Math.max(s.extScore ?? 0, seedP2.extScore),
-      brokeFirst: Boolean(s.brokeFirst || seedP2.brokeFirst),
-      photoUrl: seedP2.photoUrl ?? s.photoUrl ?? null,
-    };
-  }, [alignedSides, seedP2, table]);
+  const alignedSides = alignPlayers(initialPlayers, table?.players ?? []);
+  const liveP1 = overlayPlayer(seedP1, alignedSides[0], table?.innings ?? 0);
+  const liveP2 = overlayPlayer(seedP2, alignedSides[1], table?.innings ?? 0);
 
   const isActive = table ? isLiveTableActive(table) : isInitiallyLive;
   const isPaused = table?.status === "paused";
   const isPlaying = table ? table.status === "playing" : isInitiallyLive;
   const currentInning = Math.max(table?.innings ?? 0, liveP1.innings, liveP2.innings);
-  const stageTarget = inferUmbStageTarget(stageLabel);
   const hasShootout = Boolean(table?.extensionMode) || liveP1.extScore > 0 || liveP2.extScore > 0;
-
-  const checkOfficialRecordReady = useCallback(async () => {
-    if (finalizeTriggeredRef.current) return;
-    try {
-      const res = await fetch(`/api/umb/match/${matchNo}?fresh=1`, { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        record?: { sets?: Array<{ innings?: unknown[] }>; players?: Array<{ result?: string }> } | null;
-      };
-      const hasSets = Boolean(data.record?.sets?.some((s) => (s.innings?.length ?? 0) > 0));
-      const hasFinal = Boolean(
-        data.record?.players?.some((p) => p.result === "WIN" || p.result === "DRAW"),
-      );
-      if (hasSets || hasFinal) {
-        finalizeTriggeredRef.current = true;
-        setFinalizing(true);
-        router.refresh();
-      }
-    } catch {
-      // Ignore transient record poll failures
-    }
-  }, [matchNo, router]);
-
-  const syncLive = useCallback(
-    async (fresh = false) => {
-      setRefreshing(true);
-      try {
-        const url = fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll";
-        const res = await fetch(url, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as Partial<UmbLiveFeed>;
-        const tables = Array.isArray(data.tables) ? data.tables : [];
-        const streams = Array.isArray(data.streams) ? data.streams : [];
-
-        const matchedTable =
-          tables.find((t) => t.matchNo === matchNo) ??
-          (tableNo > 0
-            ? tables.find(
-                (t) =>
-                  t.tableNo === tableNo &&
-                  t.players.some(
-                    (tp) =>
-                      tp.playerNo !== null &&
-                      tp.playerNo !== undefined &&
-                      (tp.playerNo === seedP1.playerNo || tp.playerNo === seedP2.playerNo),
-                  ),
-              )
-            : undefined) ??
-          null;
-
-        if (matchedTable) {
-          setTable(matchedTable);
-          if (isLiveTableActive(matchedTable)) {
-            hadActiveTableRef.current = true;
-          }
-          // If a player reached target score, check whether SOOP already published the final sheet.
-          const maxScore = Math.max(
-            matchedTable.players[0]?.score ?? 0,
-            matchedTable.players[1]?.score ?? 0,
-          );
-          if (stageTarget && maxScore >= stageTarget) {
-            void checkOfficialRecordReady();
-          }
-        } else if (hadActiveTableRef.current || isInitiallyLive) {
-          // Match is no longer on active live tables -> check if finalized official scorecard is ready!
-          void checkOfficialRecordReady();
-        }
-
-        const effectiveLiveId = matchedTable?.liveId || fallbackLiveId;
-        const effectiveBroadNo = matchedTable?.broadNo || fallbackBroadNo;
-        const matchedStream = findStreamForMatch(
-          streams,
-          matchNo,
-          matchedTable?.tableNo ?? tableNo,
-          effectiveLiveId,
-          effectiveBroadNo,
-        );
-        if (matchedStream) {
-          setStream(matchedStream);
-        }
-        setElapsedSec(0);
-      } catch {
-        // Keep last known telemetry on transient network error
-      } finally {
-        setRefreshing(false);
-      }
-    },
-    [
-      matchNo,
-      tableNo,
-      seedP1.playerNo,
-      seedP2.playerNo,
-      stageTarget,
-      isInitiallyLive,
-      fallbackLiveId,
-      fallbackBroadNo,
-      checkOfficialRecordReady,
-    ],
-  );
-
-  useEffect(() => {
-    setNowMs(Date.now());
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void syncLive(true);
-    };
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) void syncLive(true);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pageshow", onPageShow);
-
-    const poll = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      void syncLive(false);
-    }, POLL_INTERVAL_MS);
-    return () => {
-      clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pageshow", onPageShow);
-    };
-  }, [syncLive]);
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-      setNowMs(Date.now());
-    }, 1000);
-    return () => clearInterval(tick);
-  }, []);
 
   const effectiveTableNo = table?.tableNo ?? tableNo;
   const effectiveLiveId = stream?.liveId || table?.liveId || fallbackLiveId;

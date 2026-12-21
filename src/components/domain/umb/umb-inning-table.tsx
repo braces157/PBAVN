@@ -1,3 +1,4 @@
+import { setProgress } from "./umb-match-presentation";
 import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
 import { cn } from "@/components/ui/primitives";
 import { formatAvg, formatUmbPlayerName } from "./umb-format";
@@ -27,8 +28,10 @@ export function UmbInningTable({
   const firstName = formatUmbPlayerName(first);
   const secondName = formatUmbPlayerName(second);
 
-  const maxRun0 = Math.max(0, ...innings.map((turn) => turn.players[0]?.addScore ?? 0));
-  const maxRun1 = Math.max(0, ...innings.map((turn) => turn.players[1]?.addScore ?? 0));
+  const firstSet = setProgress(innings, 0);
+  const secondSet = setProgress(innings, 1);
+  const maxRun0 = firstSet.highRun;
+  const maxRun1 = secondSet.highRun;
 
   return (
     <div className="relative overflow-x-auto">
@@ -194,16 +197,16 @@ export function UmbInningTable({
               Total
             </th>
             <td className="px-3 py-2 text-right text-muted-foreground">
-              HR {first.highRun1 || maxRun0}
+              HR {maxRun0}
             </td>
             <td className={cn("px-3 py-2 text-right font-bold", PLAYER_TONES[0])}>
-              {first.score} <span className="font-normal text-muted-foreground">({formatAvg(first.average)})</span>
+              {firstSet.score} <span className="font-normal text-muted-foreground">({formatAvg(firstSet.average)})</span>
             </td>
             <td className="border-l border-border px-3 py-2 text-right text-muted-foreground">
-              HR {second.highRun1 || maxRun1}
+              HR {maxRun1}
             </td>
             <td className={cn("px-3 py-2 text-right font-bold", PLAYER_TONES[1])}>
-              {second.score} <span className="font-normal text-muted-foreground">({formatAvg(second.average)})</span>
+              {secondSet.score} <span className="font-normal text-muted-foreground">({formatAvg(secondSet.average)})</span>
             </td>
           </tr>
         </tfoot>

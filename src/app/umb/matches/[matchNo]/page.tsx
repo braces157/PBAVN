@@ -1,3 +1,6 @@
+import { alignPlayers, findMatchStream, findMatchTable } from "@/components/domain/umb/umb-match-identity";
+import { hasFinalResult, overlayPlayer } from "@/components/domain/umb/umb-live-match-model";
+import { setProgress } from "@/components/domain/umb/umb-match-presentation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -53,8 +56,8 @@ const PLAYER_TONES = [
   "text-red-700 dark:text-red-400",
 ];
 
-const loadMatchRecord = cache(async (matchNo: number, shortCache = false) =>
-  getUmbMatchRecord(matchNo, { shortCache }),
+const loadMatchRecord = cache(async (matchNo: number) =>
+  getUmbMatchRecord(matchNo, { shortCache: true }),
 );
 
 interface PageProps {
@@ -62,12 +65,11 @@ interface PageProps {
   searchParams: Promise<{ game?: string }>;
 }
 
-export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ matchNo }, search] = await Promise.all([params, searchParams]);
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { matchNo } = await params;
   if (!MATCH_NO_RE.test(matchNo)) return { title: "Match not found" };
   const num = Number(matchNo);
-  const hintGameNo = search.game && GAME_NO_RE.test(search.game) ? Number(search.game) : null;
-  const { record } = await loadMatchRecord(num, hintGameNo !== null);
+  const { record } = await loadMatchRecord(num);
 
   if (!record || record.players.length < 2) {
     return {
@@ -79,7 +81,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
   const p1 = record.players[0];
   const p2 = record.players[1];
-  const hasFinal = p1.result === "WIN" || p2.result === "WIN" || p1.result === "DRAW";
+  const hasFinal = hasFinalResult(record.players);
   const scorePart = hasFinal || p1.score > 0 || p2.score > 0 ? ` (${p1.score}–${p2.score})` : "";
   const title = `${formatUmbPlayerName(p1)} vs ${formatUmbPlayerName(p2)}${scorePart} — UMB Match`;
   const description = `Live scoreboard, official SOOP watch link, and inning-by-inning 3-cushion scorecard${record.gameTitle ? ` from ${record.gameTitle}` : ""}.`;
@@ -201,39 +203,6 @@ async function resolveMatchMeta(
   }
 }
 
-function findMatchingLiveStream(
-  streams: UmbLiveStream[],
-  matchNo: number,
-  tableNo: number,
-  liveId: string,
-  broadNo: number,
-): UmbLiveStream | null {
-  if (streams.length === 0) return null;
-  if (broadNo > 0) {
-    const byBroad = streams.find((s) => s.broadNo === broadNo);
-    if (byBroad) return byBroad;
-  }
-  const byMatch =
-    streams.find((s) => s.matchNo === matchNo && s.official) ??
-    streams.find((s) => s.matchNo === matchNo);
-  if (byMatch) return byMatch;
-  if (liveId) {
-    const lower = liveId.toLowerCase();
-    const byId =
-      streams.find((s) => s.official && s.liveId.toLowerCase() === lower) ??
-      streams.find((s) => s.liveId.toLowerCase() === lower);
-    if (byId) return byId;
-  }
-  if (tableNo > 0) {
-    return (
-      streams.find((s) => s.official && s.tableNo === tableNo) ??
-      streams.find((s) => s.official && s.liveId.toLowerCase() === `afbilliards${tableNo}`) ??
-      null
-    );
-  }
-  return null;
-}
-
 export default async function UmbMatchDetailPage({ params, searchParams }: PageProps) {
   const [{ matchNo }, search] = await Promise.all([params, searchParams]);
   if (!MATCH_NO_RE.test(matchNo)) notFound();
@@ -241,10 +210,9 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
   const num = Number(matchNo);
   const hintGameNo = search.game && GAME_NO_RE.test(search.game) ? Number(search.game) : null;
 
-  // Fetch record + tournament metadata in parallel when game hint is known, using short cache
-  // on active tournaments so live matches never get stuck on an empty `set_list` for 30m.
+  // An unhinted match URL can also be live. Use the short record cache for both.
   const [recordRes, initialMeta] = await Promise.all([
-    loadMatchRecord(num, hintGameNo !== null),
+    loadMatchRecord(num),
     hintGameNo !== null ? resolveMatchMeta(num, "", hintGameNo) : Promise.resolve(null),
   ]);
   const { reachable, record } = recordRes;
@@ -314,51 +282,26 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
     );
   }
 
-  const metaPlayerFor = (base: UmbMatchPlayer, idx: number): UmbMatchPlayer | null => {
-    if (!matchMeta) return null;
-    if (base.playerNo > 0) {
-      const byId = matchMeta.players.find((p) => p.playerNo === base.playerNo);
-      if (byId) return byId;
-    }
-    return matchMeta.players[idx] ?? null;
-  };
-
-  let p1 = mergeMatchPlayer(basePlayers[0], metaPlayerFor(basePlayers[0], 0));
-  let p2 = mergeMatchPlayer(basePlayers[1], metaPlayerFor(basePlayers[1], 1));
+  const metadata = alignPlayers(basePlayers, matchMeta?.players ?? []);
+  let p1 = mergeMatchPlayer(basePlayers[0], metadata[0]);
+  let p2 = mergeMatchPlayer(basePlayers[1], metadata[1]);
 
   const recordSets = record?.sets ?? [];
   const allInnings = recordSets.flatMap((s) => s.innings);
-  const hasFinalResult =
-    p1.result === "WIN" ||
-    p2.result === "WIN" ||
-    (p1.result === "DRAW" && p2.result === "DRAW");
+  const finalResult = hasFinalResult([p1, p2]);
 
   const matchMetaIsFinished = matchMeta ? isMatchFinished(matchMeta) : false;
   const matchMetaIsLive = matchMeta ? isMatchLive(matchMeta) : false;
-  const shouldCheckLive = !hasFinalResult && !matchMetaIsFinished && (matchMetaIsLive || tournamentLive);
+  const shouldCheckLive = !finalResult && !matchMetaIsFinished && (matchMetaIsLive || tournamentLive);
 
   let liveTable: UmbLiveTable | null = null;
   let liveStream: UmbLiveStream | null = null;
 
   if (shouldCheckLive) {
     const liveFeed = await getUmbLiveFeed({ includeSchedule: false });
-    liveTable =
-      liveFeed.tables.find((t) => t.matchNo === num) ??
-      (matchMeta && matchMeta.tableNo > 0
-        ? liveFeed.tables.find(
-            (t) =>
-              t.tableNo === matchMeta.tableNo &&
-              t.players.some(
-                (tp) =>
-                  tp.playerNo !== null &&
-                  tp.playerNo !== undefined &&
-                  (tp.playerNo === p1.playerNo || tp.playerNo === p2.playerNo),
-              ),
-          )
-        : undefined) ??
-      null;
+    liveTable = findMatchTable(liveFeed.tables, num, matchMeta?.tableNo ?? 0, [p1, p2]);
 
-    liveStream = findMatchingLiveStream(
+    liveStream = findMatchStream(
       liveFeed.streams,
       num,
       liveTable?.tableNo ?? matchMeta?.tableNo ?? 0,
@@ -368,37 +311,15 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
 
     // Overlay real-time Cuesco score, innings, average, and high run onto p1 & p2 for SSR.
     if (liveTable && isLiveTableActive(liveTable) && liveTable.players.length >= 2) {
-      const [tp0, tp1] = liveTable.players;
-      const swapped =
-        (p1.playerNo > 0 && tp1.playerNo === p1.playerNo) ||
-        (p2.playerNo > 0 && tp0.playerNo === p2.playerNo);
-      const lp1 = swapped ? tp1 : tp0;
-      const lp2 = swapped ? tp0 : tp1;
-      p1 = {
-        ...p1,
-        score: lp1.score,
-        innings: liveTable.innings > 0 ? liveTable.innings : p1.innings,
-        average: lp1.average ?? p1.average,
-        highRun1: Math.max(lp1.highRun, p1.highRun1),
-        highRun2: Math.max(lp1.highRun2 ?? 0, p1.highRun2),
-        extScore: Math.max(lp1.extScore ?? 0, p1.extScore),
-        brokeFirst: Boolean(lp1.brokeFirst || p1.brokeFirst),
-      };
-      p2 = {
-        ...p2,
-        score: lp2.score,
-        innings: liveTable.innings > 0 ? liveTable.innings : p2.innings,
-        average: lp2.average ?? p2.average,
-        highRun1: Math.max(lp2.highRun, p2.highRun1),
-        highRun2: Math.max(lp2.highRun2 ?? 0, p2.highRun2),
-        extScore: Math.max(lp2.extScore ?? 0, p2.extScore),
-        brokeFirst: Boolean(lp2.brokeFirst || p2.brokeFirst),
-      };
+      const [first, second] = alignPlayers([p1, p2], liveTable.players);
+      p1 = overlayPlayer(p1, first, liveTable.innings);
+      p2 = overlayPlayer(p2, second, liveTable.innings);
     }
   }
 
-  const isLive = !hasFinalResult && !matchMetaIsFinished && (matchMetaIsLive || Boolean(liveTable && isLiveTableActive(liveTable)));
-  const isFinished = hasFinalResult || matchMetaIsFinished || (!isLive && allInnings.length > 0);
+  const isFinished = finalResult || matchMetaIsFinished;
+  const isLive = !isFinished && (matchMetaIsLive || Boolean(liveTable && isLiveTableActive(liveTable)) ||
+    (tournamentLive && allInnings.length > 0));
   const isUpcoming = !isLive && !isFinished;
 
   const enrichedPlayers = [p1, p2];
@@ -581,6 +502,7 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
         {/* Live / Active-Tournament Upcoming -> Unified Auto-Sync Broadcast Match Centre */}
         {isLive || (isUpcoming && tournamentLive) ? (
           <UmbLiveMatchCentre
+            key={num}
             matchNo={num}
             gameNo={gameNo}
             gameTitle={displayGameTitle}
@@ -942,9 +864,9 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
             {recordSets.length > 0 && recordSets.some((s) => s.innings.length > 0) ? (
               recordSets.map((set) => {
                 if (set.innings.length === 0) return null;
-                const last0 = set.innings.at(-1)?.players[0]?.sumScore ?? p1.score;
-                const last1 = set.innings.at(-1)?.players[1]?.sumScore ?? p2.score;
-                const peak = Math.max(last0, last1);
+                const first = setProgress(set.innings, 0);
+                const second = setProgress(set.innings, 1);
+                const peak = Math.max(first.score, second.score);
                 const inferredTarget = peak === 30 || peak === 40 || peak === 50 ? peak : null;
 
                 return (
@@ -976,14 +898,14 @@ export default async function UmbMatchDetailPage({ params, searchParams }: PageP
                         series={[
                           {
                             name: name1,
-                            values: set.innings.map((turn) => turn.players[0]?.sumScore ?? 0),
-                            runs: set.innings.map((turn) => turn.players[0]?.addScore ?? 0),
+                            values: first.values,
+                            runs: first.runs,
                             tone: PLAYER_TONES[0],
                           },
                           {
                             name: name2,
-                            values: set.innings.map((turn) => turn.players[1]?.sumScore ?? 0),
-                            runs: set.innings.map((turn) => turn.players[1]?.addScore ?? 0),
+                            values: second.values,
+                            runs: second.runs,
                             tone: PLAYER_TONES[1],
                           },
                         ]}
