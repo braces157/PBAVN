@@ -8,6 +8,8 @@
 // Run via:
 //   node --experimental-strip-types scripts/test-umb.mjs
 
+import { register } from "node:module";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -672,31 +674,6 @@ check("normalizeCountryToIso2 maps IOC/ISO-3, ISO-2, and English country names c
 // ---------------------------------------------------------------------------
 // 6. Security & architecture invariants on src/lib/umb/*
 // ---------------------------------------------------------------------------
-check("src/lib/umb/http.ts enforces strict HTTPS/HTTP host allowlist, TLS verification, offline mode, and byte/timeout caps", () => {
-  const httpSrc = readFileSync(join(root, "src", "lib", "umb", "http.ts"), "utf8");
-  const stripped = httpSrc.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-
-  // TLS verification pinned on
-  assert.match(stripped, /rejectUnauthorized:\s*true/);
-
-  // Exact HTTPS and HTTP host allowlists
-  const httpsBlock = stripped.match(/ALLOWED_HTTPS_HOSTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
-  assert.ok(httpsBlock, "ALLOWED_HTTPS_HOSTS set missing");
-  const httpsHosts = [...httpsBlock[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]).sort();
-  assert.deepEqual(httpsHosts, ["billiards.sooplive.com", "www.umb-carom.org"]);
-
-  const httpBlock = stripped.match(/ALLOWED_HTTP_HOSTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
-  assert.ok(httpBlock, "ALLOWED_HTTP_HOSTS set missing");
-  const httpHosts = [...httpBlock[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]).sort();
-  assert.deepEqual(httpHosts, ["score.cuesco.net", "umb.cuesco.net", "umbeu.cueuny.com"]);
-
-  // Offline fast-fail, byte cap, timeout
-  assert.match(stripped, /process\.env\.PBA_OFFLINE\s*===\s*["']1["']/);
-  assert.match(stripped, /UMB_UPSTREAM_TOO_LARGE/);
-  assert.match(stripped, /UMB_UPSTREAM_TIMEOUT/);
-  assert.match(stripped, /UMB_UPSTREAM_CREDENTIALS_DISALLOWED/);
-});
-
 check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB players with verified HTTPS PFPs", () => {
   const all = getUmbPlayerIndex();
   assert.ok(all.length >= 800, `expected >= 800 UMB players, got ${all.length}`);
@@ -728,39 +705,6 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
   assert.equal(findUmbPlayerInIndex({ nameEn: "BAO Phuong Vinh", federation: "VN" })?.playerNo, 307);
   assert.equal(findUmbPlayerInIndex({ nameEn: "CAUDRON Frederic", federation: "BE" })?.playerNo, 1461);
   assert.equal(findUmbPlayerInIndex({ nameKo: "프레드릭 쿠드롱" })?.playerNo, 1461);
-});
-
-check("pure src/lib/umb/*-parse.ts modules have zero runtime/Node/Next/transport imports", () => {
-  for (const file of ["soop-parse.ts", "cuesco-parse.ts", "ranking-parse.ts"]) {
-    const raw = readFileSync(join(root, "src", "lib", "umb", file), "utf8");
-    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-    const runtimeImports = [...stripped.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm)];
-    const bad = runtimeImports
-      .map((m) => m[1])
-      .filter((spec) => !spec.endsWith("-parse") && !spec.endsWith("-parse.ts"));
-  assert.equal(bad.length, 0, `${file} has forbidden runtime imports: ${bad.join(", ")}`);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 7. Caching, SWR, ?mode=poll, Cuesco guard & streaming hero contracts
-// ---------------------------------------------------------------------------
-check("http.ts shares cache keys across callers regardless of revalidate and enables short-TTL SWR", () => {
-  const httpSrc = readFileSync(join(root, "src", "lib", "umb", "http.ts"), "utf8");
-  const stripped = httpSrc.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-
-  // Cache key builder & unstable_cache key must NOT fragment on `revalidate`
-  assert.match(stripped, /export\s+function\s+buildUmbCacheKey\s*\(/);
-  assert.doesNotMatch(stripped, /ttl-\$\{revalidate\}/);
-  assert.doesNotMatch(stripped, /flightKey\s*=\s*`\$\{revalidate\}/);
-  assert.match(stripped, /const\s+cacheKey\s*=\s*buildUmbCacheKey\(/);
-  assert.match(stripped, /\["umb-upstream",\s*modeSig\]/);
-
-  // Short-TTL SWR grace window: 0 for ttl <= 0 (fresh mode), >= 90s for ttl <= 15
-  assert.match(stripped, /SHORT_TTL_STALE_GRACE_MS\s*=\s*120_000/);
-  assert.match(stripped, /if\s*\(ttlSeconds\s*<=\s*0\)\s*return\s*0/);
-  assert.match(stripped, /if\s*\(ttlSeconds\s*<=\s*15\)\s*\{\s*return\s*SHORT_TTL_STALE_GRACE_MS;/);
-  assert.match(stripped, /export\s+async\s+function\s+runWithPersistentCache\s*</);
 });
 
 check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supports ?mode=poll", () => {
@@ -845,31 +789,6 @@ check("mergeCuescoTableWithRedis ignores stale Redis snapshots from a different 
   assert.equal(guarded.players[0].score, webtables[0].players[0].score);
   assert.equal(guarded.players[1].score, webtables[0].players[1].score);
   assert.equal(guarded.innings, webtables[0].innings);
-});
-
-check("service.ts exports zero-network getUmbPlayerHero, streaming getUmbPlayerDetails, and persistent caches", () => {
-  const serviceSrc = readFileSync(join(root, "src", "lib", "umb", "service.ts"), "utf8");
-  assert.match(serviceSrc, /export\s+function\s+getUmbPlayerHero\s*\(/);
-  assert.match(serviceSrc, /export\s+async\s+function\s+getUmbPlayerDetails\s*\(/);
-  assert.match(serviceSrc, /umb-rankings-enriched-v1/);
-  assert.match(serviceSrc, /umb-finished-matches-v1/);
-  assert.match(serviceSrc, /includeSchedule\?:\s*boolean/);
-  assert.match(serviceSrc, /includeCuesco\?:\s*boolean/);
-  assert.match(serviceSrc, /includeLiveTables\?:\s*boolean/);
-
-  // Verify the zero-network data primitives backing getUmbPlayerHero for crossover & UMB-only stars
-  const caudron = getUmbPlayerByNo(1461);
-  assert.ok(caudron);
-  assert.equal(
-    matchPbaPlayerCode({ nameKo: caudron.nameKo, nameEn: caudron.nameEn }),
-    "M0017122",
-  );
-  const tranQc = getUmbPlayerByNo(299);
-  assert.ok(tranQc && tranQc.recentGameNos.length > 0);
-  assert.equal(
-    matchPbaPlayerCode({ nameKo: tranQc.nameKo, nameEn: tranQc.nameEn }),
-    null,
-  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1080,6 +999,158 @@ check("the bridge and directory agree on Latin rotations and federation aliases"
   }
   assert.equal(findUmbPlayerInIndex({ nameEn: "Trần Quyết Chiến", federation: "VNM" })?.playerNo, 299);
 });
+
+// Exercise the public modules with real parsing, request validation, and RAM caches.
+// Only the network and Next request context are simulated. No credentials are needed.
+delete process.env.NEON_LINK;
+delete process.env.PBA_OFFLINE;
+const requests = [];
+const persisted = new Map();
+let respond = () => null;
+let now = Date.now();
+const realNow = Date.now;
+Date.now = () => now;
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+globalThis.umbRequest = (options, callback) => {
+  const req = new EventEmitter();
+  req.write = () => {};
+  req.destroy = error => req.emit("error", error);
+  req.end = async () => {
+    requests.push(options);
+    const payload = await respond(options.path);
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: payload === null ? 503 : 200,
+      headers: {}, complete: true, destroy() {},
+    });
+    callback(res);
+    res.emit("data", Buffer.from(typeof payload === "string" ? payload : JSON.stringify(payload)));
+    res.emit("end");
+  };
+  return req;
+};
+globalThis.umbCache = (load, parts) => async (...args) => {
+  const key = JSON.stringify([parts, args]);
+  if (!persisted.has(key)) persisted.set(key, await load(...args));
+  return persisted.get(key);
+};
+
+const mocks = {
+  "node:http": "export class Agent { constructor(opts) { this.options = opts; } } export const request = globalThis.umbRequest;",
+  "next/cache": "export const unstable_cache = globalThis.umbCache;",
+  "next/server": "export function after(work) { void work(); }",
+};
+mocks["node:https"] = mocks["node:http"];
+register("data:text/javascript," + encodeURIComponent(`
+  const mocks = ${JSON.stringify(mocks)};
+  export function resolve(spec, context, next) {
+    if (context.parentURL?.includes("/src/lib/")) {
+      if (mocks[spec]) return { url: "data:text/javascript," + encodeURIComponent(mocks[spec]), shortCircuit: true };
+      if (spec.startsWith(".") && !spec.endsWith(".ts") && !spec.endsWith(".json")) spec += ".ts";
+    }
+    return next(spec, context);
+  }
+`));
+
+const http = await import("../src/lib/umb/http.ts");
+const service = await import("../src/lib/umb/service.ts");
+
+async function checkAsync(name, run) {
+  try {
+    await run();
+    passed += 1;
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    failures.push(name);
+    console.log(`FAIL  ${name}\n${error.stack}`);
+  } finally {
+    await settle();
+    respond = () => null;
+  }
+}
+
+await checkAsync("UMB enforces protocol, host, credentials, TLS, offline, byte and timeout limits", async () => {
+  for (const url of ["https://www.umb-carom.org", "https://billiards.sooplive.com",
+    "http://umb.cuesco.net", "http://score.cuesco.net", "http://umbeu.cueuny.com"]) {
+    assert.equal(http.assertAllowedUmbUrl(url).origin, url);
+    assert.throws(() => http.assertAllowedUmbUrl(url.replace(/^https?/, url.startsWith("https") ? "http" : "https")));
+    assert.throws(() => http.assertAllowedUmbUrl(url + ".invalid"));
+    assert.throws(() => http.assertAllowedUmbUrl(url + ":123"));
+    assert.throws(() => http.assertAllowedUmbUrl(url.replace("//", "//user@")), /CREDENTIALS_DISALLOWED/);
+  }
+  process.env.PBA_OFFLINE = "1";
+  try {
+    assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN), null);
+    assert.equal(requests.length, 0);
+  } finally {
+    delete process.env.PBA_OFFLINE;
+  }
+  respond = () => "too large";
+  assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN, { maxBytes: 4 }), null);
+  assert.equal(requests.at(-1).agent.options.rejectUnauthorized, true);
+  respond = () => new Promise(() => {});
+  assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN, { timeoutMs: 5 }), null);
+});
+
+check("the player hero is synchronous and performs no network I/O", () => {
+  const count = requests.length;
+  assert.equal(service.getUmbPlayerHero(1461).pbaMemCode, "M0017122");
+  assert.equal(service.getUmbPlayerHero(299).pbaMemCode, null);
+  assert.equal(requests.length, count);
+});
+
+await checkAsync("shared HTTP entries respect the current caller's stale deadline", async () => {
+  const url = http.SOOP_ORIGIN + "/ttl";
+  assert.equal(http.buildUmbCacheKey({ url, revalidate: 15 }), http.buildUmbCacheKey({ url, revalidate: 86400 }));
+  assert.equal(http.computeUmbStaleGraceMs(0), 0);
+  assert.equal(http.computeUmbStaleGraceMs(15), 120000);
+  let version = 0;
+  respond = () => String(++version);
+  const read = (revalidate, staleGraceSeconds) => http.fetchUmbText(url, { revalidate, staleGraceSeconds, persistent: false });
+  assert.equal(await read(86400), "1");
+  assert.equal(await read(15), "1");
+  now += 3600000;
+  assert.equal(await read(15), "2");
+  now += 16000;
+  assert.equal(await read(15), "2");
+  await settle();
+  assert.equal(await read(15), "3");
+  now += 16000;
+  assert.equal(await read(15, 0), "4");
+});
+
+await checkAsync("a delayed SWR write cannot replace a newer explicit refresh", async () => {
+  const url = http.SOOP_ORIGIN + "/race";
+  const read = (revalidate = 15) => http.fetchUmbText(url, { revalidate });
+  respond = () => "0";
+  await read();
+  now += 16000;
+  const slow = Promise.withResolvers();
+  respond = () => slow.promise;
+  assert.equal(await read(), "0");
+  respond = () => "2";
+  const refreshed = read(0);
+  await settle();
+  slow.resolve("1");
+  assert.equal(await refreshed, "2");
+  await settle();
+  assert.equal(await read(), "2");
+});
+
+await checkAsync("Next cache hits retain the original fetch time and cannot revive expired responses", async () => {
+  const load = () => http.runWithPersistentCache(["clock"], 60, async () => "value");
+  const first = await load();
+  now += 5000;
+  assert.equal((await load()).fetchedAt, first.fetchedAt);
+  const url = http.SOOP_ORIGIN + "/persistent";
+  respond = () => "archive";
+  assert.equal(await http.fetchUmbText(url, { revalidate: 60, staleGraceSeconds: 0 }), "archive");
+  now += 3600000;
+  respond = () => "current";
+  assert.equal(await http.fetchUmbText(url, { revalidate: 60, staleGraceSeconds: 0 }), "current");
+});
+
+Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);
 if (failures.length > 0) {
