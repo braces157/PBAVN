@@ -72,6 +72,42 @@ test("pagination clamps both bounds, including empty and partial pages", () => {
   assert.equal(paginate(rows.slice(0, 100), 1, 100).pageCount, 1);
 });
 
+const stats = [
+  { ...player, playerNo: 1, average: null, worldRank: null },
+  { ...player, playerNo: 2, average: 0.5, worldRank: 8 },
+  { ...player, playerNo: 3, average: 1.5, worldRank: 2 },
+  { ...player, playerNo: 4, average: 0, worldRank: 9 },
+];
+
+test("average sorting keeps zero and places missing averages last in both directions", () => {
+  assert.deepEqual(ids(stats, { sortKey: "avg", sortDir: "desc" }), [3, 2, 4, 1]);
+  assert.deepEqual(ids(stats, { sortKey: "avg", sortDir: "asc" }), [4, 2, 3, 1]);
+});
+
+test("rank sorting puts unranked players last in both directions", () => {
+  assert.deepEqual(ids(stats, { sortDir: "asc" }), [3, 2, 4, 1]);
+  assert.deepEqual(ids(stats, { sortDir: "desc" }), [4, 2, 3, 1]);
+});
+
+test("ties use average for rank, then matches, display name and a stable player number", () => {
+  const tied = [
+    { ...player, playerNo: 8, nameEn: "Ben" },
+    { ...player, playerNo: 6, nameEn: "Ben" },
+    { ...player, playerNo: 5, nameEn: "Ana" },
+    { ...player, playerNo: 4, matches: 35 },
+    { ...player, playerNo: 2, average: 2 },
+    { ...player, playerNo: 9, average: null },
+  ];
+  assert.deepEqual(ids(tied, {}), [2, 4, 5, 6, 8, 9]);
+  assert.equal(ids(tied, { sortDir: "desc" }).at(-1), 9);
+  for (const sortKey of ["rank", "avg", "wins", "matches", "hr"]) {
+    for (const sortDir of ["asc", "desc"]) {
+      const filters = { sortKey, sortDir };
+      assert.deepEqual(ids(tied, filters), ids([...tied].reverse(), filters));
+    }
+  }
+});
+
 const match = (matchNo, stageName, overrides = {}) => ({
   matchNo, stageName, stageType: "", groupName: "", tableNo: 1,
   kickoffIso: "2026-01-01T09:00:00Z", replayNo: 0, highlightNo: 0,

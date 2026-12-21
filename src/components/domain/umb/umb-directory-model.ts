@@ -94,6 +94,12 @@ export function directoryOptions(players: DirectoryPlayer[]) {
   return { countryCounts, allCountries, quickSecondary, crossoverCount };
 }
 
+function compareNullable(a: number | null, b: number | null, direction: number) {
+  if (a == null) return b == null ? 0 : 1;
+  if (b == null) return -1;
+  return (a - b) * direction;
+}
+
 export function directoryResults(
   players: DirectoryPlayer[],
   { query, country, pbaOnly, sortKey, sortDir }: DirectoryFilters,
@@ -119,28 +125,25 @@ export function directoryResults(
     return true;
   });
 
+  const direction = sortDir === "asc" ? 1 : -1;
   return filtered.sort((a, b) => {
-    let cmp = 0;
+    let cmp: number;
     if (sortKey === "rank") {
-      const ra = a.worldRank ?? Number.MAX_SAFE_INTEGER;
-      const rb = b.worldRank ?? Number.MAX_SAFE_INTEGER;
-      cmp = ra - rb;
-      if (cmp === 0) cmp = (b.average ?? -1) - (a.average ?? -1);
+      cmp = compareNullable(a.worldRank, b.worldRank, direction)
+        || compareNullable(a.average, b.average, -direction);
     } else if (sortKey === "avg") {
-      // Require a baseline sample only on tie; always keep null averages last
-      const aa = a.average ?? -1;
-      const ab = b.average ?? -1;
-      cmp = aa - ab;
+      cmp = compareNullable(a.average, b.average, direction);
     } else if (sortKey === "hr") {
-      cmp = a.bestHighRun - b.bestHighRun;
-    } else if (sortKey === "matches") {
-      cmp = a.matches - b.matches;
-    } else if (sortKey === "wins") {
-      cmp = a.wins - b.wins;
+      cmp = (a.bestHighRun - b.bestHighRun) * direction;
+    } else {
+      cmp = (a[sortKey] - b[sortKey]) * direction;
     }
-    if (cmp === 0) cmp = b.matches - a.matches;
-    if (cmp === 0) cmp = displayNameOf(a).localeCompare(displayNameOf(b));
-    return sortDir === "asc" ? cmp : -cmp;
+    return (
+      cmp ||
+      (b.matches - a.matches) * direction ||
+      displayNameOf(a).localeCompare(displayNameOf(b)) * direction ||
+      a.playerNo - b.playerNo
+    );
   });
 }
 
