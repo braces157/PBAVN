@@ -4,6 +4,7 @@ import { scalar, readQuery } from "../src/app/_lib/query.ts";
 import { resolvePlayerSort } from "../src/app/teams/players/player-sort.ts";
 import { groupHistory } from "../src/app/players/[memCode]/matches/history-model.ts";
 import { liveCircuit, teamFixtureClock } from "../src/app/_home/home-format.ts";
+import { resolveTeamSeason, resolveTeamSelection, seasonOptions, roundOptions } from "../src/app/_lib/team-selection.ts";
 
 test("scalar query fields use the first supplied value, preserving empty strings", async () => {
   assert.equal(scalar(undefined), undefined);
@@ -55,4 +56,25 @@ test("only played team fixtures show FT", () => {
   assert.equal(teamFixtureClock({ played: false, playedAt: null }), "TBA");
   assert.equal(teamFixtureClock({ played: false, playedAt: "2026-12-21 16:00" }), "16:00");
   assert.equal(teamFixtureClock({ played: true, playedAt: null }), "FT");
+});
+
+test("team season and round selection preserve feed defaults and fixture scope", () => {
+  const seasons = [{ 시즌코드: "26", 시즌명: "2026" }, { 시즌코드: "25", 시즌명: "2025" }];
+  assert.equal(resolveTeamSeason(seasons, "25"), seasons[1]);
+  assert.equal(resolveTeamSeason(seasons, "missing"), seasons[0]);
+  assert.equal(resolveTeamSeason([], "25"), null);
+  assert.deepEqual(seasonOptions(seasons)[0], { value: "26", label: "2026" });
+
+  const playoff = { 라운드코드: 200, 라운드: 2, 포스트여부: "Y" };
+  const live = { 라운드코드: "100", 라운드: 1, 진행상황: "진행중" };
+  const rounds = [playoff, live];
+  assert.equal(resolveTeamSelection(rounds, "200", "fixtures").round, playoff);
+  assert.equal(resolveTeamSelection(rounds, "0", "fixtures").round, live);
+  assert.equal(resolveTeamSelection(rounds, "unknown", "standings").round, live);
+  assert.equal(resolveTeamSelection([playoff], undefined, "fixtures").roundCode, "200");
+  assert.equal(resolveTeamSelection([], undefined, "fixtures").round, null);
+  assert.deepEqual(resolveTeamSelection(rounds, "0", "standings"), { round: null, roundCode: "0", isOverall: true });
+  assert.deepEqual(roundOptions(rounds, "standings").map((r) => r.label), ["Overall", "R1", "PO R2"]);
+  assert.deepEqual(roundOptions(rounds, "fixtures").map((r) => r.value), ["100", "200"]);
+  assert.equal(rounds[0], playoff);
 });

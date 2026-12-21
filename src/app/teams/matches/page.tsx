@@ -1,3 +1,4 @@
+import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -41,7 +42,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
 
   const loaded = await trackFailures(async () => {
     const seasons = await getTeamLeagueSeasons();
-    const season = seasons.find((s) => s.시즌코드 === params.season) ?? seasons[0] ?? null;
+    const season = resolveTeamSeason(seasons, params.season);
 
     if (!season) {
       return {
@@ -56,11 +57,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
     }
 
     const rounds = await getTeamLeagueRounds(season.리그코드);
-    const selectedRound =
-      rounds.find((r) => String(r.라운드코드) === params.round) ??
-      rounds.find((r) => r.진행상황 === "진행중") ??
-      rounds[0] ??
-      null;
+    const { round: selectedRound, roundCode } = resolveTeamSelection(rounds, params.round, "fixtures");
 
     if (!selectedRound) {
       return {
@@ -74,7 +71,6 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
       };
     }
 
-    const roundCode = String(selectedRound.라운드코드);
 
     const [fixtures, standingsRaw] = await Promise.all([
       getRoundFixtures(
@@ -152,7 +148,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
                 paramKey="season"
                 active={season.시즌코드}
                 params={{}}
-                options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+                options={seasonOptions(seasons)}
               />
               {rounds.length > 0 && (
                 <FilterRow
@@ -161,12 +157,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
                   paramKey="round"
                   active={selectedRound ? String(selectedRound.라운드코드) : ""}
                   params={{ season: season.시즌코드, club: selectedClub || undefined }}
-                  options={[...rounds]
-                    .sort((a, b) => a.라운드 - b.라운드)
-                    .map((r) => ({
-                      value: String(r.라운드코드),
-                      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                    }))}
+                  options={roundOptions(rounds, "fixtures")}
                 />
               )}
               {clubs.size > 1 && (

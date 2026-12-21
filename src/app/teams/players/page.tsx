@@ -1,3 +1,4 @@
+import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
 import { resolvePlayerSort } from "./player-sort";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
@@ -153,7 +154,7 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
   const params = await readQuery(searchParams);
   const loaded = await trackFailures(async () => {
     const seasons = await getTeamLeagueSeasons();
-    const season = seasons.find((s) => s.시즌코드 === params.season) ?? seasons[0] ?? null;
+    const season = resolveTeamSeason(seasons, params.season);
     if (!season) {
       return {
         seasons,
@@ -161,29 +162,23 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
         rounds: [],
         round: null,
         isOverall: false,
+        roundCode: "0",
         raw: [],
         failures: getRequestFailures(),
       };
     }
 
     const rounds = await getTeamLeagueRounds(season.리그코드);
-    const isOverall = params.round === "0";
-    const round = isOverall
-      ? null
-      : rounds.find((r) => String(r.라운드코드) === params.round) ??
-        rounds.find((r) => r.진행상황 === "진행중") ??
-        rounds[0] ??
-        null;
-    const roundCode = round ? String(round.라운드코드) : "0";
+    const { round, isOverall, roundCode } = resolveTeamSelection(rounds, params.round, "standings");
     const raw = await getTeamPlayerStats({
       seasonCode: season.시즌코드,
       leagueCode: String(season.리그코드),
       roundCode,
     });
-    return { seasons, season, rounds, round, isOverall, raw, failures: getRequestFailures() };
+    return { seasons, season, rounds, round, isOverall, roundCode, raw, failures: getRequestFailures() };
   });
 
-  const { seasons, season, rounds, round, isOverall, raw, failures } = loaded;
+  const { seasons, season, rounds, round, isOverall, roundCode, raw, failures } = loaded;
 
   if (!season) {
     return (
@@ -196,7 +191,6 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
     );
   }
 
-  const roundCode = round ? String(round.라운드코드) : "0";
   const nameIndex = getPlayerNameIndex();
   const allPlayers = raw.map(normalizeTeamPlayer).map((p) => resolveOfficialTeamPlayer(p, nameIndex));
   const teams = [...new Set(allPlayers.map((p) => p.team))].sort();
@@ -223,24 +217,16 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
               paramKey="season"
               active={season.시즌코드}
               params={{}}
-              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+              options={seasonOptions(seasons)}
             />
             {rounds.length > 0 && (
               <FilterRow
                 label="Round"
                 basePath="/teams/players"
                 paramKey="round"
-                active={isOverall ? "0" : round ? String(round.라운드코드) : "0"}
+                active={roundCode}
                 params={{ season: season.시즌코드, team: teamFilter || undefined }}
-                options={[
-                  { value: "0", label: "Overall" },
-                  ...[...rounds]
-                    .sort((a, b) => a.라운드 - b.라운드)
-                    .map((r) => ({
-                      value: String(r.라운드코드),
-                      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                    })),
-                ]}
+                options={roundOptions(rounds, "standings")}
               />
             )}
             {teams.length > 0 && (

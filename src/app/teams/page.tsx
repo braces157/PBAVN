@@ -1,3 +1,4 @@
+import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -50,7 +51,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
     return { seasons, seasonFailures: getRequestFailures() };
   });
 
-  const season = seasons.find((s) => s.시즌코드 === params.season) ?? seasons[0] ?? null;
+  const season = resolveTeamSeason(seasons, params.season);
 
   if (!season) {
     return (
@@ -76,14 +77,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
     failures,
   } = await trackFailures(async () => {
     const rounds = await getTeamLeagueRounds(season.리그코드);
-    const isOverall = params.round === "0";
-    const selectedRound = isOverall
-      ? null
-      : rounds.find((r) => String(r.라운드코드) === params.round) ??
-        rounds.find((r) => r.진행상황 === "진행중") ??
-        rounds[0] ??
-        null;
-    const roundCode = selectedRound ? String(selectedRound.라운드코드) : "0";
+    const { round: selectedRound, isOverall, roundCode } = resolveTeamSelection(rounds, params.round, "standings");
 
     const completedRegularRounds = [...rounds]
       .filter((r) => r.포스트여부 !== "Y" && r.진행상황 === "종료")
@@ -214,24 +208,16 @@ export default async function TeamsPage({ searchParams }: PageProps) {
               paramKey="season"
               active={season.시즌코드}
               params={{}}
-              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+              options={seasonOptions(seasons)}
             />
             {rounds.length > 0 && (
               <FilterRow
                 label="Round"
                 basePath="/teams"
                 paramKey="round"
-                active={isOverall ? "0" : selectedRound ? String(selectedRound.라운드코드) : "0"}
+                active={roundCode}
                 params={{ season: season.시즌코드 }}
-                options={[
-                  { value: "0", label: "Overall" },
-                  ...[...rounds]
-                    .sort((a, b) => a.라운드 - b.라운드)
-                    .map((r) => ({
-                      value: String(r.라운드코드),
-                      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                    })),
-                ]}
+                options={roundOptions(rounds, "standings")}
               />
             )}
           </div>

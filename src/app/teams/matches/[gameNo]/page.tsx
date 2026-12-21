@@ -1,3 +1,4 @@
+import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -50,18 +51,13 @@ const loadFixture = cache(async (gameNo: string, seasonParam?: string, roundPara
     if (!GAME_NO.test(gameNo)) return null;
 
     const seasons = await getTeamLeagueSeasons();
-    const season = seasons.find((s) => s.시즌코드 === seasonParam) ?? seasons[0] ?? null;
+    const season = resolveTeamSeason(seasons, seasonParam);
     if (!season) return null;
 
     const rounds = await getTeamLeagueRounds(season.리그코드);
-    const selectedRound =
-      rounds.find((r) => String(r.라운드코드) === roundParam) ??
-      rounds.find((r) => r.진행상황 === "진행중") ??
-      rounds[0] ??
-      null;
+    const { round: selectedRound, roundCode } = resolveTeamSelection(rounds, roundParam, "fixtures");
     if (!selectedRound) return null;
 
-    const roundCode = String(selectedRound.라운드코드);
     const inProgress = selectedRound.진행상황 === "진행중";
     const ttl = inProgress ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL;
 
@@ -136,12 +132,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
     failures,
   } = loaded;
 
-  const roundChips = [...rounds]
-    .sort((a, b) => a.라운드 - b.라운드)
-    .map((r) => ({
-      value: String(r.라운드코드),
-      label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-    }));
+  const roundChips = roundOptions(rounds, "fixtures");
 
   if (!bouts) {
     return (
@@ -163,7 +154,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
             paramKey="season"
             active={season.시즌코드}
             params={{}}
-            options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+            options={seasonOptions(seasons)}
           />
           {roundChips.length > 0 && (
             <FilterRow
