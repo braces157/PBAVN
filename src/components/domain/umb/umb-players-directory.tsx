@@ -17,74 +17,23 @@ import { grouped } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { EmptyState, RankBadge, cn } from "@/components/ui/primitives";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
+import { federationLabel, formatAvg, umbFlagCode } from "./umb-format";
 import {
-  federationLabel,
-  formatAvg,
-  matchesSearchTokens,
-  umbFlagCode,
-  unpackUmbPhotoUrl,
-} from "./umb-format";
+  decodeDirectoryPlayer,
+  directoryOptions,
+  directoryResults,
+  displayNameOf,
+  paginate,
+  parseUrlParams,
+  type SortDir,
+  type SortKey,
+  type UmbPlayerDirectoryTuple,
+} from "./umb-directory-model";
 
-export type UmbPlayerDirectoryTuple = [
-  playerNo: number,
-  nameEn: string,
-  nameKo: string,
-  nationality: string,
-  photo: string | null,
-  matches: number,
-  wins: number,
-  losses: number,
-  draws: number,
-  average: number | null,
-  bestHighRun: number,
-  eventsCount: number,
-  worldRank: number | null,
-  worldPoints: number | null,
-  pbaMemCode: string | null,
-];
-
-interface DirectoryPlayer {
-  playerNo: number;
-  nameEn: string;
-  nameKo: string;
-  nationality: string;
-  photoUrl: string | null;
-  matches: number;
-  wins: number;
-  losses: number;
-  draws: number;
-  average: number | null;
-  bestHighRun: number;
-  eventsCount: number;
-  worldRank: number | null;
-  worldPoints: number | null;
-  pbaMemCode: string | null;
-}
-
-type SortKey = "rank" | "avg" | "hr" | "matches" | "wins";
-type SortDir = "asc" | "desc";
+export type { UmbPlayerDirectoryTuple } from "./umb-directory-model";
 
 const PAGE_SIZE = 60;
 const PINNED_COUNTRIES = ["VN", "KR"] as const;
-const SECONDARY_COUNTRIES = ["TR", "BE", "NL", "ES", "EG", "DE", "FR", "IT", "JP", "CO"] as const;
-const VALID_SORTS = new Set<SortKey>(["rank", "avg", "hr", "matches", "wins"]);
-
-function displayNameOf(p: DirectoryPlayer): string {
-  return (p.nameEn || p.nameKo || `Player #${p.playerNo}`).trim();
-}
-
-function parseUrlParams(sp: URLSearchParams) {
-  const rawCountry = sp.get("country");
-  const normCountry = rawCountry ? umbFlagCode(rawCountry) : "";
-  const country = normCountry && /^[A-Z]{2}$/.test(normCountry) ? normCountry : "ALL";
-  const query = sp.get("q")?.trim() ?? "";
-  const rawSort = (sp.get("sort")?.trim().toLowerCase() ?? "") as SortKey;
-  const sortKey: SortKey = VALID_SORTS.has(rawSort) ? rawSort : "rank";
-  const sortDir: SortDir = sortKey === "rank" ? "asc" : "desc";
-  const rawCrossover = sp.get("crossover")?.trim().toLowerCase() ?? "";
-  const pbaOnly = rawCrossover === "1" || rawCrossover === "true";
-  return { country, query, sortKey, sortDir, pbaOnly };
-}
 
 export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] }) {
   const searchParams = useSearchParams();
@@ -111,110 +60,18 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
     setPage(1);
   }, [searchKey, searchParams]);
 
-  const players = useMemo<DirectoryPlayer[]>(
-    () =>
-      rows.map((r) => ({
-        playerNo: r[0],
-        nameEn: r[1],
-        nameKo: r[2],
-        nationality: r[3],
-        photoUrl: unpackUmbPhotoUrl(r[4]),
-        matches: r[5],
-        wins: r[6],
-        losses: r[7],
-        draws: r[8],
-        average: r[9],
-        bestHighRun: r[10],
-        eventsCount: r[11],
-        worldRank: r[12],
-        worldPoints: r[13],
-        pbaMemCode: r[14],
-      })),
-    [rows],
-  );
-
-  const countryCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const p of players) {
-      const iso2 = umbFlagCode(p.nationality);
-      if (!iso2) continue;
-      map.set(iso2, (map.get(iso2) ?? 0) + 1);
-    }
-    return map;
-  }, [players]);
-
-  const allCountries = useMemo(
-    () =>
-      [...countryCounts.entries()].sort((a, b) => {
-        if (b[1] !== a[1]) return b[1] - a[1];
-        return a[0].localeCompare(b[0]);
-      }),
-    [countryCounts],
-  );
-
-  const quickSecondary = useMemo(
-    () => SECONDARY_COUNTRIES.filter((c) => (countryCounts.get(c) ?? 0) > 0),
-    [countryCounts],
-  );
-
-  const crossoverCount = useMemo(
-    () => players.filter((p) => Boolean(p.pbaMemCode)).length,
+  const players = useMemo(() => rows.map(decodeDirectoryPlayer), [rows]);
+  const { countryCounts, allCountries, quickSecondary, crossoverCount } = useMemo(
+    () => directoryOptions(players),
     [players],
   );
-
-  const filteredAndSorted = useMemo(() => {
-    const q = query.trim();
-    const filtered = players.filter((p) => {
-      const iso2 = umbFlagCode(p.nationality);
-      if (country !== "ALL" && iso2 !== country) return false;
-      if (pbaOnly && !p.pbaMemCode) return false;
-      if (q) {
-        const hay = [
-          p.nameEn,
-          p.nameKo,
-          p.nationality,
-          iso2,
-          federationLabel(iso2),
-          String(p.playerNo),
-        ]
-          .filter(Boolean)
-          .join(" ");
-        if (!matchesSearchTokens(hay, q)) return false;
-      }
-      return true;
-    });
-
-    const sorted = [...filtered].sort((a, b) => {
-      let cmp = 0;
-      if (sortKey === "rank") {
-        const ra = a.worldRank ?? Number.MAX_SAFE_INTEGER;
-        const rb = b.worldRank ?? Number.MAX_SAFE_INTEGER;
-        cmp = ra - rb;
-        if (cmp === 0) cmp = (b.average ?? -1) - (a.average ?? -1);
-      } else if (sortKey === "avg") {
-        // Require a baseline sample only on tie; always keep null averages last
-        const aa = a.average ?? -1;
-        const ab = b.average ?? -1;
-        cmp = aa - ab;
-      } else if (sortKey === "hr") {
-        cmp = a.bestHighRun - b.bestHighRun;
-      } else if (sortKey === "matches") {
-        cmp = a.matches - b.matches;
-      } else if (sortKey === "wins") {
-        cmp = a.wins - b.wins;
-      }
-      if (cmp === 0) cmp = b.matches - a.matches;
-      if (cmp === 0) cmp = displayNameOf(a).localeCompare(displayNameOf(b));
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-
-    return sorted;
-  }, [players, query, country, pbaOnly, sortKey, sortDir]);
-
-  const pageCount = Math.max(1, Math.ceil(filteredAndSorted.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount);
-  const startIdx = (safePage - 1) * PAGE_SIZE;
-  const visible = filteredAndSorted.slice(startIdx, startIdx + PAGE_SIZE);
+  const filteredAndSorted = useMemo(
+    () => directoryResults(players, { query, country, pbaOnly, sortKey, sortDir }),
+    [players, query, country, pbaOnly, sortKey, sortDir],
+  );
+  const { pageCount, page: safePage, start: startIdx, visible } = paginate(
+    filteredAndSorted, page, PAGE_SIZE,
+  );
 
   const selectSort = (nextKey: SortKey) => {
     setPage(1);

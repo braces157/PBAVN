@@ -18,30 +18,25 @@ import { Chip, EmptyState, LiveChip, cn } from "@/components/ui/primitives";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
 import { UmbKickoffTime, UmbTzSwitcher, useUmbTzMode } from "./umb-time";
 import {
-  compareUmbMatchesChrono,
-  describeUmbStage,
   federationLabel,
   formatAvg,
   formatUmbPlayerName,
   isMatchFinished,
   isMatchLive,
   isPlayerTbd,
-  matchSearchHaystack,
-  matchesSearchTokens,
   soopVodUrl,
   umbFlagCode,
   umbPlayerLookupKey,
   type UmbTzMode,
 } from "./umb-format";
-
-interface StageBucket {
-  key: string;
-  label: string;
-  order: number;
-  matches: UmbMatch[];
-}
-
-const PINNED_COUNTRIES = ["VN", "KR"] as const;
+import {
+  buildStages,
+  groupStageMatches,
+  PINNED_COUNTRIES,
+  tournamentOptions,
+  tournamentResults,
+  type StageBucket,
+} from "./umb-tournament-model";
 
 export function UmbTournamentMatches({
   gameNo,
@@ -56,110 +51,20 @@ export function UmbTournamentMatches({
 }) {
   const { mode, setMode, hydrated } = useUmbTzMode(venueTimeZone);
 
-  const stages = useMemo<StageBucket[]>(() => {
-    const map = new Map<string, StageBucket>();
-    for (const m of matches) {
-      const info = describeUmbStage(m.stageType, m.stageName);
-      let bucket = map.get(info.key);
-      if (!bucket) {
-        bucket = { key: info.key, label: info.label, order: info.order, matches: [] };
-        map.set(info.key, bucket);
-      }
-      bucket.matches.push(m);
-    }
-    for (const bucket of map.values()) {
-      bucket.matches.sort(compareUmbMatchesChrono);
-    }
-    return [...map.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
-  }, [matches]);
-
+  const stages = useMemo(() => buildStages(matches), [matches]);
+  const { countryCounts, secondaryCountries, vodCount } = useMemo(
+    () => tournamentOptions(matches),
+    [matches],
+  );
   const [selectedStage, setSelectedStage] = useState<string>("ALL");
   const [country, setCountry] = useState<string>("ALL");
   const [query, setQuery] = useState("");
   const [vodOnly, setVodOnly] = useState(false);
   const [showAllStages, setShowAllStages] = useState(false);
 
-  const countryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of matches) {
-      const seen = new Set<string>();
-      for (const p of m.players) {
-        if (isPlayerTbd(p)) continue;
-        const iso2 = umbFlagCode(p.nationality);
-        if (!iso2 || seen.has(iso2)) continue;
-        seen.add(iso2);
-        counts.set(iso2, (counts.get(iso2) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [matches]);
-
-  const secondaryCountries = useMemo(
-    () =>
-      [...countryCounts.entries()]
-        .filter(([code]) => !PINNED_COUNTRIES.includes(code as (typeof PINNED_COUNTRIES)[number]))
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 8),
-    [countryCounts],
-  );
-
-  const vodCount = useMemo(
-    () => matches.filter((m) => m.replayNo > 0 || m.highlightNo > 0).length,
-    [matches],
-  );
-
-  const visibleStages = useMemo<StageBucket[]>(() => {
-    const q = query.trim();
-    return stages
-      .filter((stage) => selectedStage === "ALL" || stage.key === selectedStage)
-      .map((stage) => {
-        const filtered = stage.matches.filter((m) => {
-          if (vodOnly && m.replayNo <= 0 && m.highlightNo <= 0) return false;
-          if (country !== "ALL") {
-            const hasCountry = m.players.some(
-              (p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country,
-            );
-            if (!hasCountry) return false;
-          }
-          if (q && !matchesSearchTokens(matchSearchHaystack(m), q)) return false;
-          return true;
-        });
-        return { ...stage, matches: filtered };
-      })
-      .filter((stage) => stage.matches.length > 0);
-  }, [stages, selectedStage, country, query, vodOnly]);
-
-  const totalShown = useMemo(
-    () => visibleStages.reduce((sum, s) => sum + s.matches.length, 0),
-    [visibleStages],
-  );
-
-  // In unfiltered "All Stages" view on large 200+ match World Cups, render the first 48 matches
-  // initially (covering Final -> L32) with an instant 1-click expand to keep initial SSR HTML fast.
-  const isUnfilteredAll =
-    selectedStage === "ALL" && country === "ALL" && !query.trim() && !vodOnly;
-  const shouldCapAll = isUnfilteredAll && !showAllStages && totalShown > 48;
-
-  const renderedStages = useMemo<StageBucket[]>(() => {
-    if (!shouldCapAll) return visibleStages;
-    const capped: StageBucket[] = [];
-    let remaining = 48;
-    for (const s of visibleStages) {
-      if (remaining <= 0) break;
-      if (s.matches.length <= remaining) {
-        capped.push(s);
-        remaining -= s.matches.length;
-      } else {
-        capped.push({ ...s, matches: s.matches.slice(0, remaining) });
-        remaining = 0;
-      }
-    }
-    return capped;
-  }, [visibleStages, shouldCapAll]);
-
-  const renderedCount = useMemo(
-    () => renderedStages.reduce((sum, s) => sum + s.matches.length, 0),
-    [renderedStages],
+  const { renderedStages, totalShown, renderedCount } = useMemo(
+    () => tournamentResults(stages, { selectedStage, country, query, vodOnly }, showAllStages),
+    [stages, selectedStage, country, query, vodOnly, showAllStages],
   );
 
   if (matches.length === 0) {
@@ -370,7 +275,7 @@ export function UmbTournamentMatches({
       </Card>
 
       {/* Stage Sections */}
-      {visibleStages.length === 0 ? (
+      {renderedStages.length === 0 ? (
         <EmptyState
           title="No matches found"
           description="Try clearing the player/country search or switching back to All Stages."
@@ -402,7 +307,7 @@ export function UmbTournamentMatches({
               pbaCodeByPlayerKey={pbaCodeByPlayerKey}
             />
           ))}
-          {shouldCapAll && totalShown > renderedCount && (
+          {totalShown > renderedCount && (
             <div className="flex justify-center pt-1">
               <button
                 type="button"
@@ -437,28 +342,7 @@ function StageSection({
   highlightCountry: string;
   pbaCodeByPlayerKey: Record<string, string>;
 }) {
-  const groups = useMemo(() => {
-    const distinctGroups = new Set(
-      stage.matches.map((m) => (m.groupName ?? "").trim()).filter(Boolean),
-    );
-    const shouldGroup = distinctGroups.size > 1 && stage.order >= 5;
-    if (!shouldGroup) {
-      return [{ label: null as string | null, matches: stage.matches }];
-    }
-    const map = new Map<string, UmbMatch[]>();
-    for (const m of stage.matches) {
-      const key = (m.groupName ?? "").trim() || "Other";
-      const list = map.get(key) ?? [];
-      list.push(m);
-      map.set(key, list);
-    }
-    return [...map.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }))
-      .map(([name, list]) => ({
-        label: `Group ${name}`,
-        matches: [...list].sort(compareUmbMatchesChrono),
-      }));
-  }, [stage]);
+  const groups = useMemo(() => groupStageMatches(stage), [stage]);
 
   return (
     <section aria-label={`${stage.label} matches`} className="space-y-3">
