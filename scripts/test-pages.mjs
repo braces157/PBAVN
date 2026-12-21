@@ -34,6 +34,8 @@ test("tournament finishes include matches hidden by the result filter", () => {
   assert.deepEqual(wins.groups.map((g) => g.stage), all.groups.map((g) => g.stage));
   assert.deepEqual(wins.groups[0].stage, { label: "Runner-up", isChampion: false });
   assert.deepEqual(wins.groups[0].matches, [history[1]]);
+  const oldestFirst = groupHistory([history[1], history[0]], "A", "win");
+  assert.deepEqual(oldestFirst.groups[0].stage, wins.groups[0].stage);
   assert.equal(wins.groups[1].stage.isChampion, true);
   const losses = groupHistory(history, "A", "loss");
   assert.equal(losses.allGroupsCount, 2);

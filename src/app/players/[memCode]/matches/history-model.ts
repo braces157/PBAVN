@@ -19,21 +19,21 @@ export function isShootoutMatch(match: TourMatch, memCode: string): boolean {
     own.sets === 2
   );
 }
-function furthestStageLabel(groupMatches: TourMatch[], memCode: string): { label: string; isChampion: boolean } | null {
-  const first = groupMatches[0];
-  if (!first) return null;
-  const own = first.sides.find((s) => s.memCode === memCode);
-  const round = (first.round ?? "").trim();
-  if (/^final$/i.test(round) && own?.won) {
-    return { label: "Champion", isChampion: true };
+
+function furthestStageLabel(tour: TourMatch[], memCode: string) {
+  const final = tour.find((match) => /^final$/i.test(match.round.trim()));
+  if (final) {
+    const isChampion = Boolean(final.sides.find((side) => side.memCode === memCode)?.won);
+    return { label: isChampion ? "Champion" : "Runner-up", isChampion };
   }
-  if (/^final$/i.test(round)) return { label: "Runner-up", isChampion: false };
-  if (/semi/i.test(round)) return { label: "Semi-final", isChampion: false };
-  if (/quarter/i.test(round)) return { label: "Quarter-final", isChampion: false };
-  return round ? { label: round, isChampion: false } : null;
+  if (tour.some((match) => /semi/i.test(match.round))) return { label: "Semi-final", isChampion: false };
+  if (tour.some((match) => /quarter/i.test(match.round))) return { label: "Quarter-final", isChampion: false };
+  const label = tour[0]?.round.trim();
+  return label ? { label, isChampion: false } : null;
 }
+
 export function groupHistory(allMatches: TourMatch[], memCode: string, resultFilter: ResultFilter) {
-  // Matches arrive newest first. A hidden final still determines the finish.
+  // Preserve feed order and determine the finish before hiding any matches.
   const tours = new Map<string, TourMatch[]>();
   for (const match of allMatches) {
     const tour = tours.get(match.tourCode);
