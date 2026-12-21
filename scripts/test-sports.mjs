@@ -217,6 +217,24 @@ test("forced warming rejects incomplete and unpublished snapshots", async () => 
   await assert.rejects(run(true));
 });
 
+test("superseded player publication does not trip the Neon outage circuit breaker", async () => {
+  const store = playerStore("profile");
+  let queries = 0;
+  neonConfig.fetchFunction = async (_, opts) => {
+    queries++;
+    const sql = JSON.parse(opts.body).query;
+    if (sql.includes("INSERT")) return Response.json({ rows: [], fields: [{ name: "code", dataTypeID: 25 }] });
+    return Response.json({ rows: [], fields: [] });
+  };
+  await assert.rejects(
+    store("M1", "latest", async () => ({ v: 1 }), () => true, assert.fail, true),
+    /superseded/i,
+  );
+  const after = queries;
+  await store("M2", "latest", async () => ({ v: 2 }), () => true, () => {}, false);
+  assert.ok(queries > after);
+});
+
 test("a delayed cache-miss load yields to a forced player publication", async () => {
   const store = playerStore("profile");
   const started = Promise.withResolvers();

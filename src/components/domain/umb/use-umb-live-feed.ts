@@ -15,6 +15,7 @@ export function useUmbLiveFeed(initial: UmbLiveFeed) {
   const [nowMs, setNowMs] = useState<number | null>(null);
   const pollCountRef = useRef<number>(0);
   const lastSyncAtRef = useRef<number>(Date.parse(initial.fetchedAt || "") || 0);
+  const lastFetchedAtRef = useRef<number>(Date.parse(initial.fetchedAt || "") || 0);
 
   const fetchFeed = useCallback(async (opts?: { fresh?: boolean; includeSchedule?: boolean }) => {
     const full = opts?.includeSchedule ?? Boolean(opts?.fresh);
@@ -35,8 +36,12 @@ export function useUmbLiveFeed(initial: UmbLiveFeed) {
       if (signal.aborted) return;
       dispatch({ generation, full, payload });
       if (payload.reachable !== false) {
-        setElapsedSec(0);
-        lastSyncAtRef.current = Date.now();
+        const incomingAt = payload.fetchedAt ? Date.parse(payload.fetchedAt) : Number.NaN;
+        if (!Number.isFinite(incomingAt) || incomingAt >= lastFetchedAtRef.current) {
+          if (Number.isFinite(incomingAt)) lastFetchedAtRef.current = incomingAt;
+          setElapsedSec(0);
+          lastSyncAtRef.current = Date.now();
+        }
       }
     } catch {
       if (!signal.aborted) dispatch({ generation, full, payload: { reachable: false } });
@@ -48,7 +53,9 @@ export function useUmbLiveFeed(initial: UmbLiveFeed) {
   useEffect(() => {
     dispatch({ generation: ++latest.current, reset: initial });
     pollCountRef.current = 0;
-    lastSyncAtRef.current = Date.parse(initial.fetchedAt) || 0;
+    const initialAt = Date.parse(initial.fetchedAt) || 0;
+    lastSyncAtRef.current = initialAt;
+    lastFetchedAtRef.current = initialAt;
     setElapsedSec(0);
     setRefreshing(false);
     const now = Date.now();

@@ -346,6 +346,20 @@ export function playerResult(
   return player.won ? "win" : "loss";
 }
 
+export function isShootoutMatch(
+  match: {
+    isPointsFormat?: boolean;
+    live?: boolean;
+    sides: { memCode: string | null; sets: number | null; won: boolean }[];
+  },
+  memCode: string,
+): boolean {
+  if (match.isPointsFormat || playerResult(match, memCode) === null || match.sides.length !== 2) {
+    return false;
+  }
+  return match.sides.every((side) => side.sets === 2);
+}
+
 const TOTAL_LABELS: Record<string, string> = {
   승패: "Result",
   SET: "Sets",

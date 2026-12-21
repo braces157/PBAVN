@@ -139,7 +139,7 @@ export function ShotVod({ code, sets, children }: {
   const [shots, setShots] = useState<Shot[]>([]);
   const [selected, setSelected] = useState<Shot | null>(null);
   const active = true;
-  const replayRequest = useRef<Promise<void> | null>(null);
+  const replayRequest = useRef<{ code: string; promise: Promise<void> } | null>(null);
   const autoOpened = useRef(false);
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
 
@@ -149,13 +149,14 @@ export function ShotVod({ code, sets, children }: {
 
   const loadReplay = useCallback(() => {
     warmYouTube();
-    if (replayRequest.current) return replayRequest.current;
-    replayRequest.current = fetch(`/api/replays/${code}?compact=1`, { cache: "no-cache" })
+    if (replayRequest.current?.code === code) return replayRequest.current.promise;
+    const promise = fetch(`/api/replays/${code}?compact=1`, { cache: "no-cache" })
       .then((response) => {
         if (!response.ok) throw new Error(`Replay HTTP ${response.status}`);
         return response.json();
       })
       .then((value) => {
+        if (replayRequest.current?.promise !== promise) return;
         const checked = value && checkedReplay(value, code, sets);
         if (!checked?.shots.length) {
           replayRequest.current = null;
@@ -168,9 +169,10 @@ export function ShotVod({ code, sets, children }: {
         }
       })
       .catch(() => {
-        replayRequest.current = null;
+        if (replayRequest.current?.promise === promise) replayRequest.current = null;
       });
-    return replayRequest.current;
+    replayRequest.current = { code, promise };
+    return promise;
   }, [code, sets]);
 
   useEffect(() => {

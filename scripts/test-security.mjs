@@ -698,4 +698,56 @@ await routeCheck("photo coalesces widths, prefers large portraits and caches onl
   assert.equal(calls.length, attempts * 3);
 });
 
+await routeCheck("mobile worldScore requires both sides finalized before dropping live refresh", async () => {
+  let players = [{ result: "DRAW", score: 10 }, { result: "NONE", score: 10 }];
+  const mocks = {
+    "@/lib/umb/match-status": umbMatchStatus,
+    "@/lib/pba/scoreboard": {},
+    "@/lib/match": {},
+    "@/lib/pba/service": {},
+    "@/lib/pba/live": {},
+    "@/components/domain/umb/umb-format": {
+      isMatchFinished: () => false,
+      isMatchLive: () => false,
+      soopStreamUrl: () => null,
+      soopVodUrl: () => null,
+    },
+    "@/lib/umb/service": {
+      getUmbMatchRecord: async () => ({
+        reachable: true,
+        record: { gameTitle: "Cup", players, sets: [{ setNo: 1, innings: [{ inning: 1, players: [] }] }] },
+      }),
+    },
+    "./presentation": {
+      avg: () => "—",
+      comp: (label, left, right) => ({ label, left, right }),
+      filter: () => ({}),
+      join: (...parts) => parts.filter(Boolean).join(" · "),
+      link: () => "/",
+      opt: (value, label) => ({ value, label }),
+      pba: () => undefined,
+      pick: (options) => options[0],
+      str: (value) => String(value ?? ""),
+      umb: () => undefined,
+    },
+  };
+  const { outputText } = ts.transpileModule(
+    readFileSync(new URL("../src/lib/mobile/score.ts", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } },
+  );
+  const exports = {};
+  compileFunction(outputText, ["exports", "require"], { filename: "mobile-score.ts" })(
+    exports,
+    (spec) => {
+      if (Object.hasOwn(mocks, spec)) return mocks[spec];
+      throw new Error("Unexpected import " + spec);
+    },
+  );
+  const partialDraw = await exports.worldScore({ id: "42" });
+  assert.equal(partialDraw.refresh, 15);
+  players = [{ result: "DRAW", score: 10 }, { result: "DRAW", score: 10 }];
+  const finalDraw = await exports.worldScore({ id: "42" });
+  assert.equal(finalDraw.refresh, undefined);
+});
+
 console.log(`\n${passed}/${passed} security & regression checks passed`);

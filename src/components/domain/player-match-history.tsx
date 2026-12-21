@@ -5,7 +5,7 @@ import { getRequestFailures } from "@/lib/pba/failures";
 import { getPlayerMatchHistory } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
 import { average } from "@/lib/format";
-import { playerResult } from "@/lib/match";
+import { isShootoutMatch, playerResult } from "@/lib/match";
 import { DataStatus } from "@/components/site/data-status";
 import { EmptyState, Panel, TextLink, cn } from "@/components/ui/primitives";
 
@@ -113,7 +113,7 @@ export async function ProfileMatchHistory({
                 {recentForm.map((m) => {
                   const own = m.sides.find((s) => s.memCode === memCode);
                   const opp = m.sides.find((s) => s.memCode !== memCode);
-                  const won = Boolean(own?.won);
+                  const won = playerResult(m, memCode) === "win";
                   const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
                   return (
                     <Link
@@ -257,13 +257,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
   if (!own) return null;
   const outcome = playerResult(match, memCode);
   const matchHref = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
-  const isShootout =
-    !match.isPointsFormat &&
-    own.sets !== null &&
-    opponent?.sets !== null &&
-    opponent?.sets !== undefined &&
-    own.sets === opponent.sets &&
-    own.sets === 2;
+  const isShootout = isShootoutMatch(match, memCode);
 
   return (
     <tr className="group">

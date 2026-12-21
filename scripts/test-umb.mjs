@@ -1312,6 +1312,42 @@ await checkAsync("an invalid catalog degrades the schedule without caching an em
   assert.deepEqual((await service.getUmbTournaments({ fresh: true })).tournaments, []);
 });
 
+await checkAsync("delayed full live feed from prior tournament cannot repopulate cache after poll advances", async () => {
+  now += 3600000;
+  persisted.clear();
+  const delayedToday = Promise.withResolvers();
+  let activeGame = 901;
+  respond = path => {
+    if (path === "/api/games") return [game(activeGame, "PLAYING")];
+    if (path === "/api/match/today") return delayedToday.promise;
+    if (path === "/api/match/live") return { official_live_list: [{ match_no: 55, game_no: activeGame, match_status: "PLAYING", player_list: [
+      { player_no: 1, name_en: "Alpha", total_score: 10 },
+      { player_no: 2, name_en: "Beta", total_score: 5 },
+    ] }] };
+    if (path === `/api/game/${activeGame}/matches`) return [{
+      match_no: 55, game_no: activeGame, match_status: "PLAYING", player_list: [
+        { player_no: 2, name_en: "Beta", total_score: 0 },
+        { player_no: 99, name_en: "Gamma", total_score: 0 },
+      ],
+    }];
+    return [];
+  };
+  await service.getUmbTournaments({ fresh: true });
+  const staleFull = service.getUmbLiveFeed({ fresh: true });
+  await settle();
+  activeGame = 902;
+  const newerPoll = await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  assert.equal(newerPoll.activeTournament.gameNo, 902);
+  delayedToday.resolve([]);
+  const staleResult = await staleFull;
+  assert.equal(staleResult.activeTournament.gameNo, 901);
+  // Mismatched player_no 99 must not inherit Alpha's score (10) by positional fallback.
+  assert.equal(staleResult.scheduleMatches[0].players[0].score, 5);
+  assert.equal(staleResult.scheduleMatches[0].players[1].score, 0);
+  const currentFull = await service.getUmbLiveFeed();
+  assert.equal(currentFull.activeTournament.gameNo, 902);
+});
+
 Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

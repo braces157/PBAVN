@@ -1,25 +1,13 @@
-import { playerResult } from "../../../../lib/match.ts";
+import { isShootoutMatch, playerResult } from "../../../../lib/match.ts";
 import type { TourMatch } from "@/lib/pba/match-search";
+
+export { isShootoutMatch };
 
 export type ResultFilter = "all" | "win" | "loss" | "so";
 
 export function parseResultFilter(raw: string | undefined): ResultFilter {
   if (raw === "win" || raw === "loss" || raw === "so") return raw;
   return "all";
-}
-
-export function isShootoutMatch(match: TourMatch, memCode: string): boolean {
-  if (match.isPointsFormat) return false;
-  const own = match.sides.find((s) => s.memCode === memCode);
-  const opp = match.sides.find((s) => s.memCode !== memCode);
-  return (
-    own?.sets !== null &&
-    own?.sets !== undefined &&
-    opp?.sets !== null &&
-    opp?.sets !== undefined &&
-    own.sets === opp.sets &&
-    own.sets === 2
-  );
 }
 
 export function summarizeHistoryRecord(matches: TourMatch[], memCode: string) {
@@ -37,8 +25,10 @@ export function summarizeHistoryRecord(matches: TourMatch[], memCode: string) {
 function furthestStageLabel(tour: TourMatch[], memCode: string) {
   const final = tour.find((match) => /^final$/i.test(match.round.trim()));
   if (final) {
-    const isChampion = playerResult(final, memCode) === "win";
-    return { label: isChampion ? "Champion" : "Runner-up", isChampion };
+    const outcome = playerResult(final, memCode);
+    if (outcome === "win") return { label: "Champion", isChampion: true };
+    if (outcome === "loss") return { label: "Runner-up", isChampion: false };
+    return { label: "Final", isChampion: false };
   }
   if (tour.some((match) => /semi/i.test(match.round))) return { label: "Semi-final", isChampion: false };
   if (tour.some((match) => /quarter/i.test(match.round))) return { label: "Quarter-final", isChampion: false };

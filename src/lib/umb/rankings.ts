@@ -57,8 +57,7 @@ export function rankingByName(
 
   if (targetIso2) {
     const byNation = unique.filter((r) => normalizeCountryToIso2(r.federation) === targetIso2);
-    if (byNation.length === 1) return byNation[0];
-    if (byNation.length > 1) return byNation[0];
+    if (byNation.length >= 1) return byNation[0];
     // Name exists in rankings under a different federation only — avoid false cross-country match.
     return null;
   }

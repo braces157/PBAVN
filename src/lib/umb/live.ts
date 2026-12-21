@@ -32,10 +32,23 @@ const liveFeedCache = new Map<string, LiveFeedCacheEntry>();
 const liveFeedInFlight = new Map<string, Promise<UmbLiveFeed>>();
 
 let nextGeneration = 0;
+let latestTournament: { generation: number; gameNo: number | null } | null = null;
 
 function storeLiveFeedCache(variantKey: string, entry: LiveFeedCacheEntry): void {
+  const gameNo = entry.feed.activeTournament?.gameNo ?? null;
+  if (
+    variantKey === "s1-c1" &&
+    latestTournament &&
+    entry.generation < latestTournament.generation &&
+    gameNo !== latestTournament.gameNo
+  ) {
+    return;
+  }
   const previous = liveFeedCache.get(variantKey);
   if (!previous || previous.generation < entry.generation) liveFeedCache.set(variantKey, entry);
+  if (!latestTournament || latestTournament.generation < entry.generation) {
+    latestTournament = { generation: entry.generation, gameNo };
+  }
 }
 
 async function buildUmbLiveFeed(params: {
@@ -117,8 +130,11 @@ async function buildUmbLiveFeed(params: {
         ...(freshLive.viewers ? { viewers: freshLive.viewers } : {}),
         players: m.players.map((p, idx) => {
           const fp =
-            (p.playerNo > 0 ? freshLive.players.find((x) => x.playerNo === p.playerNo) : null) ??
-            freshLive.players[idx];
+            p.playerNo > 0
+              ? freshLive.players.find((x) => x.playerNo === p.playerNo)
+              : freshLive.players[idx] && freshLive.players[idx].playerNo <= 0
+                ? freshLive.players[idx]
+                : undefined;
           if (!fp) return p;
           return {
             ...p,

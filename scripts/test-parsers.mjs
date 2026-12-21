@@ -1361,6 +1361,37 @@ check("missing player score never shifts member codes and explicit t_set sets is
   assert.equal(setMatch.isPointsFormat, false);
 });
 
+check("mergeDatedBracketRows ignores conflicting member codes and mergeEventBracketMatches keeps qualifying stages distinct", () => {
+  const english = [{
+    pstCode: "10", matchNo: "1", table: null, scheduledAt: null, round: "Round of 128", bracketSize: 128,
+    sides: [
+      { name: "A", memCode: "M1", sets: 2, average: 1, highRun: 3, won: false },
+      { name: "B", memCode: "M2", sets: 3, average: 1.2, highRun: 4, won: false },
+    ],
+  }];
+  const datedConflict = [{
+    pstCode: "10", at: "2026-12-22 10:00", table: "T1",
+    sides: [{ memCode: "M2", won: true }, { memCode: "M9", won: false }],
+  }];
+  const merged = mergeDatedBracketRows(english, datedConflict);
+  assert.equal(merged[0].sides[0].won, false);
+  assert.equal(merged[0].sides[1].won, true);
+
+  const stageMatch = (round, pstCode, pair) => ({
+    pstCode, matchNo: "1", table: null, scheduledAt: null, round, bracketSize: 256,
+    sides: [
+      { name: pair[0], memCode: pair[0], sets: 25, average: 1, highRun: 4, won: true },
+      { name: pair[1], memCode: pair[1], sets: 12, average: 0.7, highRun: 2, won: false },
+    ],
+  });
+  const qualMerged = mergeEventBracketMatches([
+    stageMatch("Pre-Qualifying", "1", ["A", "B"]),
+    stageMatch("Prelim Qualifying", "2", ["C", "D"]),
+    stageMatch("Qualifying", "3", ["E", "F"]),
+  ], [], []);
+  assert.equal(qualMerged.length, 3);
+});
+
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);
 if (failures.length > 0) {
   console.log(`failing: ${failures.join(", ")}`);

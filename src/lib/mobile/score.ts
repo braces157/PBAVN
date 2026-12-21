@@ -1,6 +1,7 @@
 import { getScorecard, getSetInnings, IN_PLAY } from "@/lib/pba/scoreboard";
 import { analyseSet, compareTotals, isShootout, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
 import { getPlayerNameIndex, resolveKoreanName, resolveMatchPlayerCodes } from "@/lib/pba/service";
+import { hasFinalResult } from "@/lib/umb/match-status";
 import { getUmbLiveFeed, getUmbMatchRecord, getUmbTournamentMatches } from "@/lib/umb/service";
 import { soopStreamUrl, soopVodUrl, isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
 import { getLiveFeed } from "@/lib/pba/live";
@@ -82,9 +83,9 @@ export async function worldScore(q: Params): Promise<Page> {
   const m = event?.matches.find(row => row.matchNo === no);
   const record = result.record;
   const people = record?.players?.length ? record.players : m?.players ?? [];
-  const hasResult = people.some(p => p.result === "WIN" || p.result === "DRAW");
-  const live = !hasResult && !!m && isMatchLive(m);
-  const finished = hasResult || (!!m && isMatchFinished(m)) || (!live && !!record?.sets.some(s => s.innings.length));
+  const hasResult = hasFinalResult(people);
+  const finished = hasResult || (!!m && isMatchFinished(m));
+  const live = !finished && (Boolean(m && isMatchLive(m)) || Boolean(!m && record?.sets.some(s => s.innings.length)));
   const actions: Link[] = [];
   if (m) {
     const stream = !finished && m.broadNo ? soopStreamUrl(m.liveId, m.broadNo) : null;

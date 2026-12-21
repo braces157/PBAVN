@@ -26,6 +26,7 @@ export function useUmbScheduleData(gameNo: number | null, {
   const [failedGame, setFailedGame] = useState<number | null>(null);
   const [overlay, setOverlay] = useState<{ gameNo: number; tables: UmbLiveTable[] } | null>(null);
   const generation = useRef(0);
+  const loadedState = useRef<{ gameNo: number; status: string } | null>(null);
 
   // Gate at render time as well as on resolution. Effects run after the first switched render.
   const draw = drawForGame(gameNo, loaded) ?? drawForGame(gameNo, defaultDraw);
@@ -50,6 +51,9 @@ export function useUmbScheduleData(gameNo: number | null, {
         return;
       }
       finished = next?.selectedTournament?.status === "FINISHED";
+      if (next?.selectedTournament) {
+        loadedState.current = { gameNo, status: next.selectedTournament.status };
+      }
       setLoaded(next);
       setFailedGame(null);
     };
@@ -74,8 +78,13 @@ export function useUmbScheduleData(gameNo: number | null, {
       }
     };
 
-    if (gameNo !== defaultDraw.selectedTournament?.gameNo || !reachable) void refresh();
-    else finished = defaultDraw.selectedTournament.status === "FINISHED";
+    if (loadedState.current?.gameNo === gameNo) {
+      finished = loadedState.current.status === "FINISHED";
+    } else if (gameNo !== defaultDraw.selectedTournament?.gameNo || !reachable) {
+      void refresh();
+    } else {
+      finished = defaultDraw.selectedTournament.status === "FINISHED";
+    }
     if (live) void pullLive(false);
     const resume = () => {
       if (!finished) void refresh();

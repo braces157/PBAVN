@@ -132,3 +132,25 @@ test("undecided history matches are excluded from win/loss filters and record co
     winRate: 0,
   });
 });
+
+test("undecided finals stay labeled Final and undecided 2-2 ties are not shootouts", () => {
+  const mk = (round, s1, s2, w1, w2) => ({
+    tourCode: "276",
+    tourTitle: "Tour",
+    pstCode: `${round}-${s1}-${w1}`,
+    matchNo: "1",
+    round,
+    scheduledAt: null,
+    isPointsFormat: false,
+    sides: [
+      { name: "Player A", memCode: "M1", sets: s1, average: 1.2, highRun: 5, won: w1 },
+      { name: "Player B", memCode: "M2", sets: s2, average: 1.1, highRun: 4, won: w2 },
+    ],
+  });
+  const undecidedFinal = mk("Final", 2, 2, false, false);
+  const decidedShootout = mk("Semi-final", 2, 2, true, false);
+  const grouped = groupHistory([undecidedFinal, decidedShootout], "M1", "so");
+  assert.equal(grouped.groups[0].stage.label, "Final");
+  assert.equal(grouped.groups[0].stage.isChampion, false);
+  assert.deepEqual(grouped.groups[0].matches, [decidedShootout]);
+});

@@ -133,9 +133,10 @@ export function mergeDatedBracketRows(
 
     const sides = missingWon
       ? row.sides.map((side, idx) => {
-          const datedSide =
-            (side.memCode ? match.sides.find((candidate) => candidate.memCode === side.memCode) : undefined) ??
-            match.sides[idx];
+          const datedSide = side.memCode
+            ? match.sides.find((candidate) => candidate.memCode === side.memCode) ??
+              (match.sides[idx] && !match.sides[idx].memCode ? match.sides[idx] : undefined)
+            : match.sides[idx];
           return datedSide ? { ...side, won: datedSide.won } : side;
         })
       : row.sides;
@@ -242,7 +243,9 @@ function bracketPairKey(match: BracketMatch): string {
 
 function bracketMatchNoKey(match: BracketMatch): string | null {
   const digits = match.matchNo.replace(/[^0-9]/g, "");
-  return digits ? `${match.bracketSize}:#${Number(digits)}` : null;
+  if (!digits) return null;
+  const stage = /qualifying/i.test(match.round) ? match.round.trim().toLowerCase() : String(match.bracketSize);
+  return `${stage}:#${Number(digits)}`;
 }
 
 /**

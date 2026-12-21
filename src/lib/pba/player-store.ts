@@ -62,9 +62,10 @@ export function playerStore<T>(kind: keyof typeof tables) {
       const started = Date.now();
       const value = await load(true);
       if (!complete(value)) throw new Error("Incomplete player snapshot");
+      let written;
       try {
         const sql = database(2500);
-        const written = await sql`
+        written = await sql`
           INSERT INTO ${sql.unsafe(tables[kind])} AS snapshot (code, season_key, data, fetched_at)
           VALUES (${code}, ${season}, ${JSON.stringify(value)}::jsonb, ${new Date(started).toISOString()})
           ON CONFLICT (code, season_key) DO UPDATE
@@ -72,13 +73,13 @@ export function playerStore<T>(kind: keyof typeof tables) {
           WHERE snapshot.fetched_at < excluded.fetched_at
           RETURNING code
         `;
-        if (!written.length) throw new Error('Player publication superseded');
-        remember(key, value, started);
       } catch (error) {
         retryAt = Date.now() + 30_000;
         console.warn(`Neon player ${kind} write unavailable`);
         throw error;
       }
+      if (!written.length) throw new Error("Player publication superseded");
+      remember(key, value, started);
       return value;
     }
 
