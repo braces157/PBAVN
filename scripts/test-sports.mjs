@@ -230,3 +230,55 @@ test("a delayed cache-miss load yields to a forced player publication", async ()
   assert.deepEqual(await slow, { v: 2 });
   assert.deepEqual(await read(false), { v: 2 });
 });
+
+const liveFeed = (seconds, matches = []) => ({
+  fetchedAt: new Date(seconds * 1000).toISOString(), matches, available: !!matches.length,
+  reachable: true, lines: [], source: "test", origin: "tour-terminal",
+});
+
+test("live polling rejects stale scores even on a fresh poll or a superseded request", async t => {
+  const client = await import("../src/lib/live-client.ts?ordering");
+  const idle = client.seedLiveFeed(liveFeed(20));
+  const delayed = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const replies = [liveFeed(10, [{}]), liveFeed(11, [{}]), delayed.promise, liveFeed(30)];
+  t.mock.method(globalThis, "fetch", async () => {
+    const next = replies.shift();
+    if (next === delayed.promise) started.resolve();
+    return Response.json(await next);
+  });
+  assert.deepEqual(await client.fetchSharedLiveFeed({ force: true }), idle);
+  assert.deepEqual(await client.fetchSharedLiveFeed({ fresh: true }), idle);
+  const slow = client.fetchSharedLiveFeed({ force: true });
+  await started.promise;
+  const newer = await client.fetchSharedLiveFeed({ fresh: true });
+  delayed.resolve(liveFeed(40, [{}]));
+  assert.deepEqual(await slow, newer);
+  assert.deepEqual(client.getCachedLiveFeed(), liveFeed(30));
+  assert.equal(client.isLiveFeedRefreshing(), false);
+});
+
+test("each live failure publishes the same unreachable snapshot to cache and subscribers", async t => {
+  const client = await import("../src/lib/live-client.ts?failures");
+  const last = client.seedLiveFeed(liveFeed(10, [{ key: "m1" }]));
+  const snapshots = [];
+  t.after(client.subscribeLiveFeed(feed => snapshots.push([feed, client.getCachedLiveFeed()])));
+  const replies = [
+    new Response(null, { status: 503 }), null, Response.json({}),
+    Response.json({ ...liveFeed(20), reachable: false }), Response.json(liveFeed(30)),
+  ];
+  t.mock.method(globalThis, "fetch", async () => {
+    const next = replies.shift();
+    if (!next) throw Error("offline");
+    return next;
+  });
+  for (let i = 0; i < 4; i++) {
+    await client.fetchSharedLiveFeed({ force: true });
+    assert.equal(snapshots.length, i + 1);
+    const [feed, cached] = snapshots[i];
+    assert.deepEqual(feed, { ...last, reachable: false });
+    assert.equal(cached, feed);
+  }
+  await client.fetchSharedLiveFeed({ force: true });
+  assert.deepEqual(client.getCachedLiveFeed(), liveFeed(30));
+});
