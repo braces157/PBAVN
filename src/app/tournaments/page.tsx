@@ -1,3 +1,4 @@
+import { compactPrize } from "@/app/_lib/prize";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -97,35 +98,6 @@ function countdownTag(start: Date | null): string | null {
   if (d === 1) return "Starts tomorrow";
   if (d <= 14) return `In ${d} days`;
   return null;
-}
-
-function compactPrize(value: string): string | null {
-  const text = value.trim();
-  if (!text || text === "—") return null;
-  const prefix = /^final\s+winner\s*:/i.test(text) ? "1st " : "";
-  const million = /(\d+(?:\.\d+)?)\s*million/i.exec(text);
-  if (million) {
-    const n = Number(million[1]);
-    if (Number.isFinite(n)) {
-      const formatted = n >= 1000 ? `₩${+(n / 1000).toFixed(1)}B` : `₩${n}M`;
-      return `${prefix}${formatted}`;
-    }
-  }
-  const billion = /(\d+(?:\.\d+)?)\s*billion/i.exec(text);
-  if (billion) {
-    const n = Number(billion[1]);
-    if (Number.isFinite(n)) return `${prefix}₩${n}B`;
-  }
-  const eok = /(\d+(?:\.\d+)?)\s*억/.exec(text);
-  if (eok) {
-    const n = Number(eok[1]);
-    if (Number.isFinite(n)) {
-      const m = n * 100;
-      const formatted = m >= 1000 ? `₩${+(m / 1000).toFixed(1)}B` : `₩${m}M`;
-      return `${prefix}${formatted}`;
-    }
-  }
-  return text.length > 22 ? `${text.slice(0, 20)}…` : text;
 }
 
 export default async function TournamentsPage({ searchParams }: PageProps) {

@@ -5,6 +5,7 @@ import { resolvePlayerSort } from "../src/app/teams/players/player-sort.ts";
 import { groupHistory } from "../src/app/players/[memCode]/matches/history-model.ts";
 import { liveCircuit, teamFixtureClock } from "../src/app/_home/home-format.ts";
 import { resolveTeamSeason, resolveTeamSelection, seasonOptions, roundOptions } from "../src/app/_lib/team-selection.ts";
+import { shortPrize, compactPrize } from "../src/app/_lib/prize.ts";
 
 test("scalar query fields use the first supplied value, preserving empty strings", async () => {
   assert.equal(scalar(undefined), undefined);
@@ -77,4 +78,26 @@ test("team season and round selection preserve feed defaults and fixture scope",
   assert.deepEqual(roundOptions(rounds, "standings").map((r) => r.label), ["Overall", "R1", "PO R2"]);
   assert.deepEqual(roundOptions(rounds, "fixtures").map((r) => r.value), ["100", "200"]);
   assert.equal(rounds[0], playoff);
+});
+
+test("schedule and tournament prizes share amounts and preserve separate fallbacks", () => {
+  for (const [value, expected] of [
+    ["Final winner: 100 million", "1st ₩100M"],
+    [" 1200 MILLION won ", "₩1.2B"],
+    ["1.25 billion", "₩1.25B"],
+    ["2.5억 원", "₩250M"],
+    ["11억", "₩1.1B"],
+    ["Unannounced", "Unannounced"],
+  ]) {
+    assert.equal(shortPrize(value), expected);
+    assert.equal(compactPrize(value), expected);
+  }
+  for (const missing of [" ", "—"]) {
+    assert.equal(shortPrize(missing), "—");
+    assert.equal(compactPrize(missing), null);
+  }
+  const long = "abcdefghijklmnopqrstuvw";
+  assert.equal(shortPrize(long), "abcdefghijklmnopqr…");
+  assert.equal(compactPrize(long), "abcdefghijklmnopqrst…");
+  assert.equal(compactPrize(long.slice(0, 21)), long.slice(0, 21));
 });
