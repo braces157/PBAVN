@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useBracketPan(enabled: boolean, sectionId: string, compact: boolean) {
+export function useBracketPan(sectionId: string, compact: boolean) {
   const [isDragging, setIsDragging] = useState(false);
   const [panState, setPanState] = useState({ left: false, right: false });
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -16,18 +16,13 @@ export function useBracketPan(enabled: boolean, sectionId: string, compact: bool
   }, []);
 
   useEffect(() => {
-    if (!enabled) {
-      drag.current = null;
-      setIsDragging(false);
-      return;
-    }
     const el = scrollRef.current;
     if (!el) return;
     updatePanState();
     const ro = new ResizeObserver(() => updatePanState());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [enabled, sectionId, compact, updatePanState]);
+  }, [sectionId, compact, updatePanState]);
 
   const panBy = useCallback((delta: number) => {
     scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
