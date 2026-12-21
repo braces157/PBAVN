@@ -20,6 +20,7 @@ import {
   setsWon,
   summariseMatch,
 } from "../src/lib/match.ts";
+import * as matchModel from "../src/lib/match.ts";
 import { buildBracketTree, indexBracketPlayers } from "../src/lib/bracket-tree.ts";
 import { groupDaysByWeekAndMonth } from "../src/lib/format.ts";
 import {
@@ -161,6 +162,47 @@ check("a format flag is not mistaken for a race target", () => {
   // The winner is still known, from the published result rather than the total.
   assert.equal(decider.winner, 0);
   assert.equal(decider.sides[0].won, true);
+});
+
+check("68308 has four regulation sets and a separate shootout winner", () => {
+  const analysed = scorecard.sets.map(s => analyseSet(s, null));
+  const match = summariseMatch(analysed);
+  assert.deepEqual(setsWon(scorecard.sets), [3, 2]);
+  assert.deepEqual(match.setsWon, [2, 2]);
+  assert.deepEqual(match.totalPoints, [43, 56]);
+  assert.deepEqual(match.totalInnings, [41, 41]);
+  assert.deepEqual(match.average.map(a => a.toFixed(3)), ["1.049", "1.366"]);
+  assert.equal(match.shootoutWinner, 0);
+  assert.equal(summariseMatch(analysed.slice(0, 4)).shootoutWinner, null);
+});
+
+check("68308 preserves both the SET score and the win/loss row", () => {
+  const rows = compareTotals(scorecard.totals);
+  assert.deepEqual(rows.find(r => r.label === "Sets"),
+    { label: "Sets", left: "2", right: "2", better: "none" });
+  assert.deepEqual(rows.find(r => r.label === "Result"),
+    { label: "Result", left: "Win", right: "Loss", better: "left" });
+});
+
+check("mobile history requires a decided match before awarding a loss", () => {
+  const sides = [{ memCode: "A", won: false }, { memCode: "B", won: false }];
+  assert.equal(matchModel.playerResult({ sides }, "A"), null);
+  sides[1].won = true;
+  assert.equal(matchModel.playerResult({ sides, live: true }, "A"), null);
+  assert.equal(matchModel.playerResult({ sides }, "A"), "loss");
+  assert.equal(matchModel.playerResult({ sides }, "B"), "win");
+  assert.equal(matchModel.playerResult({ sides }, "C"), null);
+});
+
+check("published scoring format overrides bracket depth in both directions", () => {
+  const sides = [{ name: "A", sets: 2, won: true }, { name: "B", sets: 2, won: false }];
+  const tree = buildBracketTree([
+    { matchNo: "1", bracketSize: 32, isPointsFormat: true, sides },
+    { matchNo: "1", bracketSize: 256, isPointsFormat: false, sides },
+  ], { league: "PBA2" });
+  assert.equal(tree.byRound[32][0].isPointsRound, true);
+  assert.equal(tree.byRound[32][0].isShootout, false);
+  assert.equal(tree.byRound[256][0].isPointsRound, false);
 });
 
 check("match totals aggregate the sets", () => {

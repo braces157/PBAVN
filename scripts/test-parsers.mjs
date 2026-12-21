@@ -30,6 +30,7 @@ import {
 import { normaliseStamp, parseDatedBracketRows, roundName } from "../src/lib/pba/bracket-dated-parse.ts";
 import { parseLiveTourCards, parseUpcomingTourCards } from "../src/lib/pba/day-cards-parse.ts";
 import { parseLiveTeamFixtures } from "../src/lib/pba/team-live-parse.ts";
+import * as search from "../src/lib/pba/search-parse.ts";
 import { parseSearchRows } from "../src/lib/pba/search-parse.ts";
 import {
   parseFixtureBouts,
@@ -245,6 +246,20 @@ check("live board attaches a broadcast link to the match", () => {
   const [match] = parseLiveBoard(fragment);
   assert.equal(match.pstCode, "41");
   assert.equal(match.watchUrl, "https://www.youtube.com/watch?v=abc123XYZ_");
+});
+
+check("live board binds each broadcast to its own table, including missing links", () => {
+  const html = `
+    <div class="set_game"><a onclick="setview(4101)">set</a>
+      <a href="https://youtu.be/first">watch</a></div>
+    <div class="set_game"><a href="?PSTCode=4102">set</a></div>
+    <div class="set_game"><a href="https://www.youtube.com/watch?v=third">watch</a>
+      <a onclick="setview(4103)">set</a></div>`;
+  assert.deepEqual(parseLiveBoard(html), [
+    { pstCode: "4101", watchUrl: "https://youtu.be/first" },
+    { pstCode: "4102", watchUrl: null },
+    { pstCode: "4103", watchUrl: "https://www.youtube.com/watch?v=third" },
+  ]);
 });
 
 check("live board finds a match whichever way the code is carried", () => {
@@ -595,6 +610,24 @@ check("the detail page yields the two TPT codes and the last inning", () => {
 check("a detail page without TPT variables yields nothing", () => {
   assert.equal(parseTptCodes(null), null);
   assert.equal(parseTptCodes("<html><body>no sheet here</body></html>"), null);
+});
+
+check("team innings ignore non-object envelopes", () => {
+  for (const json of ["null", "42", "true", "[]", '"text"']) {
+    assert.deepEqual(parseInnings(json), { maxInnings: 0, rows: [] });
+  }
+});
+
+check("team innings accept numeric scores, including zero, and skip invalid sides", () => {
+  const parsed = parseInnings(JSON.stringify({
+    MaxInn: 2,
+    InnInfo1: [{ InnScore: 0, TotalScore: 0 }, { InnScore: 3, OnePoint: 1, TwoPoint: 1, TotalScore: 3 }],
+    InnInfo2: [null, { InnScore: {}, TotalScore: 1 }],
+  }));
+  assert.deepEqual(parsed, { maxInnings: 2, rows: [
+    { inning: 1, sides: [{ score: 0, onePoint: 0, twoPoint: 0, total: 0 }, null] },
+    { inning: 2, sides: [{ score: 3, onePoint: 1, twoPoint: 1, total: 3 }, null] },
+  ] });
 });
 
 const boutInnings = parseInnings(fixture("team-innings-12657.json"));
@@ -1083,6 +1116,11 @@ check("LPBA qualifying (iBLCode=256) points-format rows parse with Qualifying ro
   assert.equal(en[0].round, "Qualifying");
   assert.equal(en[0].isPointsFormat, true);
   assert.deepEqual(en[0].sides.map((s) => s.name), ["R.Kobayashi", "HB Jung"]);
+
+  const [history] = parseSearchRows(enHtml);
+  assert.deepEqual(history?.sides, en[0].sides);
+  assert.equal(history.isPointsFormat, true);
+  assert.deepEqual(search.parseSearchHtml(enHtml), [history]);
 
   assert.equal(roundName(256), "Round of 256");
   assert.equal(roundName(512), "Round of 512");

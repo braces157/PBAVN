@@ -59,7 +59,7 @@ function makeResponse(status, body) {
   return res;
 }
 
-const { translateKoToEn } = await import("../src/lib/translate.ts");
+const { translateKoToEn, translateArticleFull } = await import("../src/lib/translate.ts");
 
 function withFakeClock(t) {
   const realNow = Date.now;
@@ -240,4 +240,14 @@ test("paid provider path stops once SINGLE_BUDGET_MS is exhausted", async (t) =>
     "api-free.deepl.com",
   ]);
   assert.equal(clock.now - start, 12000);
+});
+
+
+test("article cleanup is idempotent and changes only text nodes", async () => {
+  const tag = '<img alt="a > Srong Pheavy" src="https://example.org/Hwons.jpg">';
+  const article = { title: "Srong Pheavy" };
+  const result = await translateArticleFull(article, tag + "<p>Srong Pheavy · Hwons · Hanacard</p>");
+  assert.equal(result.article.title, "Sruong Pheavy");
+  assert.equal(result.body, tag + "<p>Sruong Pheavy · Huons · Hana Card</p>");
+  assert.deepEqual(await translateArticleFull(result.article, result.body), result);
 });
