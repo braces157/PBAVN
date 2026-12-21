@@ -6,16 +6,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
-  ChevronRight,
   Search,
   Sparkles,
   X,
 } from "lucide-react";
 import { grouped } from "@/lib/format";
-import { UmbSortableHeader } from "./umb-sort-button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, RankBadge, cn } from "@/components/ui/primitives";
+import { UmbPagination } from "./umb-pagination";
+import { UmbSortableHeader } from "./umb-sort-button";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
 import { federationLabel, formatAvg, umbFlagCode } from "./umb-format";
 import {
@@ -69,9 +68,8 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
     () => directoryResults(players, { query, country, pbaOnly, sortKey, sortDir }),
     [players, query, country, pbaOnly, sortKey, sortDir],
   );
-  const { pageCount, page: safePage, start: startIdx, visible } = paginate(
-    filteredAndSorted, page, PAGE_SIZE,
-  );
+  const pagination = paginate(filteredAndSorted, page, PAGE_SIZE);
+  const visible = pagination.visible;
 
   const selectSort = (nextKey: SortKey) => {
     setPage(1);
@@ -494,39 +492,11 @@ export function UmbPlayersDirectory({ rows }: { rows: UmbPlayerDirectoryTuple[] 
             </table>
           </div>
 
-          {/* Pagination bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-secondary/30 px-4 py-3 text-xs sm:px-5">
-            <span className="font-mono tabular-nums text-muted-foreground">
-              Showing {grouped(startIdx + 1)}–{grouped(Math.min(startIdx + PAGE_SIZE, filteredAndSorted.length))} of{" "}
-              {grouped(filteredAndSorted.length)}
-            </span>
-
-            {pageCount > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="size-3.5" aria-hidden="true" />
-                  Prev
-                </button>
-                <span className="px-2 font-mono tabular-nums text-muted-foreground">
-                  {safePage} / {pageCount}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage >= pageCount}
-                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Next
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
+          <UmbPagination
+            pagination={pagination}
+            total={filteredAndSorted.length}
+            onPageChange={setPage}
+          />
         </>
       )}
     </Card>

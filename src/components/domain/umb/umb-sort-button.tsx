@@ -18,7 +18,11 @@ export function UmbSortableHeader({
   onClick: () => void;
 }) {
   return (
-    <th scope="col" className={className} aria-sort={!active ? "none" : dir === "asc" ? "ascending" : "descending"}>
+    <th
+      scope="col"
+      className={className}
+      aria-sort={!active ? "none" : dir === "asc" ? "ascending" : "descending"}
+    >
       <button
         type="button"
         onClick={onClick}
