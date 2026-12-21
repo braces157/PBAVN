@@ -6,117 +6,7 @@
 import playersJson from "./data/players.json" with { type: "json" };
 import type { UmbPlayerIndexEntry } from "./types";
 
-const HANGUL_RE = /[\uac00-\ud7a3]/;
-
-const SPECIAL_LATIN_MAP: Record<string, string> = {
-  "\u0131": "i",
-  "\u0130": "i",
-  "\u0111": "d",
-  "\u0110": "d",
-  "\u0142": "l",
-  "\u0141": "l",
-  "\u00f8": "o",
-  "\u00d8": "o",
-  "\u00df": "ss",
-  "\u00e6": "ae",
-  "\u00c6": "ae",
-  "\u0153": "oe",
-  "\u0152": "oe",
-};
-const SPECIAL_LATIN_RE = /[\u0131\u0130\u0111\u0110\u0142\u0141\u00f8\u00d8\u00df\u00e6\u00c6\u0153\u0152]/g;
-
-const ISO2_BY_CODE: Record<string, string> = {
-  KOR: "KR", KR: "KR", KOREA: "KR",
-  VIE: "VN", VNM: "VN", VN: "VN", VIETNAM: "VN",
-  BEL: "BE", BE: "BE", BELGIUM: "BE",
-  ESP: "ES", ES: "ES", SPAIN: "ES",
-  TUR: "TR", TR: "TR", TURKEY: "TR", TURKIYE: "TR",
-  NED: "NL", NLD: "NL", NL: "NL", NETHERLANDS: "NL",
-  EGY: "EG", EG: "EG", EGYPT: "EG",
-  ITA: "IT", IT: "IT", ITALY: "IT",
-  FRA: "FR", FR: "FR", FRANCE: "FR",
-  GER: "DE", DEU: "DE", DE: "DE", GERMANY: "DE",
-  JPN: "JP", JP: "JP", JAPAN: "JP",
-  USA: "US", US: "US",
-  COL: "CO", CO: "CO", COLOMBIA: "CO",
-  GRE: "GR", GRC: "GR", GR: "GR", GREECE: "GR",
-  DEN: "DK", DNK: "DK", DK: "DK", DENMARK: "DK",
-  SWE: "SE", SE: "SE", SWEDEN: "SE",
-  AUT: "AT", AT: "AT", AUSTRIA: "AT",
-  SUI: "CH", CHE: "CH", CH: "CH", SWITZERLAND: "CH",
-  POR: "PT", PRT: "PT", PT: "PT", PORTUGAL: "PT",
-  MEX: "MX", MX: "MX", MEXICO: "MX",
-  PER: "PE", PE: "PE", PERU: "PE",
-  ECU: "EC", EC: "EC", ECUADOR: "EC",
-  CZE: "CZ", CZ: "CZ",
-  LUX: "LU", LU: "LU",
-  CHN: "CN", CN: "CN",
-  TPE: "TW", TWN: "TW", TW: "TW",
-  CAM: "KH", KHM: "KH", KH: "KH",
-  GBR: "GB", UK: "GB", GB: "GB",
-  BRA: "BR", BR: "BR",
-  ARG: "AR", AR: "AR",
-  POL: "PL", PL: "PL",
-  ROU: "RO", RO: "RO",
-  HUN: "HU", HU: "HU",
-  THA: "TH", TH: "TH",
-  MAS: "MY", MYS: "MY", MY: "MY",
-  PHI: "PH", PHL: "PH", PH: "PH",
-  AUS: "AU", AU: "AU",
-  CAN: "CA", CA: "CA",
-  VEN: "VE", VE: "VE",
-  JOR: "JO", JO: "JO",
-  LBN: "LB", LIB: "LB", LB: "LB",
-  CYP: "CY", CY: "CY",
-  MAR: "MA", MA: "MA",
-  IRQ: "IQ", IQ: "IQ",
-};
-
-function normalizeName(raw: string): string {
-  if (!raw) return "";
-  return raw
-    .replace(/\u26A0\uFE0F?/g, " ")
-    .replace(SPECIAL_LATIN_RE, (ch) => SPECIAL_LATIN_MAP[ch] ?? ch)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .normalize("NFC")
-    .toLowerCase()
-    .replace(/[^a-z0-9\uac00-\ud7a3]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function toIso2(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const key = normalizeName(raw).toUpperCase();
-  if (!key) return null;
-  if (ISO2_BY_CODE[key]) return ISO2_BY_CODE[key];
-  if (/^[A-Z]{2}$/.test(key)) return key;
-  return null;
-}
-
-function latinKeys(raw: string): string[] {
-  const norm = normalizeName(raw);
-  if (!norm || HANGUL_RE.test(norm)) return [];
-  const tokens = norm.split(" ").filter(Boolean);
-  if (tokens.length < 2) return [];
-
-  const keys = new Set<string>([norm]);
-  for (let shift = 1; shift < tokens.length; shift += 1) {
-    keys.add([...tokens.slice(shift), ...tokens.slice(0, shift)].join(" "));
-  }
-  if (tokens.length >= 3) {
-    const first = tokens[0];
-    const restJoined = tokens.slice(1).join("");
-    const initJoined = tokens.slice(0, -1).join("");
-    const last = tokens[tokens.length - 1];
-    keys.add(`${first} ${restJoined}`);
-    keys.add(`${restJoined} ${first}`);
-    keys.add(`${initJoined} ${last}`);
-    keys.add(`${last} ${initJoined}`);
-  }
-  return [...keys];
-}
+import { caromLatinKeys, normalizeCaromName, normalizeCountryToIso2 } from "./player-identity.ts";
 
 interface BuiltPlayerIndex {
   list: UmbPlayerIndexEntry[];
@@ -152,11 +42,11 @@ function ensureIndex(): BuiltPlayerIndex {
   for (const entry of list) {
     byNo.set(entry.playerNo, entry);
     if (entry.nameKo) {
-      const koKey = normalizeName(entry.nameKo).replace(/\s+/g, "");
+      const koKey = normalizeCaromName(entry.nameKo).replace(/\s+/g, "");
       pushEntry(byHangul, koKey, entry);
     }
     if (entry.nameEn) {
-      for (const k of latinKeys(entry.nameEn)) {
+      for (const k of caromLatinKeys(entry.nameEn)) {
         pushEntry(byLatinKey, k, entry);
       }
     }
@@ -174,11 +64,11 @@ function pickBestCandidate(
 
   let pool = candidates;
   if (targetIso2) {
-    const exactNation = candidates.filter((c) => toIso2(c.nationality) === targetIso2);
+    const exactNation = candidates.filter((c) => normalizeCountryToIso2(c.nationality) === targetIso2);
     if (exactNation.length > 0) {
       pool = exactNation;
     } else {
-      const unknownNation = candidates.filter((c) => !toIso2(c.nationality));
+      const unknownNation = candidates.filter((c) => !normalizeCountryToIso2(c.nationality));
       if (unknownNation.length > 0) {
         pool = unknownNation;
       } else {
@@ -217,10 +107,10 @@ export function findUmbPlayerInIndex(opts: {
   federation?: string | null;
 }): UmbPlayerIndexEntry | null {
   const index = ensureIndex();
-  const targetIso2 = toIso2(opts.federation);
+  const targetIso2 = normalizeCountryToIso2(opts.federation);
 
   if (opts.nameKo) {
-    const koKey = normalizeName(opts.nameKo).replace(/\s+/g, "");
+    const koKey = normalizeCaromName(opts.nameKo).replace(/\s+/g, "");
     const koHits = index.byHangul.get(koKey);
     if (koHits && koHits.length > 0) {
       const best = pickBestCandidate(koHits, targetIso2);
@@ -230,7 +120,7 @@ export function findUmbPlayerInIndex(opts: {
 
   if (opts.nameEn) {
     const found = new Set<UmbPlayerIndexEntry>();
-    for (const key of latinKeys(opts.nameEn)) {
+    for (const key of caromLatinKeys(opts.nameEn)) {
       const hits = index.byLatinKey.get(key);
       if (hits) {
         for (const h of hits) found.add(h);

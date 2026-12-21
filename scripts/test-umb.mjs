@@ -1069,6 +1069,18 @@ check("Redis must agree on both known sides in either order and preserve rejecte
   }
 });
 
+check("the bridge and directory agree on Latin rotations and federation aliases", () => {
+  for (const [alias, iso] of [["MAR", "MA"], ["IRQ", "IQ"], ["United States", "US"], ["Republic of Korea", "KR"]]) {
+    assert.equal(normalizeCountryToIso2(alias), iso);
+    assert.equal(findUmbPlayerInIndex({ nameEn: "MERCKX Eddy", federation: alias }), null);
+  }
+  for (const nameEn of ["CHO Myung Woo", "Myung-woo CHO", "CHO Myungwoo"]) {
+    assert.ok(caromLatinKeys(nameEn).includes("cho myungwoo"));
+    assert.equal(findUmbPlayerInIndex({ nameEn, federation: "South Korea" })?.playerNo, 285);
+  }
+  assert.equal(findUmbPlayerInIndex({ nameEn: "Trần Quyết Chiến", federation: "VNM" })?.playerNo, 299);
+});
+
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);
 if (failures.length > 0) {
   console.log(`failing: ${failures.join(", ")}`);
