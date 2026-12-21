@@ -19,9 +19,9 @@ import {
   harmonizeBodyNamesWithHeadline,
   splitNewsHeadline,
 } from "@/lib/news";
-import { circuitTone } from "@/lib/circuit-tone";
+import { ArticleTag, displayKicker } from "@/app/_lib/newsroom";
 import { isValidSeqId } from "@/lib/security";
-import { EmptyState, TextLink, cn } from "@/components/ui/primitives";
+import { EmptyState, TextLink } from "@/components/ui/primitives";
 
 export const revalidate = 60;
 
@@ -93,16 +93,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
     },
   };
-}
-
-function displayKicker(kicker: string | null, tagLabel: string): string | null {
-  if (!kicker) return null;
-  const k = kicker.trim().toLowerCase();
-  const t = tagLabel.trim().toLowerCase();
-  if (!k || k === t) return null;
-  if (t === "team league" && /^(?:pba\s*)?team\s*league$/.test(k)) return null;
-  if (t === "dream tour" && /^(?:pba\s*)?dream(?:\s*tour)?$/.test(k)) return null;
-  return kicker.trim();
 }
 
 export default async function ArticlePage({ params }: PageProps) {
@@ -183,14 +173,7 @@ export default async function ArticlePage({ params }: PageProps) {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                circuitTone(tag.label).badge,
-              )}
-            >
-              {tag.label}
-            </span>
+            <ArticleTag label={tag.label} />
             {visibleKicker && (
               <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
                 {visibleKicker}
@@ -335,14 +318,7 @@ export default async function ArticlePage({ params }: PageProps) {
                         {relSplit.headline}
                       </p>
                       <div className="mt-1 flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider",
-                            circuitTone(relSplit.tag.label).badge,
-                          )}
-                        >
-                          {relSplit.tag.label}
-                        </span>
+                        <ArticleTag label={relSplit.tag.label} compact />
                         <span className="font-mono text-xs tabular-nums text-muted-foreground">
                           {fmtDate(item.VIEW_DATE)}
                         </span>

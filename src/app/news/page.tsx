@@ -10,7 +10,7 @@ import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
 import { fmtDate, grouped, safeHttpUrl, stripTags, youtubeId } from "@/lib/format";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { dedupeSummaryHeadline, splitNewsHeadline } from "@/lib/news";
-import { circuitTone } from "@/lib/circuit-tone";
+import { ArticleTag, displayKicker } from "@/app/_lib/newsroom";
 import {
   NewsGalleryGrid,
   NewsVideoGrid,
@@ -46,16 +46,6 @@ function safeAlt(candidate: string | null | undefined, fallback: string): string
   const clean = (candidate ?? "").trim();
   if (!clean || /^\d+$/.test(clean)) return fallback;
   return clean;
-}
-
-function displayKicker(kicker: string | null, tagLabel: string): string | null {
-  if (!kicker) return null;
-  const k = kicker.trim().toLowerCase();
-  const t = tagLabel.trim().toLowerCase();
-  if (!k || k === t) return null;
-  if (t === "team league" && /^(?:pba\s*)?team\s*league$/.test(k)) return null;
-  if (t === "dream tour" && /^(?:pba\s*)?dream(?:\s*tour)?$/.test(k)) return null;
-  return kicker.trim();
 }
 
 export default async function NewsPage({ searchParams }: PageProps) {
@@ -323,14 +313,7 @@ function LeadPressCard({
       <div className="flex flex-col justify-between gap-4 p-5 sm:p-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                circuitTone(tag.label).badge,
-              )}
-            >
-              {tag.label}
-            </span>
+            <ArticleTag label={tag.label} />
             {visibleKicker && (
               <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
                 {visibleKicker}
@@ -403,14 +386,7 @@ function PressCard({
       <div className="flex flex-1 flex-col justify-between gap-3 p-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={cn(
-                "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                circuitTone(tag.label).badge,
-              )}
-            >
-              {tag.label}
-            </span>
+            <ArticleTag label={tag.label} />
             {visibleKicker && (
               <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
                 {visibleKicker}
