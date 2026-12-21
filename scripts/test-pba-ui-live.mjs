@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reconcileFixtures, groupFixtures, followsFixture } from "../src/components/domain/home-fixture-model.ts";
+import { reconcileFixtures, filterFixtures, groupFixtures, followsFixture } from "../src/components/domain/home-fixture-model.ts";
 import { matchesPlayer } from "../src/components/domain/player-identity-match.ts";
 import { needsFreshDetail, upcomingQueue } from "../src/components/domain/arena-model.ts";
 import { formatCountdown } from "../src/components/domain/featured-model.ts";
@@ -22,7 +22,10 @@ test("same names with conflicting match codes neither reconcile nor disappear be
   const { rows, heroKeys } = reconcileFixtures([other], [card("A")], false);
   assert.equal(rows.length, 2);
   assert.equal(rows.find(r => r.key === "other"), other);
-  assert.deepEqual(rows.filter(r => !heroKeys.has(r.key)), [other]);
+  const options = { heroKeys, circuit: "ALL", nation: "ALL", liveOnly: false, followedPlayers: [] };
+  assert.deepEqual(filterFixtures(rows, options).filteredFixtures, [other]);
+  assert.deepEqual(filterFixtures(rows, { ...options, liveOnly: true }).filteredFixtures, rows);
+  assert.deepEqual(filterFixtures(rows, { ...options, circuit: "PBA" }).filteredFixtures, rows);
 });
 
 test("exact codes take precedence and reversed sides keep the right scores", () => {
@@ -72,6 +75,26 @@ test("watchlist codes override both normalized names and initials, including in 
     assert.ok(matchesPlayer(player, { name, memCode: null }));
     assert.equal(followsFixture(row("a", { away: name, homeMemCode: null }), [player]), false);
     assert.ok(followsFixture(row("a", { away: name, awayMemCode: null, homeMemCode: null }), [player]));
+  }
+});
+
+test("the following count and rows agree when a live card supplies a missing code", () => {
+  const { rows, heroKeys } = reconcileFixtures([
+    row("known", { homeMemCode: null }), row("other", { homeMemCode: "X", pstCode: "X" }),
+  ], [card("A")], true);
+  const view = filterFixtures(rows, {
+    heroKeys, circuit: "FOLLOWING", nation: "ALL", liveOnly: false,
+    followedPlayers: [{ code: "X", name: "Kim" }],
+  });
+  assert.equal(view.circuitCounts.FOLLOWING, 1);
+  assert.deepEqual(view.filteredFixtures.map(r => r.key), ["other"]);
+});
+
+test("placeholder pairs and identical names without clear sides cannot identify fixtures", () => {
+  for (const name of ["—", "TBD", "Kim"]) {
+    const fixture = row("pair", { home: name, away: name, homeMemCode: null, awayMemCode: null });
+    const live = card("A", { sides: [{ name }, { name }] });
+    assert.equal(reconcileFixtures([fixture], [live], true).rows.length, 2);
   }
 });
 

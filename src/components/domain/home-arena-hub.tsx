@@ -16,7 +16,6 @@ import {
 import { HomeFeaturedLive } from "./home-featured-live";
 import { HomeFixturesCard } from "./home-fixtures-card";
 import type { HomeDaySlice, HomeFixtureRow, HomeLeadStory, HomeLiveCard } from "./home-types";
-
 import { reconcileFixtures } from "./home-fixture-model";
 
 function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLiveCard {
@@ -232,7 +231,6 @@ export function HomeArenaHub({
             days={reconciledDays}
             teamFallback={teamFallback}
             heroLiveKeys={heroKeys}
-            heroLiveCount={liveCards.length}
             onRequestLiveRefresh={() => refreshLive(true)}
           />
         </div>

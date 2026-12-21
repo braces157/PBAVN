@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
-import { normalizeNationCode } from "@/lib/flag";
+import { useMemo, useState } from "react";
 import { useFollowing } from "@/lib/following";
 import { useLocale } from "@/lib/prefs";
 import type { HomeDaySlice, HomeFixtureRow } from "./home-types";
-import { fixtureNation, followsFixture, groupFixtures, pickDefaultDayKey, type CircuitFilter } from "./home-fixture-model";
+import { filterFixtures, groupFixtures, pickDefaultDayKey, type CircuitFilter } from "./home-fixture-model";
 import { FixtureFilters } from "./fixture-filters";
 import { FixtureGroup } from "./fixture-group";
 import { FixtureEmptyState } from "./fixture-empty-state";
@@ -16,13 +15,11 @@ export function HomeFixturesCard({
   days,
   teamFallback,
   heroLiveKeys,
-  heroLiveCount = 0,
   onRequestLiveRefresh,
 }: {
   days: HomeDaySlice[];
   teamFallback: HomeFixtureRow[];
   heroLiveKeys?: Set<string>;
-  heroLiveCount?: number;
   onRequestLiveRefresh?: () => void;
 }) {
   const initialDayKey = pickDefaultDayKey(days);
@@ -36,11 +33,6 @@ export function HomeFixturesCard({
   const { players: followedPlayers } = useFollowing();
   const { t } = useLocale();
 
-  const matchesFollowed = useCallback(
-    (row: HomeFixtureRow) => followsFixture(row, followedPlayers),
-    [followedPlayers],
-  );
-
   const todayCount = days.find((d) => d.key === "today")?.rows.length ?? 0;
   // If the user hasn't manually switched tabs and live matches just appeared today, surface Today.
   const effectiveDayKey: HomeDaySlice["key"] =
@@ -51,73 +43,16 @@ export function HomeFixturesCard({
     [days, effectiveDayKey],
   );
 
-  const isShownInHero = useCallback(
-    (row: HomeFixtureRow) => row.state === "live" && heroLiveKeys?.has(row.key),
-    [heroLiveKeys],
+  const { filteredFixtures, deduplicatedHeroCount, activeNations, effectiveNation, circuitCounts } = useMemo(
+    () => filterFixtures(activeDay?.rows ?? [], {
+      circuit,
+      nation,
+      liveOnly,
+      followedPlayers,
+      heroKeys: effectiveDayKey === "today" ? heroLiveKeys : undefined,
+    }),
+    [activeDay, circuit, nation, liveOnly, followedPlayers, effectiveDayKey, heroLiveKeys],
   );
-
-  const activeNations = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of activeDay?.rows ?? []) {
-      if (liveOnly && row.state !== "live") continue;
-      if (circuit === "FOLLOWING") {
-        if (!matchesFollowed(row)) continue;
-      } else if (circuit !== "ALL" && row.circuit !== circuit) {
-        continue;
-      }
-      const seen = new Set<string>();
-      for (const n of [fixtureNation(row, "home"), fixtureNation(row, "away")]) {
-        const code = normalizeNationCode(n);
-        if (!code || seen.has(code)) continue;
-        seen.add(code);
-        counts.set(code, (counts.get(code) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()]
-      .sort((a, b) => {
-        if (a[0] === "VIE" && b[0] !== "VIE") return -1;
-        if (b[0] === "VIE" && a[0] !== "VIE") return 1;
-        return b[1] - a[1] || a[0].localeCompare(b[0]);
-      })
-      .slice(0, 7);
-  }, [activeDay, circuit, liveOnly, matchesFollowed]);
-
-  const effectiveNation =
-    nation === "ALL" || activeNations.some(([code]) => code === nation) ? nation : "ALL";
-
-  const filteredFixtures = useMemo(() => {
-    const source = activeDay?.rows ?? [];
-    return source.filter((row) => {
-      if (liveOnly && row.state !== "live") return false;
-      // Avoid repeating the live tables already featured on the Arena stage above unless Live-only or a specific filter is active.
-      if (!liveOnly && effectiveDayKey === "today" && effectiveNation === "ALL" && circuit === "ALL" && isShownInHero(row)) {
-        return false;
-      }
-      if (circuit === "FOLLOWING") {
-        if (!matchesFollowed(row)) return false;
-      } else if (circuit !== "ALL" && row.circuit !== circuit) {
-        return false;
-      }
-      if (effectiveNation !== "ALL") {
-        const h = normalizeNationCode(fixtureNation(row, "home"));
-        const a = normalizeNationCode(fixtureNation(row, "away"));
-        if (h !== effectiveNation && a !== effectiveNation) return false;
-      }
-      return true;
-    });
-  }, [activeDay, circuit, liveOnly, effectiveNation, effectiveDayKey, isShownInHero, matchesFollowed]);
-
-  const circuitCounts = useMemo(() => {
-    const counts = { PBA: 0, LPBA: 0, TEAM: 0, FOLLOWING: 0 };
-    for (const row of activeDay?.rows ?? []) {
-      if (liveOnly && row.state !== "live") continue;
-      if (row.circuit === "PBA") counts.PBA += 1;
-      else if (row.circuit === "LPBA") counts.LPBA += 1;
-      else if (row.circuit === "TEAM") counts.TEAM += 1;
-      if (matchesFollowed(row)) counts.FOLLOWING += 1;
-    }
-    return counts;
-  }, [activeDay, liveOnly, matchesFollowed]);
 
   // Suggest other days that actually have matches when the active view is empty.
   const alternateDays = useMemo(() => {
@@ -150,10 +85,6 @@ export function HomeFixturesCard({
   const groupedFixtures = useMemo(() => groupFixtures(filteredFixtures), [filteredFixtures]);
 
   const hasMainDrawGroup = groupedFixtures.some((g) => !g.isQualifying);
-  const deduplicatedHeroCount =
-    !liveOnly && effectiveDayKey === "today" && effectiveNation === "ALL" && circuit === "ALL" && heroLiveCount > 0
-      ? (activeDay?.rows ?? []).filter((r) => isShownInHero(r)).length
-      : 0;
 
   const selectDay = (next: HomeDaySlice["key"], resetFilters = false) => {
     setDayKey(next);

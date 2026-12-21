@@ -1,5 +1,5 @@
 import { normalizeNationCode } from "../../lib/flag.ts";
-import { formatPlayerName, formatRoundLabel, isQualifyingRound } from "../../lib/format.ts";
+import { formatPlayerName, formatRoundLabel, isPlaceholder, isQualifyingRound } from "../../lib/format.ts";
 import type { FollowedPlayer } from "@/lib/following";
 import type { HomeCircuit, HomeDaySlice, HomeFixtureRow, HomeLiveCard } from "./home-types";
 import { matchesPlayer } from "./player-identity-match.ts";
@@ -40,6 +40,57 @@ export function followsFixture(row: HomeFixtureRow, players: FollowedPlayer[]) {
     matchesPlayer(player, { name: row.home, memCode: row.homeMemCode }) ||
     matchesPlayer(player, { name: row.away, memCode: row.awayMemCode }),
   );
+}
+
+export function filterFixtures(
+  rows: HomeFixtureRow[],
+  options: {
+    circuit: CircuitFilter;
+    nation: string;
+    liveOnly: boolean;
+    followedPlayers: FollowedPlayer[];
+    heroKeys?: Set<string>;
+  },
+) {
+  const { circuit, nation, liveOnly, followedPlayers, heroKeys } = options;
+  const circuitCounts = { PBA: 0, LPBA: 0, TEAM: 0, FOLLOWING: 0 };
+  const nationCounts = new Map<string, number>();
+  const candidates = [];
+  for (const row of rows) {
+    if (liveOnly && row.state !== "live") continue;
+    const following = followsFixture(row, followedPlayers);
+    if (following) circuitCounts.FOLLOWING++;
+    if (row.circuit !== "DREAM") circuitCounts[row.circuit]++;
+    if (circuit === "FOLLOWING" ? !following : circuit !== "ALL" && row.circuit !== circuit) continue;
+
+    const nations = new Set([
+      normalizeNationCode(fixtureNation(row, "home")),
+      normalizeNationCode(fixtureNation(row, "away")),
+    ]);
+    for (const code of nations) {
+      if (code) nationCounts.set(code, (nationCounts.get(code) ?? 0) + 1);
+    }
+    candidates.push({ row, nations });
+  }
+  const activeNations = [...nationCounts.entries()]
+    .sort(([a, countA], [b, countB]) =>
+      Number(b === "VIE") - Number(a === "VIE") || countB - countA || a.localeCompare(b),
+    )
+    .slice(0, 7);
+  const effectiveNation = activeNations.some(([code]) => code === nation)
+    ? nation : "ALL";
+  const hideHero = !liveOnly && effectiveNation === "ALL" && circuit === "ALL";
+  let deduplicatedHeroCount = 0;
+  const filteredFixtures = [];
+  for (const { row, nations } of candidates) {
+    if (effectiveNation !== "ALL" && !nations.has(effectiveNation)) continue;
+    if (hideHero && row.state === "live" && heroKeys?.has(row.key)) {
+      deduplicatedHeroCount++;
+    } else {
+      filteredFixtures.push(row);
+    }
+  }
+  return { filteredFixtures, deduplicatedHeroCount, activeNations, effectiveNation, circuitCounts };
 }
 
 export function groupFixtures(filteredFixtures: HomeFixtureRow[]) {
@@ -122,10 +173,11 @@ function canUsePair(row: HomeFixtureRow, card: HomeLiveCard): boolean {
   const [a, b] = card.sides;
   if (!a || !b) return false;
   const compatible = (name: string, code: string | null, side: typeof a) =>
-    !!name.trim() && name.trim().toLowerCase() === side.name.trim().toLowerCase() &&
+    !isPlaceholder(name) && name.trim().toLowerCase() === side.name.trim().toLowerCase() &&
     (!code || !side.memCode || code === side.memCode);
-  return (compatible(row.home, row.homeMemCode, a) && compatible(row.away, row.awayMemCode, b)) ||
-    (compatible(row.home, row.homeMemCode, b) && compatible(row.away, row.awayMemCode, a));
+  const direct = compatible(row.home, row.homeMemCode, a) && compatible(row.away, row.awayMemCode, b);
+  const reverse = compatible(row.home, row.homeMemCode, b) && compatible(row.away, row.awayMemCode, a);
+  return direct !== reverse;
 }
 
 function matchFixtures(rows: HomeFixtureRow[], cards: HomeLiveCard[]) {
@@ -161,23 +213,24 @@ export function reconcileFixtures(fixtures: HomeFixtureRow[], liveCards: HomeLiv
     const card = matches.get(row);
     if (card) {
       heroKeys.add(row.key);
-      const swapped =
-        Boolean(
-          (card.sides[0]?.memCode &&
-            row.awayMemCode &&
-            card.sides[0].memCode === row.awayMemCode) ||
-            (card.sides[1]?.memCode &&
-              row.homeMemCode &&
-              card.sides[1].memCode === row.homeMemCode) ||
-            (card.sides[0]?.name.trim().toLowerCase() === row.away.trim().toLowerCase() &&
-              card.sides[1]?.name.trim().toLowerCase() === row.home.trim().toLowerCase()),
-        );
+      const [first, second] = card.sides;
+      const alignedByCode =
+        (first?.memCode && first.memCode === row.homeMemCode) ||
+        (second?.memCode && second.memCode === row.awayMemCode);
+      const swapped = !alignedByCode && (
+        (first?.memCode && first.memCode === row.awayMemCode) ||
+        (second?.memCode && second.memCode === row.homeMemCode) ||
+        (first?.name.trim().toLowerCase() === row.away.trim().toLowerCase() &&
+          second?.name.trim().toLowerCase() === row.home.trim().toLowerCase())
+      );
       const hSide = swapped ? card.sides[1] : card.sides[0];
       const aSide = swapped ? card.sides[0] : card.sides[1];
       return {
         ...row,
         pstCode: card.pstCode || row.pstCode,
         state: "live" as const,
+        homeMemCode: row.homeMemCode || hSide?.memCode || null,
+        awayMemCode: row.awayMemCode || aSide?.memCode || null,
         homeScore: hSide?.setsWon ?? row.homeScore,
         awayScore: aSide?.setsWon ?? row.awayScore,
         homeLivePoints: hSide?.points ?? null,
