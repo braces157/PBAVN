@@ -30,8 +30,7 @@ import {
 import { normaliseStamp, parseDatedBracketRows, roundName } from "../src/lib/pba/bracket-dated-parse.ts";
 import { parseLiveTourCards, parseUpcomingTourCards } from "../src/lib/pba/day-cards-parse.ts";
 import { parseLiveTeamFixtures } from "../src/lib/pba/team-live-parse.ts";
-import * as search from "../src/lib/pba/search-parse.ts";
-import { parseSearchRows } from "../src/lib/pba/search-parse.ts";
+import { parseSearchHtml, parseSearchRows } from "../src/lib/pba/search-parse.ts";
 import {
   parseFixtureBouts,
   parseInnings,
@@ -1120,7 +1119,7 @@ check("LPBA qualifying (iBLCode=256) points-format rows parse with Qualifying ro
   const [history] = parseSearchRows(enHtml);
   assert.deepEqual(history?.sides, en[0].sides);
   assert.equal(history.isPointsFormat, true);
-  assert.deepEqual(search.parseSearchHtml(enHtml), [history]);
+  assert.deepEqual(parseSearchHtml(enHtml), [history]);
 
   assert.equal(roundName(256), "Round of 256");
   assert.equal(roundName(512), "Round of 512");

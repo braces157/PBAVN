@@ -10,7 +10,7 @@
  *
  * Names therefore arrive in Korean. `./matches-on-day` replaces them with the
  * Latin names from the English response, joined on the match code; this file
- * stays free of imports so the markup contract is testable offline, the same way
+ * keeps the markup contract testable offline, the same way
  * `bracket-parse` is.
  *
  * A row looks like this (whitespace trimmed):
@@ -30,6 +30,8 @@
  *       </li>
  *       …
  */
+
+import { clean, readScore, span, text, toNumber } from "./terminal-parse.ts";
 
 export interface DatedSide {
   /** Korean display name as the terminal publishes it ("몬테스", "조건휘"). */
@@ -83,31 +85,6 @@ function qualifyingHeading(block: string): string | null {
   return null;
 }
 
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-function text(fragment: string): string {
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function number(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const digits = value.replace(/[^0-9.\-]/g, "");
-  if (digits === "" || digits === "-" || digits === ".") return null;
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 /** `26-10-27 00:08` and its four-digit-year cousin → `2026-10-27 00:08`. */
 const STAMP = /^(?:(\d{2})|(\d{4}))-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/;
 
@@ -125,24 +102,15 @@ function extractFlagNation(fragment: string): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
-/** Extract one span's text by class name, without matching a nested sibling. */
-function span(item: string, className: string): string | null {
-  const match = item.match(new RegExp(`class="t_${className}"[^>]*>([\\s\\S]*?)</span>`, "i"));
-  return match ? text(match[1]) : null;
-}
-
 export function parseDatedBracketRows(html: string | null, bracketSize: number): DatedMatch[] {
   if (!html) return [];
 
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const source = clean(html);
 
   const matches: DatedMatch[] = [];
   let activeQualifying: string | null = null;
 
-  for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
+  for (const block of source.split(/<div class="set_box">/i).slice(1)) {
     const heading = qualifyingHeading(block);
     if (heading) activeQualifying = heading;
     const pstCode = block.match(/setview\(\s*(\d+)\s*\)/i)?.[1] ?? null;
@@ -166,22 +134,19 @@ export function parseDatedBracketRows(html: string | null, bracketSize: number):
     for (const item of block.split(/<li\b/i).slice(1)) {
       // A real side row carries the result marker; the heading row does not.
       if (!/class="t_name"/i.test(item) || !/class="t_order"/i.test(item)) continue;
-      const nameKo = span(item, "name");
+      const nameKo = span(item, "t_name");
       const nation = extractFlagNation(item);
-      // Set-format matches publish sets in `t_set`; LPBA early rounds (점수제 경기)
-      // omit `t_set` and publish `points/innings` (e.g. `23/23`) in an unclassed span.
-      const setVal = number(span(item, "set"));
-      const pointInn = item.match(/<span[^>]*>\s*(\d+)\s*\/\s*\d+\s*<\/span>/i);
-      if (setVal === null && pointInn) isPointsFormat = true;
-      const sets = setVal ?? (pointInn ? number(pointInn[1]) : null);
+      const score = readScore(item);
+      const { sets } = score;
       if (!nameKo || /^player$/i.test(nameKo) || sets === null) continue;
+      isPointsFormat ||= score.isPointsFormat;
       sides.push({
         nameKo,
         memCode: null,
         ...(nation ? { nation } : {}),
         sets,
-        average: number(span(item, "avg")),
-        highRun: number(span(item, "high")),
+        average: toNumber(span(item, "t_avg")),
+        highRun: toNumber(span(item, "t_high")),
         won: /class="icon_win"/i.test(item),
       });
     }

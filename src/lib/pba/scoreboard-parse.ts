@@ -1,8 +1,7 @@
 /**
  * Pure parsers for the association's legacy scoring terminal.
  *
- * Kept free of imports so the markup contract can be tested on its own, with no
- * network and no Next runtime. `./scoreboard` adds the transport.
+ * The markup contract is testable offline. `./scoreboard` adds the transport.
  *
  * The shapes upstream publishes:
  *   live_info_setview.asp   one block per set, with a PCGMCode per set
@@ -10,6 +9,10 @@
  *   contest_result_set_help.asp     value | label | value match totals
  *   live_info.asp           the live board, CSS-only when nothing is scored
  */
+
+import { decodeEntities, span, text, toNumber, withoutImages as clean } from "./terminal-parse.ts";
+
+export { text };
 
 export interface SetPlayer {
   name: string;
@@ -74,54 +77,12 @@ export interface LiveMatchRef {
   watchUrl: string | null;
 }
 
-/** Drop markup that carries no data but does carry misleading text. */
-function clean(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<img\b[^>]*>/gi, " ");
-}
-
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&middot;": "·",
-};
-
-/** Visible text of a fragment, entities decoded, whitespace collapsed. */
-export function text(fragment: string | null | undefined): string {
-  if (!fragment) return "";
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function cellHtml(row: string): string[] {
   return [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((match) => match[1]);
 }
 
 function rowHtml(html: string): string[] {
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => match[1]);
-}
-
-function span(html: string, className: string): string | null {
-  const match = html.match(new RegExp(`class="${className}"[^>]*>([\\s\\S]*?)</span>`, "i"));
-  return match ? text(match[1]) : null;
-}
-
-function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const cleaned = value.replace(/[^0-9.\-]/g, "");
-  if (!cleaned || cleaned === "-" || cleaned === ".") return null;
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
@@ -295,12 +256,7 @@ export function visibleLines(html: string | null): string[] {
 
   // Tags become line breaks before whitespace is collapsed, so each cell and
   // sentence stays on its own line.
-  const lines = html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, "\n")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
+  const lines = decodeEntities(clean(html).replace(/<[^>]+>/g, "\n"))
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 1)

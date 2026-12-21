@@ -39,7 +39,7 @@ export async function athlete(q: Params): Promise<Page> {
     const won = outcomes.filter(outcome => outcome === "win").length;
     const lost = outcomes.filter(outcome => outcome === "loss").length;
     const rows = history.matches.filter((m,i) => {
-      if (result === "so") return outcomes[i] !== null &&
+      if (result === "so") return outcomes[i] !== null && !m.isPointsFormat &&
         m.sides.length === 2 && m.sides.every(s => s.sets === 2);
       return result === "all" || outcomes[i] === result;
     }).map(bracketRow);

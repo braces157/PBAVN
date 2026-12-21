@@ -12,9 +12,11 @@
  * `content_block_set` wrapper and a `win_lost_block01_set` score table;
  * scheduled fixtures carry `content_block` and `win_lost_block01` with names
  * and a date only. Either list class is accepted, so a round in progress can
- * put a score table under either one. No imports; `./team-matches` adds the
+ * put a score table under either one. `./team-matches` adds the
  * transport.
  */
+
+import { clean, text, toNumber } from "./terminal-parse.ts";
 
 export interface FixtureSide {
   /** T000xx, from viewRanktOther. The join key to everything else. */
@@ -36,32 +38,6 @@ export interface TeamFixture {
   away: FixtureSide;
   playedAt: string | null;
   played: boolean;
-}
-
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-function text(fragment: string): string {
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function number(value: string | null): number | null {
-  if (!value) return null;
-  // `Number("")` is 0, so a heading like "Win" would otherwise read as a zero.
-  const digits = value.replace(/[^0-9.\-]/g, "");
-  if (digits === "" || digits === "-" || digits === ".") return null;
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 interface Cell {
@@ -108,7 +84,7 @@ function fixtureSides(block: string): FixtureSide[] {
 
     // Score columns follow the name in published order: sets, average, high
     // run, draws, losses. A scheduled block publishes none of them.
-    const values = row.slice(row.indexOf(nameCell) + 1).map((cell) => number(cell.value));
+    const values = row.slice(row.indexOf(nameCell) + 1).map((cell) => toNumber(cell.value));
     sides.push({
       clubCode: null,
       name: nameCell.value,
@@ -127,14 +103,11 @@ function fixtureSides(block: string): FixtureSide[] {
 export function parseRoundFixtures(html: string | null): TeamFixture[] {
   if (!html) return [];
 
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const source = clean(html);
 
   const fixtures: TeamFixture[] = [];
 
-  for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
+  for (const block of source.split(/<div class="set_box">/i).slice(1)) {
     const sides = fixtureSides(block);
     if (sides.length < 2) continue;
 
@@ -235,8 +208,8 @@ function boutSides(block: string): BoutSide[] {
       names,
       points: Number(score[1]),
       innings: Number(score[2]),
-      average: number(row.find((cell) => cell.cls === "t_avg")?.value ?? null),
-      highRun: number(row.find((cell) => cell.cls === "t_high")?.value ?? null),
+      average: toNumber(row.find((cell) => cell.cls === "t_avg")?.value ?? null),
+      highRun: toNumber(row.find((cell) => cell.cls === "t_high")?.value ?? null),
       won: /class="icon_win"/i.test(item),
     });
   }
@@ -248,8 +221,8 @@ function headerRowValue(rows: string[][], label: string): [number | null, number
   for (const row of rows) {
     const index = row.findIndex((cell) => cell === label);
     if (index === -1) continue;
-    const before = number(row[index - 1] ?? "");
-    const after = number(row[index + 1] ?? "");
+    const before = toNumber(row[index - 1] ?? "");
+    const after = toNumber(row[index + 1] ?? "");
     return [before, after];
   }
   return [null, null];
@@ -258,12 +231,9 @@ function headerRowValue(rows: string[][], label: string): [number | null, number
 export function parseFixtureBouts(html: string | null): FixtureBouts | null {
   if (!html) return null;
 
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const source = clean(html);
 
-  const board = clean.match(/<div[^>]*class="[^"]*score_board[^"]*"[^>]*>([\s\S]*?)<\/table>/i)?.[1];
+  const board = source.match(/<div[^>]*class="[^"]*score_board[^"]*"[^>]*>([\s\S]*?)<\/table>/i)?.[1];
   if (!board) return null;
 
   const names = [...board.matchAll(/class="player_name"[^>]*>([\s\S]*?)<\/span>/gi)].map((match) =>
@@ -286,8 +256,8 @@ export function parseFixtureBouts(html: string | null): FixtureBouts | null {
   const awayWins = /icon_win/.test(nameCells[nameCells.length - 1] ?? "");
 
   const bouts: Bout[] = [];
-  for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
-    const setNo = number(text(block.match(/class="no_order[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? ""));
+  for (const block of source.split(/<div class="set_box">/i).slice(1)) {
+    const setNo = toNumber(text(block.match(/class="no_order[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? ""));
     if (setNo === null) continue;
 
     const spans = [...block.matchAll(/<span class="t14"[^>]*>([\s\S]*?)<\/span>/gi)].map((match) =>
@@ -340,7 +310,7 @@ export function parseTptCodes(html: string | null): TptCodes | null {
 
   const code1 = html.match(/var\s+TPTCode1\s*=\s*"([^"]*)"/)?.[1];
   const code2 = html.match(/var\s+TPTCode2\s*=\s*"([^"]*)"/)?.[1];
-  const lastInning = number(html.match(/var\s+LastInn\s*=\s*"([^"]*)"/)?.[1] ?? null);
+  const lastInning = toNumber(html.match(/var\s+LastInn\s*=\s*"([^"]*)"/)?.[1] ?? null);
 
   if (!code1 || !code2) return null;
   return { tptCode1: code1, tptCode2: code2, lastInning: lastInning ?? 0 };
@@ -365,17 +335,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function scoreNumber(value: unknown): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  return typeof value === "string" ? number(value) : null;
-}
-
 function inningOf(raw: unknown): InningSide | null {
   if (!isRecord(raw)) return null;
-  const score = scoreNumber(raw.InnScore);
-  const onePoint = scoreNumber(raw.OnePoint);
-  const twoPoint = scoreNumber(raw.TwoPoint);
-  const total = scoreNumber(raw.TotalScore);
+  const score = toNumber(raw.InnScore);
+  const onePoint = toNumber(raw.OnePoint);
+  const twoPoint = toNumber(raw.TwoPoint);
+  const total = toNumber(raw.TotalScore);
   if (score === null || total === null) return null;
   return { score, onePoint: onePoint ?? 0, twoPoint: twoPoint ?? 0, total };
 }
@@ -396,7 +361,7 @@ export function parseInnings(json: string | null): BoutInnings {
   const length = Math.max(first.length, second.length);
   if (length === 0) return { maxInnings: 0, rows: [] };
 
-  const maxInnings = scoreNumber(raw.MaxInn);
+  const maxInnings = toNumber(raw.MaxInn);
   const rows = Array.from({ length }, (_, index) => ({
     inning: index + 1,
     sides: [inningOf(first[index]), inningOf(second[index])] as [InningSide | null, InningSide | null],
