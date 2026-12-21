@@ -1,10 +1,3 @@
-/**
- * Pure parser for the scoring terminal's bracket rows.
- *
- * The markup contract is testable on its own. `./bracket` adds
- * the transport.
- */
-
 import { resultSides, span, text, withoutImages, type ResultSide } from "./terminal-parse.ts";
 
 export type BracketSide = ResultSide;

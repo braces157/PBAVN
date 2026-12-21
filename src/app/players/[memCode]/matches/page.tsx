@@ -23,7 +23,6 @@ interface PageProps {
   searchParams: SearchParams<"season" | "result">;
 }
 
-
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) return { title: "Match history" };
@@ -58,7 +57,6 @@ function HistorySkeleton() {
     </div>
   );
 }
-
 
 function shortDateCell(match: TourMatch): string {
   const raw = match.scheduledAt?.trim() ?? "";
@@ -143,7 +141,6 @@ async function HistorySection({
         />
       ) : (
         <>
-          {/* Season summary bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5 sm:px-5">
             <dl className="flex flex-wrap gap-x-7 gap-y-2">
               <Stat label="Events" value={String(allGroupsCount)} />
@@ -230,7 +227,6 @@ async function HistorySection({
               }
             />
           ) : (
-            /* Matches grouped by tournament */
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
               <table className="stat-table">
                 <thead>

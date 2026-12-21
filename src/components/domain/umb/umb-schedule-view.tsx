@@ -50,7 +50,6 @@ function useScheduleView(props: ScheduleProps) {
     return () => clearInterval(tick);
   }, []);
 
-  // Index active (truly playing/paused) live tables by SOOP matchNo for real-time overlay.
   const activeTableByMatchNo = useMemo(() => {
     const map = new Map<number, UmbLiveTable>();
     for (const t of liveTables) {
@@ -60,7 +59,6 @@ function useScheduleView(props: ScheduleProps) {
     return map;
   }, [liveTables]);
 
-  // Compute reference Today/Tomorrow/Yesterday ISO days in the active timezone.
   const zonedToday = useMemo(() => {
     if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
     const ref = new Date(nowMs);
@@ -72,7 +70,6 @@ function useScheduleView(props: ScheduleProps) {
     };
   }, [nowMs, targetTimeZone]);
 
-  // Precompute each match's calendar day in the active timezone.
   const matchDayByNo = useMemo(() => {
     const map = new Map<number, string>();
     for (const m of matches) {
@@ -88,7 +85,7 @@ function useScheduleView(props: ScheduleProps) {
 
   const countryStats = useMemo(() => countryIndex(matches, MAX_QUICK_SECONDARY), [matches]);
 
-  // Filter by country + search first (before day filter, so the Day Strip shows exact counts for the active country!).
+  // Day counts include the country and search filters, regardless of the selected day.
   const countryAndSearchMatches = useMemo(() => {
     const q = query.trim();
     return matches.filter((m) => {
@@ -103,7 +100,6 @@ function useScheduleView(props: ScheduleProps) {
     });
   }, [matches, country, query]);
 
-  // Build ordered Day Strip buckets in the selected timezone.
   const dayOptions = useMemo(() => {
     const allDays = new Set<string>();
     for (const m of matches) {
@@ -130,8 +126,7 @@ function useScheduleView(props: ScheduleProps) {
       }));
   }, [matches, countryAndSearchMatches, matchDayByNo, zonedToday]);
 
-  // Deterministic smart default day: show active/upcoming day on large unfiltered draws
-  // (keeps initial SSR HTML fast & focused) and show all days when a country or search is active.
+  // Limit initial HTML on large draws while keeping filtered results visible across days.
   const smartDefaultDay = useMemo(() => {
     if (country !== "ALL" || query.trim() || matches.length <= 40 || dayOptions.length <= 1) {
       return "all";
@@ -155,7 +150,6 @@ function useScheduleView(props: ScheduleProps) {
         ? selectedDay
         : smartDefaultDay;
 
-  // Final filtered matches after day filter.
   const visibleMatches = useMemo(() => {
     const list =
       effectiveDay === "all"
@@ -164,7 +158,6 @@ function useScheduleView(props: ScheduleProps) {
     return [...list].sort(compareUmbMatchesSchedule);
   }, [countryAndSearchMatches, effectiveDay, matchDayByNo]);
 
-  // Group chronologically by selected-timezone calendar day.
   const chronologicalDays = useMemo(() => {
     const byDay = new Map<string, UmbMatch[]>();
     for (const m of visibleMatches) {

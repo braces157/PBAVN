@@ -25,7 +25,6 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
 
   return (
     <Card className="overflow-hidden">
-      {/* Row 1: Tournament Picker + View Switcher + Timezone Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           {selectedTournament && (
@@ -94,7 +93,6 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* View Mode Toggle: Chronological vs By Player */}
           <div
             role="group"
             aria-label="Schedule layout"
@@ -139,7 +137,6 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
         </div>
       </div>
 
-      {/* Row 2: Country Switcher Strip + Full Country Select + Smart Search */}
       <div className="space-y-3 border-b border-border bg-secondary/15 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
@@ -195,7 +192,6 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
           )}
         </div>
 
-        {/* Country Quick-Filter Chips: All + VN + KR pinned first */}
         <div
           className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
           role="group"
@@ -276,7 +272,6 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
         </div>
       </div>
 
-      {/* Row 3: Timezone-Aware Day Strip */}
       {dayOptions.length > 0 && (
         <div className="space-y-2 px-4 py-3 sm:px-5">
           <div

@@ -6,9 +6,6 @@
  *   contest_result_sur.asp   finished matches (bracket rows, with results)
  *   live_info.asp            matches currently on the tables (live scorecards)
  *   next_game_new2.asp       scheduled upcoming matches (MM-DD | HH:MM kickoffs)
- *
- * The markup contract is testable offline, the same way
- * `./bracket-dated-parse` and `./scoreboard-parse` are.
  */
 
 import { clean, text, toNumber } from "./terminal-parse.ts";

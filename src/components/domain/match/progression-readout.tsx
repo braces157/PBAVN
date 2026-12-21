@@ -69,7 +69,6 @@ export function ProgressionReadout({ model, inspection }: {
         )}
       </div>
 
-      {/* Compact mobile shot breakdown strip (shown when tapping an inning on <sm screens) */}
       {inspected !== null && inspectedDetails && (
         <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/80 bg-card/85 px-2.5 py-2 sm:hidden">
           {series.map((line, index) => {

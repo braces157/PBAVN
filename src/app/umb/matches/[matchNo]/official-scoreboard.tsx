@@ -74,7 +74,6 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
       </header>
 
       <div className="grid grid-cols-1 items-center gap-4 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5 sm:px-6">
-        {/* Player 1 */}
         <div className="flex items-center gap-3">
           {p1.playerNo > 0 ? (
             <Link
@@ -154,7 +153,6 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
           </div>
         </div>
 
-        {/* Center Score Box */}
         <div className="flex justify-center">
           <div className="flex flex-col items-center rounded-lg border border-border bg-secondary/50 px-4 py-2.5">
             {isUpcoming && p1.score === 0 && p2.score === 0 ? (
@@ -215,7 +213,6 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
           </div>
         </div>
 
-        {/* Player 2 */}
         <div className="flex flex-row-reverse items-center gap-3 sm:flex-row sm:justify-end">
           <div className="min-w-0 flex-1 sm:text-right">
             <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">

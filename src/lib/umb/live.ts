@@ -46,7 +46,6 @@ async function buildUmbLiveFeed(params: {
   const { includeSchedule, includeCuesco, freshAll } = params;
   const fetchedAt = new Date().toISOString();
 
-  // Kick off SOOP catalog + live streams (+ today matches if needed) immediately.
   const gamesPromise = getUmbTournaments({ fresh: freshAll });
   const livePromise = fetchUmbJson(`${SOOP_ORIGIN}/api/match/live`, {
     revalidate: 0,
@@ -61,15 +60,13 @@ async function buildUmbLiveFeed(params: {
       })
     : Promise.resolve(null);
 
-  // Await ONLY catalog first (0ms when warm) so active tournament fetches start without
-  // blocking behind `/api/match/today` or `/api/match/live`.
+  // Tournament requests need only the catalog and can overlap both match feeds.
   const catalog = await gamesPromise;
   const tournaments = catalog.tournaments;
   const umbGameNos = new Set(tournaments.map((t) => t.gameNo));
   const activeTournament =
     tournaments.find((t) => t.status.toUpperCase() === "PLAYING") ?? null;
 
-  // Run SOOP `/game/{id}/matches` and Cuesco `webtables + liveScore + Redis` IN PARALLEL.
   const activeMatchesPromise =
     activeTournament && (includeSchedule || includeCuesco)
       ? fetchTournamentMatchesParsed(activeTournament.gameNo, freshAll)

@@ -108,7 +108,6 @@ export async function getUmbPlayerDetails(playerNo: number): Promise<UmbPlayerDe
     };
   }
 
-  // Kick off rankings, tournament catalog, AND up to 4 events in 1 single parallel wave at t=0.
   const cachedActive = getCachedActiveTournament();
   const initialGameNos = [
     ...new Set([...(cachedActive ? [cachedActive.gameNo] : []), ...hero.recentGameNos]),

@@ -41,7 +41,6 @@ export function UmbTournamentFilters({
   return (
     <Card className="overflow-hidden">
       <div className="space-y-3 bg-secondary/30 px-4 py-3.5 sm:px-5">
-        {/* Stage filters */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
@@ -93,7 +92,6 @@ export function UmbTournamentFilters({
           />
         </div>
 
-        {/* Country Quick-Filter Chips */}
         {countryCounts.size > 0 && (
           <div
             className="flex flex-wrap items-center gap-1.5"
@@ -164,7 +162,6 @@ export function UmbTournamentFilters({
           </div>
         )}
 
-        {/* Search, VOD filter, and Country Schedule link */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-64 max-w-full sm:w-72">

@@ -129,7 +129,6 @@ export async function loadComparison(params: Partial<Record<CompareKey, string>>
         : []),
     ];
 
-    // Silently warm All-Time H2H & recent seasons in RAM so switching Season/All-Time is instant.
     if (codeA && codeB && !isSamePlayer) {
       const warmSeasons = seasons.filter((s) => s.SeasonCode !== seasonCode);
       warmInBackground(`compare:${codeA}:${codeB}:${sharedType ?? ""}`, () =>

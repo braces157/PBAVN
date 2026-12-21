@@ -149,7 +149,6 @@ function pickRecentBuckets(
     : buckets;
   if (filtered.length === 0) return null;
 
-  // Prefer bucket with most matches (same player across multiple recent UMB tournaments).
   const byPlayerNo = new Map<number, PlayerMatchBucket>();
   for (const b of filtered) {
     const existing = byPlayerNo.get(b.playerNo);

@@ -122,7 +122,6 @@ export function HomeRankingsCard({
 
       {leader ? (
         <>
-          {/* Persistent broadcast stage: crossfades studio tint, accent stripe, and cutout portraits */}
           <div className="group relative mb-3 h-[188px] overflow-hidden rounded-xl bg-[#0a0c11] text-white shadow-[0_20px_44px_-26px_rgba(0,0,0,0.9)] ring-1 ring-white/10 transition-shadow duration-300 hover:shadow-[0_24px_52px_-24px_rgba(0,0,0,0.95)] hover:ring-white/25">
             {TAB_META.map(({ key }) => (
               <div

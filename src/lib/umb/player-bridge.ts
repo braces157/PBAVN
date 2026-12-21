@@ -17,8 +17,6 @@ function isLikelyAbbreviation(rawKey: string): boolean {
   if (tokens.length < 2) return true;
   // Filter out PBA short-initial keys such as "kh kang", "jh kim", "h park", "c kwak".
   if (tokens.length === 2 && tokens[0].length <= 2 && /^[a-z]+$/.test(tokens[0])) {
-    // Allow genuine 2-letter first names when not a 2-consonant initial pair,
-    // or simply rely on full names from player-names.json as primary source.
     if (!/[aeiouy]/.test(tokens[0]) || tokens[0].length === 1) return true;
   }
   return false;
@@ -55,7 +53,6 @@ function getPbaBridgeIndex(): PbaBridgeIndex {
   const codeToNameKo = new Map<string, string>();
   const indexedCodesFromNames = new Set<string>();
 
-  // 1. Canonical entries from player-names.json (Hangul -> Full English Name) joined to player-codes.json.
   for (const [koRaw, enRaw] of Object.entries(names)) {
     const ko = koRaw.trim();
     const code = codes[ko];
@@ -79,7 +76,6 @@ function getPbaBridgeIndex(): PbaBridgeIndex {
     }
   }
 
-  // 2. Supplement with any Hangul or full-name entries present only in player-codes.json.
   for (const [rawKey, code] of Object.entries(codes)) {
     if (!code) continue;
     if (HANGUL_RE.test(rawKey)) {

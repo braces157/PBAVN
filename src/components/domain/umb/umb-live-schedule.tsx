@@ -122,8 +122,6 @@ export function LiveSchedule({
       }));
   }, [schedulePool, countryFilteredPool, matchDayByNo, zonedToday]);
 
-  // Smart default day: Today if it has live matches, else any day with live matches,
-  // else Today if it has matches, else earliest upcoming day >= today, else "all".
   const defaultDay = useMemo(() => {
     const todayLive = dayTabs.find((d) => d.isoDay === zonedToday.today && d.liveCount > 0);
     if (todayLive) return todayLive.isoDay;
@@ -204,7 +202,6 @@ export function LiveSchedule({
             </Link>
           </div>
 
-          {/* Day Strip bucketed in selected timezone */}
           {dayTabs.length > 0 && (
             <div
               className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
@@ -266,7 +263,6 @@ export function LiveSchedule({
             </div>
           )}
 
-          {/* Country Quick-Filter Chips + Status Filter */}
           {schedulePool.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div

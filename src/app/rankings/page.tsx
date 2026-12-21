@@ -88,7 +88,6 @@ export default async function RankingsPage({ searchParams }: PageProps) {
     return { tours, rows, tourCode: validTour, failures: getRequestFailures() };
   });
 
-  // Warm the adjacent season & alternate metric in RAM so filter switches are instant.
   const altSeason = seasons.find((s) => s.SeasonCode !== season)?.SeasonCode;
   const altMetric = metric === "prize" ? "point" : "prize";
   warmInBackground(`rankings:${leagueCode}:${season}:${metric}`, () =>

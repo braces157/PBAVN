@@ -67,8 +67,6 @@ export function UmbHubSchedulePreview({
     () => countryIndex(matches, 5), [matches],
   );
 
-  // When "ALL" is selected, focus on today (or nearest upcoming day) so the preview is concise.
-  // When a specific country is chosen, show its next upcoming/live matches across the whole tournament!
   const { displayMatches, focusHeader } = useMemo(() => {
     const byCountry =
       country === "ALL"

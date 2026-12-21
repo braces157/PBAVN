@@ -44,7 +44,6 @@ export function UmbTournamentMatchCard({
         live ? "border-red-500/40" : "border-border hover:border-foreground/20",
       )}
     >
-      {/* Top meta strip */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-secondary/35 px-3.5 py-2 text-[11px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5">
           {live ? (
@@ -80,7 +79,6 @@ export function UmbTournamentMatchCard({
         )}
       </header>
 
-      {/* Player rows */}
       <div className="divide-y divide-border/60">
         {[p1, p2].map((player, idx) => {
           if (!player) return null;
@@ -101,7 +99,6 @@ export function UmbTournamentMatchCard({
         })}
       </div>
 
-      {/* Action footer */}
       {(match.hasRecord || vodHref || highlightHref) && (
         <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-secondary/20 px-3.5 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-3">

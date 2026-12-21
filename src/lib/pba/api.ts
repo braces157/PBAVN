@@ -45,17 +45,12 @@ const CACHE = {
   static: 86_400,
   /** Completed historical seasons never change. */
   archive: 604_800,
-  /** Rankings and stats settle over hours. */
   stats: 900,
-  /** Schedules change rarely but matter when they do. */
   schedule: 1_800,
   /** Event details carry MATCH_CODE as soon as a draw opens. */
   detail: 300,
-  /** Player directory is large and slow-moving. */
   directory: 3_600,
-  /** Editorial content. */
   editorial: 900,
-  /** Live-ish data. */
   live: 30,
 } as const;
 

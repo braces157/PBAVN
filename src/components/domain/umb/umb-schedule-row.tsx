@@ -157,7 +157,6 @@ export function ScheduleMatchRow({
         </div>
       </div>
 
-      {/* Duel players */}
       <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-3">
         {[p1, p2].map((pl, idx) => {
           const tbd = isPlayerTbd(pl);

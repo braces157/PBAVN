@@ -5,7 +5,7 @@ import { soopMatchList } from "./json-parse";
 import { parseSoopMatches, parseSoopMatchRecord, sortUmbMatchesChronologically } from "./soop-parse";
 import type { UmbMatch, UmbMatchRecord, UmbTournament } from "./types";
 
-const FINISHED_MATCHES_TTL_SEC = 86_400; // 24 hours
+const FINISHED_MATCHES_TTL_SEC = 86_400;
 const FINISHED_MATCHES_STALE_MS = 72 * 60 * 60 * 1000;
 const PLAYING_MATCHES_TTL_SEC = 15;
 const PLAYING_MATCHES_STALE_MS = 90 * 1000;

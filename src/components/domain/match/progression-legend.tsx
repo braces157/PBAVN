@@ -10,14 +10,12 @@ interface SeriesVisual {
 }
 
 export const SERIES_VISUALS: SeriesVisual[] = [
-  // Player 1 — White cue ball (obsidian in Light mode with white cue-ball fill; luminous white in Dark mode)
   {
     stroke: "stroke-zinc-900 dark:stroke-zinc-100",
     marker: "fill-white stroke-zinc-900 dark:fill-zinc-100 dark:stroke-zinc-950",
     ballDot: "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
     text: "text-zinc-900 dark:text-zinc-100",
   },
-  // Player 2 — Red ball (deep AA crimson in Light mode; vibrant crimson in Dark mode, dashed + diamond)
   {
     stroke: "stroke-red-600 dark:stroke-red-400",
     marker: "fill-red-600 stroke-white dark:fill-red-400 dark:stroke-zinc-950",

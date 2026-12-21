@@ -1,10 +1,7 @@
 /**
  * Team-league fixtures and bouts from the terminal at team.pbatour.org.
  *
- * Four endpoints, all legacy ASP on a plain-HTTP host, all answered by
- * `fetchTeamFragment` (whose in-process cache is the primary path, since
- * POSTs never reach Next's data cache). Parsing lives in
- * `./team-matches-parse`, which has no imports; this module only moves bytes.
+ * The terminal uses plain HTTP. POST responses rely on the in-process cache.
  *
  *   POST /mob/code_behind/getPlanDetailEnd_new2.asp   one round's fixtures
  *   POST /mob/code_behind/getPlanResult_new.asp       one fixture's bouts

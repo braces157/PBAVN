@@ -109,7 +109,6 @@ export async function renderPhoto(photo: PhotoRequest, remembered?: string): Pro
     return { status: "ok", body: encoded.body, candidate };
   };
 
-  // Fast path: check in-RAM binary cache synchronously in priority order.
   for (const candidate of candidates) {
     const warm = peekBinaryCache(`https://pbatour.org/resources/upload${candidate}`);
     if (warm) {

@@ -96,12 +96,9 @@ export interface TourTitleEntry {
   seq: string;
 }
 
-/** Tour code → English title. */
 let tourTitleIndex: Map<string, TourTitleEntry> | null = null;
 
 export function getTourTitleIndex(): Map<string, TourTitleEntry> {
-  // The artefacts are static, so the map is built once per process. This used to
-  // rebuild per call, and the champion columns call it per row.
   if (!tourTitleIndex) {
     const index = new Map<string, TourTitleEntry>();
     for (const [key, title] of Object.entries(tourTitles as Record<string, string>)) {

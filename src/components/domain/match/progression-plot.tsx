@@ -85,7 +85,6 @@ export function ProgressionPlot({ model, inspection }: {
             />
           )}
 
-          {/* Vertical hover/focus highlight band & crosshair */}
           {inspected !== null && (
             <>
               <rect
@@ -112,7 +111,6 @@ export function ProgressionPlot({ model, inspection }: {
             </>
           )}
 
-          {/* Step paths: solid White Ball (P1) vs dashed Red Ball (P2) */}
           {series.map((line, index) => {
             const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
             return (
@@ -128,7 +126,6 @@ export function ProgressionPlot({ model, inspection }: {
             );
           })}
 
-          {/* Vertex markers for 2P bank shots (gold) & high runs (5+) */}
           {series.map((line, sIdx) => {
             const visual = SERIES_VISUALS[sIdx] ?? SERIES_VISUALS[0];
             return line.values.map((val, idx) => {
@@ -161,7 +158,6 @@ export function ProgressionPlot({ model, inspection }: {
             });
           })}
 
-          {/* Endpoints (circle White Ball for P1, diamond Red Ball for P2) */}
           {series.map((line, index) => {
             if (line.values.length === 0) return null;
             const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
@@ -186,7 +182,6 @@ export function ProgressionPlot({ model, inspection }: {
             );
           })}
 
-          {/* Highlighted vertical step & per-shot pips on inspected inning */}
           {inspected !== null &&
             inspectedDetails &&
             series.map((_line, index) => {
@@ -235,7 +230,6 @@ export function ProgressionPlot({ model, inspection }: {
               );
             })}
 
-          {/* Highlighted crosshair markers on inspected inning */}
           {inspected !== null &&
             inspectedIdx !== null &&
             series.map((line, index) => {
@@ -268,7 +262,6 @@ export function ProgressionPlot({ model, inspection }: {
             })}
         </svg>
 
-        {/* Crisp HTML X-axis inning ticks (>=11px on mobile) */}
         <div
           aria-hidden="true"
           className="mono relative mt-1 h-4 text-[11px] leading-none tabular-nums text-muted-foreground select-none"

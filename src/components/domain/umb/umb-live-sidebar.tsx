@@ -13,7 +13,6 @@ export function LiveSidebar({ activeTournament, officialStreams }: {
 }) {
   return (
     <aside className="min-w-0 space-y-5">
-      {/* Official SOOP Streams */}
       <Card className="overflow-hidden" aria-label="SOOP live streams">
         <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -76,7 +75,6 @@ export function LiveSidebar({ activeTournament, officialStreams }: {
         )}
       </Card>
 
-      {/* Active Tournament Spotlight Card */}
       {activeTournament && (
         <Card className="overflow-hidden" aria-label="Active tournament">
           <div className="flex items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3">
@@ -134,7 +132,6 @@ export function LiveSidebar({ activeTournament, officialStreams }: {
         </Card>
       )}
 
-      {/* Compact UMB Rules Note */}
       <Card className="p-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           UMB Format Reference

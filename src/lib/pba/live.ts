@@ -1,22 +1,6 @@
 /**
- * The live match centre.
- *
- * Two circuits publish "what is on the table right now", on two different
- * hosts, and an earlier version of this module only knew about one of them:
- *
- *   PBA / LPBA tours   app.pbatour.org live board → scorecards by PSTCode
- *   Team League        team.pbatour.org/mob/ko/live.asp → a fixture block with
- *                      club names, sets won, the points in the set being played,
- *                      the player on the table and the broadcast link
- *
- * The tour board answers an empty fragment for a team-league round, so a site
- * that reads only that board reports "no match in play" while a franchise
- * fixture is running. Both surfaces are therefore read, and whichever has a
- * match supplies the feed. The result is a single list of `LiveMatch`, so the
- * board component does not need to know which host answered.
- *
- * Nothing is inferred: a side that the terminal has not named stays unnamed, and
- * a score the page did not publish is null rather than zero.
+ * The tour board returns an empty fragment during Team League rounds.
+ * Read team.pbatour.org/mob/ko/live.asp too, preserving unpublished scores as null.
  */
 import { IN_PLAY } from "./scoreboard";
 import { getTourLive } from "./live-tour";
@@ -113,16 +97,7 @@ async function readLiveFeed(tourCode: string, fresh: boolean): Promise<LiveFeed>
   };
 }
 
-/**
- * Concurrent reads of the same wire share one flight.
- *
- * The feed is polled every 20 seconds from every open tab, and the home page
- * reads it in two places (header and wire panel) of one render. The underlying
- * `unstable_cache` stores results but does not single-flight a cold or expired
- * window, so without this guard N simultaneous callers fire N identical fan-outs
- * at the terminals — a dozen upstream requests each. The map holds only the
- * promises in flight; it is empty at rest.
- */
+// Concurrent polls can miss the cache together. Share the pending terminal reads.
 const inFlight = new Map<string, Promise<LiveFeed>>();
 
 export function getLiveFeed(tourCode = "", options: { fresh?: boolean } = {}): Promise<LiveFeed> {

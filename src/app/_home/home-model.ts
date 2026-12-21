@@ -368,8 +368,7 @@ function newsroom({ today, articles }: HomeData, initialLive: HomeLiveCard[]) {
     };
   };
 
-  // Prefer photo stories published within the last 5 days (KST), capped at 5 slides;
-  // fall back to the latest 5 photo stories during quiet off-weeks.
+  // During quiet weeks the carousel can include older stories.
   const fiveDaysAgo = shiftIsoDay(today, -5);
   const photoArticles = articles.filter((a) => Boolean(a.image));
   const heroPool = photoArticles.length > 0 ? photoArticles : articles;
@@ -384,8 +383,7 @@ function newsroom({ today, articles }: HomeData, initialLive: HomeLiveCard[]) {
     : articles;
   const leadStories: HomeLeadStory[] = heroArticles.map(toLeadStory);
 
-  // When in standby (no live tables), the center hero carousel cycles through `heroArticles` —
-  // deduplicate all hero stories from the right-rail Latest News card whenever enough articles exist.
+  // Without live tables, the carousel already shows the hero stories beside the news rail.
   const heroSeqs = new Set(heroArticles.map((a) => a.seq));
   const nonHeroArticles = articles.filter((a) => !heroSeqs.has(a.seq));
   const standbyPool =

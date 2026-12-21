@@ -42,7 +42,6 @@ export function LiveArenaAnalytics({
   const [retryTick, setRetryTick] = useState(0);
   const consumedTicks = useRef({ freshTick, retryTick });
 
-  // Immediately clear stale Table-1 data whenever the selected match switches.
   useEffect(() => {
     setDetail(null);
     setSelectedSet(null);

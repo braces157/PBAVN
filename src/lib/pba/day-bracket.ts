@@ -145,10 +145,6 @@ export async function tourMatches(
   revalidate: number,
 ): Promise<EventMatches> {
   const today = now.slice(0, 10);
-  // Read all three terminal surfaces in parallel:
-  //   1. ended bracket rows (`contest_result_sur.asp`) for recorded results
-  //   2. live tables (`live_info.asp`) when looking at today
-  //   3. scheduled fixtures (`next_game_new2.asp`) for today and upcoming days
   const depths = [...bracketSizesForLeague(event.league)].reverse();
   const [perDepth, liveResult, upcomingResult] = await Promise.all([
     Promise.all(

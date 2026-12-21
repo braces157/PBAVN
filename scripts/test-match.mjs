@@ -1,10 +1,5 @@
-// Analytics tests: published markup in, the numbers a reader sees out.
-//
-//   npm run test:match
-//
-// The fixture is a real finished match: five sets, race to 15, with the full
-// turn record for set one. The reconciliation checks below are the point: every
-// derived number has to agree with the score the association published.
+// The five-set fixture includes the full first-set turn record, so derived
+// statistics can be checked against the published score.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

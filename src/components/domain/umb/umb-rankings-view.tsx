@@ -159,7 +159,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
 
   return (
     <Card className="overflow-hidden">
-      {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -173,7 +172,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         <p className="text-xs text-muted-foreground">Official UMB # rank stays pinned when filtering</p>
       </div>
 
-      {/* Search + Quick Federation Chips (Vietnam & Korea highlighted!) */}
       <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
@@ -254,7 +252,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
           )}
         </div>
 
-        {/* Highlighted Quick Country Filter Chips */}
         <div
           className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
           role="group"
@@ -328,7 +325,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         </div>
       </div>
 
-      {/* Table */}
       {visibleRows.length === 0 ? (
         <div className="p-6">
           <EmptyState

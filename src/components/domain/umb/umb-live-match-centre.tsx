@@ -61,7 +61,6 @@ export function UmbLiveMatchCentre(match: LiveMatchProps) {
         </Card>
       </div>
 
-      {/* Right Rail: Live Auto-Updating Match Comparison + PBA Profiles + Source */}
       <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
         <MatchComparison name1={name1} name2={name2} compareRows={compareRows} isActive={isActive} />
         <CrossTourLinks

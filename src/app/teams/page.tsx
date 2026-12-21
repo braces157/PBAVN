@@ -120,7 +120,6 @@ export default async function TeamsPage({ searchParams }: PageProps) {
     };
   });
 
-  // Warm the overall season table and previous Team League season in RAM for instant switching.
   const prevSeason = seasons.find((s) => s.시즌코드 !== season.시즌코드);
   warmInBackground(`teams:${season.시즌코드}:${roundCode}`, () =>
     Promise.all([

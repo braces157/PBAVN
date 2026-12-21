@@ -45,7 +45,6 @@ export function UmbLiveBoard({
 
   return (
     <div>
-      {/* Consistent UMB sub-navigation strip */}
       <div className="border-b border-border bg-card">
         <div className="wrap flex flex-wrap items-center justify-between gap-3 py-3">
           <UmbSubnav active="live" liveCount={activeTables.length} />

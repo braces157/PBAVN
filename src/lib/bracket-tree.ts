@@ -192,7 +192,6 @@ export function buildBracketTree(
   );
   const rounds: number[] = [...prelimSizes, ...mainRounds];
 
-  // Place published matches into their exact `(bracketSize, slot)` bucket.
   const placed = new Map<string, BracketMatch>();
   const collisions: BracketMatch[] = [];
   for (const m of matches) {
@@ -471,7 +470,6 @@ export function buildBracketTree(
     });
   }
 
-  // Smart default: if R16+ has decided or published matches, show Finals; else first active section.
   const hasPublishedInSection = (s: BracketSection) =>
     s.rounds.some((sz, idx) => {
       const factor = 2 ** idx;

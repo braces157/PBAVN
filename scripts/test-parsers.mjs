@@ -1,12 +1,3 @@
-// Parser tests for the scoring-terminal boundary.
-//
-//   npm run test:parsers
-//
-// Runs the TypeScript parsers directly (node strips the types) against real
-// upstream HTML saved under research/fixtures. The fixtures are the contract:
-// if the association changes its markup, this fails before a page renders a
-// wrong score.
-
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -676,12 +667,8 @@ check("an unparseable innings answer yields an empty chain", () => {
   assert.deepEqual(parseInnings("{}"), { maxInnings: 0, rows: [] });
 });
 
-// A player profile falls back to an older season when the current one is empty.
-// That fallback must not fire on an outage, or an unreachable feed is quoted as
-// the previous season's figures. The two cases differ upstream: an empty season
-// is an envelope with an empty list, an outage is no envelope at all. This test
-// reads the profile loader, because the consequence lives in that branch — a local
-// re-statement of the rule would pass even after the guard was deleted.
+// An empty season has an envelope with an empty list. An outage has no envelope
+// and must never trigger a fallback to the previous season.
 check("the season fallback is gated on the feed answering, not just on emptiness", () => {
   const page = readFileSync(
     join(root, "src/lib/pba/profile.ts"),
@@ -697,9 +684,7 @@ check("the season fallback is gated on the feed answering, not just on emptiness
     /seasonUnavailable/,
     "an unanswered current season must render the partial-data notice",
   );
-  // The probes fan out together, so there is no walk to stop: the guard now
-  // lives in the pick — an unanswered probe can never be chosen as the
-  // fallback season, which is the same rule with the same consequence.
+  // A failed probe cannot supply a fallback season.
   assert.match(
     page,
     /probe\.answered && hasStatData/,
@@ -756,7 +741,6 @@ check("the English response publishes a clock but no date, so it cannot place a 
     assert.equal(row.day, null);
     assert.equal(row.sides.length, 2);
   }
-  // The English rows are what supply the Latin names, so they must parse too.
   assert.equal(parseBracketRows(undatedHtml, 4).length, 2);
 });
 
@@ -1074,7 +1058,6 @@ check("groupFixturesByMatchday orders scrambled pairing-matrix fixtures chronolo
   assert.deepEqual(fixtureLeaguePoints(scrambled[1]), { homePts: 2, awayPts: 1, isFullDistance: true });
   assert.deepEqual(fixtureLeaguePoints(scrambled[2]), { homePts: 0, awayPts: 3, isFullDistance: false });
 
-  // Preview and same-day sibling selection
   const sameDay = selectSameDayFixtures(scrambled, "2", 6);
   assert.equal(sameDay.dayNumber, 1);
   assert.deepEqual(sameDay.fixtures.map((r) => r.gameNo), ["4", "3"]);
@@ -1214,7 +1197,6 @@ check("parseScheduledBracketRows parses PBA & LPBA contest_schedule.asp draws wi
   assert.equal(rows[1].matchNo, "41");
   assert.deepEqual(rows[1].sides.map((s) => s.memCode), ["M0017224", "M0024076"]);
 
-  // Block 3 switches to Round 64.
   assert.equal(rows[2].bracketSize, 64);
   assert.equal(rows[2].round, "Round of 64");
   assert.equal(rows[2].matchNo, "65");

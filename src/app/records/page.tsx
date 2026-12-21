@@ -106,7 +106,6 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     return { leaders, tours, period, window, welcomeTop, perfectQ, failures: getRequestFailures() };
   });
 
-  // Warm the previous season's stats & leaders in RAM so switching seasons is instant.
   const altSeason = seasons.find((s) => s.SeasonCode !== seasonCode)?.SeasonCode;
   if (altSeason) {
     const altWindow = tourSeasonWindow(tours, altSeason) ?? seasonWindow(altSeason);
@@ -157,7 +156,6 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     rollOfHonour.map((tour) => ({ title: tour.투어명, champion: tour.우승자, code: tour.투어코드 })),
   );
 
-  // Group Roll of Honour by season so multi-season champions read cleanly.
   const honourBySeason: {
     season: string;
     rows: { tour: (typeof rollOfHonour)[number]; label: (typeof honourLabels)[number] }[];

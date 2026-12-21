@@ -88,7 +88,6 @@ export function HomeFeaturedLive({
         aria-hidden="true"
       />
 
-      {/* Stronger mobile scrim so stacked player stats stay crisply legible over the cloth & cue ball */}
       <div
         className="pointer-events-none absolute inset-0 sm:hidden"
         style={{

@@ -17,7 +17,6 @@ export function FeaturedToolbar({ featured, refreshing, onRefresh }: {
       : featured.circuit === "TEAM"
         ? "text-zinc-200"
         : "text-sky-400";
-  // Race meter: how close the leading player is to the race target (individual matches only).
   const raceLead = Math.max(fA?.points ?? 0, fB?.points ?? 0);
   const raceProgress =
     featured.raceTarget && !featured.isTeam && (fA?.points != null || fB?.points != null)
@@ -26,7 +25,6 @@ export function FeaturedToolbar({ featured, refreshing, onRefresh }: {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 sm:flex-nowrap sm:px-5 sm:pt-3">
       <div className="flex min-w-0 items-stretch gap-2 sm:gap-2.5">
-        {/* On-air bar: the only live signal, no chips */}
         <span
           className="w-[3px] shrink-0 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)] motion-safe:animate-[pulse_2.4s_ease-in-out_infinite]"
           aria-hidden="true"

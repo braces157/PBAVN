@@ -1,19 +1,6 @@
 /**
- * Pure parser for the scoring terminal's bracket rows *as dated records*.
- *
- * This is not a second copy of `./bracket-parse`. That one reads the English
- * response, which is the right thing for an event page — Latin names, and the
- * page already knows the event's dates. This one reads the Korean response,
- * which is the only variant that publishes each match's full **date**, and turns
- * each row into "who played, when, and who won" so a screen can ask the one
- * question that variant is needed for: which matches happened on this day.
- *
- * Names therefore arrive in Korean. `./matches-on-day` replaces them with the
- * Latin names from the English response, joined on the match code; this file
- * keeps the markup contract testable offline, the same way
- * `bracket-parse` is.
- *
- * A row looks like this (whitespace trimmed):
+ * Only the Korean bracket includes full dates and win markers. Join the English
+ * names by match code because the Korean response localizes the names too.
  *
  *   <div class="set_box">
  *     <span class="no_order t15">No 127</span>

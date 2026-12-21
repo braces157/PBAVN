@@ -1,11 +1,3 @@
-// Executable architectural & boundary invariants.
-//
-//   npm run test:arch
-//
-// Enforces the structural, transport, design-token, deployment, and fixture
-// contracts that previously lived only as prose across CONTRIBUTING.md,
-// DESIGN.md, DEPLOY.md, docs/DATA.md, and tests/fixtures/README.md.
-
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -65,7 +57,6 @@ function stripComments(source) {
     .replace(/(^|[^:\\])\/\/.*$/gm, "$1");
 }
 
-// 1. Pure parser boundary: *-parse.ts modules must have zero transport/Next/Node runtime imports.
 check("pure *-parse.ts modules (PBA & UMB) have zero transport, Next, or Node runtime imports", () => {
   assert.ok(parseFiles.length >= 9, `expected >=9 parser modules, got ${parseFiles.length}`);
   const violations = [];
@@ -86,7 +77,7 @@ check("pure *-parse.ts modules (PBA & UMB) have zero transport, Next, or Node ru
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 2. TLS verification is never disabled anywhere in src/ or scripts/.
+// TLS verification is never disabled anywhere in src/ or scripts/.
 check("TLS verification is never disabled (rejectUnauthorized: false / NODE_TLS_REJECT_UNAUTHORIZED)", () => {
   const violations = [];
   for (const file of [...srcFiles, ...scriptFiles]) {
@@ -99,7 +90,7 @@ check("TLS verification is never disabled (rejectUnauthorized: false / NODE_TLS_
   assert.deepEqual(violations, [], `TLS bypass found in: ${violations.join(", ")}`);
 });
 
-// 3. Transport security contract in src/lib/pba/http.ts.
+// Transport security contract in src/lib/pba/http.ts.
 check("src/lib/pba/http.ts pins rejectUnauthorized: true and restricts plain HTTP to team.pbatour.org", () => {
   const httpSrc = read("src/lib/pba/http.ts");
   assert.match(httpSrc, /rejectUnauthorized:\s*true/);
@@ -108,7 +99,7 @@ check("src/lib/pba/http.ts pins rejectUnauthorized: true and restricts plain HTT
   assert.match(httpSrc, /parsed\.protocol\s*===\s*["']http:["']\s*&&\s*host\s*===\s*["']team\.pbatour\.org["']/);
 });
 
-// 4. No CORS / server-only upstream: client modules must never fetch() upstream hosts directly.
+// No CORS / server-only upstream: client modules must never fetch() upstream hosts directly.
 check("client modules never fetch() PBA or UMB upstream hosts directly", () => {
   const violations = [];
   const upstreamHost = /fetch\s*\([^)]*(?:pbatour\.org|cuesco\.net|cueuny\.com|sooplive\.com|sooplive\.co\.kr|umb-carom\.org)/i;
@@ -123,7 +114,7 @@ check("client modules never fetch() PBA or UMB upstream hosts directly", () => {
   assert.deepEqual(violations, [], `client upstream fetch in: ${violations.join(", ")}`);
 });
 
-// 5. Scoring-terminal English contract: every fetchHtmlFragment call to scoring terminal passes LangCode=en.
+// Scoring-terminal English contract: every fetchHtmlFragment call to scoring terminal passes LangCode=en.
 check("every fetchHtmlFragment call to scoring terminal passes LangCode=en", () => {
   const pbaFiles = walk(join(root, "src", "lib", "pba"), (p) => /\.ts$/.test(p));
   const violations = [];
@@ -154,7 +145,6 @@ check("every fetchHtmlFragment call to scoring terminal passes LangCode=en", () 
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 6. Data boundary: components never access raw Korean upstream property keys.
 check("src/components/** never accesses raw Korean upstream property keys", () => {
   const violations = [];
   for (const file of componentFiles) {
@@ -166,7 +156,7 @@ check("src/components/** never accesses raw Korean upstream property keys", () =
   assert.deepEqual(violations, [], `Korean key access in components: ${violations.join(", ")}`);
 });
 
-// 7. Client modules never import server transport/service/DB modules.
+// Client modules never import server transport/service/DB modules.
 check("client modules never import server upstream or DB modules", () => {
   const forbidden =
     /^@\/lib\/(?:neon|feed-cache|replay-store|pba\/(?:http|api|service|live|bracket|scoreboard|matches-on-day|match-search|team-matches|failures|certs|directory|player-store|sports-sync|text-cache|binary-cache|response-codec|seasons|team-service|player-history|circuit-ranks|live-tour|live-team|live-assembly|day-team|day-bracket|day-cache)|umb\/(?:http|service|transport|response-cache|catalog|matches|cuesco|live|schedule|rankings|players|presence|data\/))(?:\.ts|\.json)?$/;
@@ -188,7 +178,6 @@ check("client modules never import server upstream or DB modules", () => {
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 8. UI primitives stay domain-free: src/components/ui/** never imports @/lib/pba/* or @/lib/umb/*.
 check("src/components/ui/** primitives never import @/lib/pba/* or @/lib/umb/*", () => {
   const violations = [];
   for (const file of uiFiles) {
@@ -200,7 +189,6 @@ check("src/components/ui/** primitives never import @/lib/pba/* or @/lib/umb/*",
   assert.deepEqual(violations, [], `domain leak in UI primitives: ${violations.join(", ")}`);
 });
 
-// 9. Image fallback contract: no raw <img> elements in TSX outside SafeImage.
 check("all UI images route through SafeImage (zero raw <img> tags outside safe-image.tsx)", () => {
   const violations = [];
   for (const file of srcFiles) {
@@ -213,7 +201,6 @@ check("all UI images route through SafeImage (zero raw <img> tags outside safe-i
   assert.deepEqual(violations, [], `raw <img> found in: ${violations.join(", ")}`);
 });
 
-// 10. Serializable DataTable contract: DataTable stays a client component with no function props in CellValue.
 check("DataTable keeps 'use client' and serializable CellValue without function props", () => {
   const dt = read("src/components/ui/data-table.tsx");
   assert.ok(isClientFile(dt), "data-table.tsx must be a client component");
@@ -223,7 +210,6 @@ check("DataTable keeps 'use client' and serializable CellValue without function 
   assert.equal(/=>|\bFunction\b/.test(cellBlock[1]), false, "CellValue must not carry function props");
 });
 
-// 11. Design tokens parity & accessibility rules in globals.css.
 check("globals.css keeps light, dark, and prefers-color-scheme:dark CSS token parity + reduced-motion + focus-visible", () => {
   const css = read("src/app/globals.css");
   const extractThemeMap = (block) => {
@@ -260,7 +246,6 @@ check("globals.css keeps light, dark, and prefers-color-scheme:dark CSS token pa
   assert.match(css, /:focus-visible\s*\{/);
 });
 
-// 12. Deployment, runtime, caching, and security header invariants.
 check("deployment & runtime contracts hold (Singapore, daily index refresh, SSR, sharp, Node >=22.12, live Cache-Control)", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.deepEqual(vercel.regions, ["sin1"], "run functions in the Singapore database region");
@@ -293,7 +278,6 @@ check("deployment & runtime contracts hold (Singapore, daily index refresh, SSR,
   assert.match(liveRoute, /no-store/, "/api/live must return no-store when unreachable or fresh");
 });
 
-// 13. Fixture coverage: every saved HTML/JSON fixture is exercised by a test script.
 check("every fixture in tests/fixtures/ is exercised by scripts/test-*.mjs", () => {
   const fixtures = readdirSync(join(root, "tests", "fixtures")).filter((f) => /\.(html|json)$/.test(f));
   const testCorpus = scriptFiles
@@ -304,7 +288,6 @@ check("every fixture in tests/fixtures/ is exercised by scripts/test-*.mjs", () 
   assert.deepEqual(unused, [], `untested fixtures: ${unused.join(", ")}`);
 });
 
-// 14. Repo hygiene: zero .audit/ scratch artifacts tracked in git.
 check("zero .audit/ files are tracked in git", () => {
   const trackedAudit = execFileSync("git", ["ls-files", ".audit"], {
     cwd: root,
@@ -315,7 +298,6 @@ check("zero .audit/ files are tracked in git", () => {
   assert.deepEqual(trackedAudit, [], `tracked .audit files: ${trackedAudit.join(", ")}`);
 });
 
-// 15. Doc hygiene: tracked markdown never references removed/non-existent packages or TLS bypasses.
 check("tracked markdown files contain no stale package or TLS-bypass claims", () => {
   const trackedMd = execFileSync("git", ["ls-files", "*.md", "**/*.md"], {
     cwd: root,
@@ -336,7 +318,6 @@ check("tracked markdown files contain no stale package or TLS-bypass claims", ()
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 16. Compiler lint guard: tsconfig.lint.json enforces unused locals/params and switch fallthrough.
 check("tsconfig.lint.json enforces noUnusedLocals, noUnusedParameters, and noFallthroughCasesInSwitch", () => {
   const lintCfg = JSON.parse(read("tsconfig.lint.json"));
   assert.equal(lintCfg.compilerOptions?.noUnusedLocals, true);
@@ -344,7 +325,7 @@ check("tsconfig.lint.json enforces noUnusedLocals, noUnusedParameters, and noFal
   assert.equal(lintCfg.compilerOptions?.noFallthroughCasesInSwitch, true);
 });
 
-// 17. UMB transport security contract in src/lib/umb/ (http.ts or transport.ts).
+// UMB transport security contract in src/lib/umb/ (http.ts or transport.ts).
 check("UMB transport pins rejectUnauthorized: true and explicit upstream host allowlist", () => {
   const umbTransportFiles = ["src/lib/umb/http.ts", "src/lib/umb/transport.ts"]
     .filter((p) => {
@@ -366,7 +347,6 @@ check("UMB transport pins rejectUnauthorized: true and explicit upstream host al
   assert.match(umbTransportFiles, /UMB_UPSTREAM_CREDENTIALS_DISALLOWED/);
 });
 
-// 18. Next.js overview rewrite destinations map to real App Router pages.
 check("every overview rewrite destination in next.config.ts maps to an existing page.tsx", () => {
   const nextCfg = read("next.config.ts");
   const expectedDestinations = [

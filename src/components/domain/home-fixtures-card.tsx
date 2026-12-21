@@ -34,7 +34,6 @@ export function HomeFixturesCard({
   const { t } = useLocale();
 
   const todayCount = days.find((d) => d.key === "today")?.rows.length ?? 0;
-  // If the user hasn't manually switched tabs and live matches just appeared today, surface Today.
   const effectiveDayKey: HomeDaySlice["key"] =
     !userPickedDay && dayKey !== "today" && todayCount > 0 ? "today" : dayKey;
 
@@ -54,7 +53,6 @@ export function HomeFixturesCard({
     [activeDay, circuit, nation, liveOnly, followedPlayers, effectiveDayKey, heroLiveKeys],
   );
 
-  // Suggest other days that actually have matches when the active view is empty.
   const alternateDays = useMemo(() => {
     const order: HomeDaySlice["key"][] = ["tomorrow", "yesterday", "today"];
     return order

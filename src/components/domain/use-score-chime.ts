@@ -18,7 +18,6 @@ export function useScoreChime(matches: LiveMatch[]) {
     } catch {}
   }, []);
 
-  // Chime gently when a point or set changes on any active table while sound alerts are on.
   useEffect(() => {
     const nextMap = new Map<string, string>();
     let scored = false;

@@ -51,7 +51,6 @@ async function buildUmbScheduleData(
   const shouldFetchCuesco =
     includeLiveTables && isSelectedPlaying && selectedTournament.cscNo > 0;
 
-  // Run SOOP matches and Cuesco live tables IN PARALLEL when liveTables are requested.
   const [parsedMatches, rawCuesco] = await Promise.all([
     fetchTournamentMatchesParsed(selectedTournament.gameNo),
     shouldFetchCuesco

@@ -4,7 +4,6 @@ import { getPlayerNameIndex, resolveKoreanName } from "./player-identity";
 import { hasHangul } from "../format";
 import type { LiveMatch } from "./live";
 
-/** A team-league live fixture as the same shape a tour scorecard produces. */
 function teamFixtureToLiveMatch(
   fixture: LiveTeamFixture,
   clubs: ClubIndex,
@@ -15,10 +14,7 @@ function teamFixtureToLiveMatch(
     pstCode: "",
     watchUrl: fixture.watchUrl,
     sides: fixture.sides.map((side) => ({
-      // The team terminal names clubs in Korean, and its club ids (`25501`) are a
-      // different key space from the standings' `T000xx`. The logo file name
-      // carries the standings code, so that is the join when there is one; the
-      // published Korean name is the fallback, never a guess.
+      // Terminal club IDs (25501) differ from standings codes (T000xx) embedded in logos.
       name: clubs.nameFor(side.nameKo, side.logo) ?? side.nameKo,
       setsWon: side.sets ?? 0,
       points: side.points,
@@ -27,11 +23,8 @@ function teamFixtureToLiveMatch(
       highRun: side.highRun,
       logo: side.logo,
     })),
-    // A team fixture is scored over six bouts, and this is the bout on the table.
     latestSet: { setNo: fixture.setNo ?? 0, gameType: null, target: null },
-    // What the scoreboard's right-hand column shows: games won so far. The set
-    // counts below are individual bouts and would read as 0–0 at the start of
-    // every bout, which is not the state of the fixture.
+    // The fixture score persists when the points reset at the start of each bout.
     fixtureScore: fixture.sides.map((side) => side.sets ?? 0),
     completedSets: [],
     competition: "Team League",
@@ -57,20 +50,7 @@ interface ClubIndex {
   nameFor: (koreanName: string, logo: string | null) => string | null;
 }
 
-/**
- * How the live page's clubs map onto the site's English club names.
- *
- * Three hops, because no single feed carries both spellings:
- *
- *   1. the live page publishes a Korean club name and, for some clubs, a logo
- *      file whose name carries the standings code (`T00020_LOGO_300.png`);
- *   2. the Korean standings table maps that Korean name to its `T000xx` code;
- *   3. the English standings table (the site's ordinary read) maps the code to
- *      the English name it already prints in every table.
- *
- * A club that cannot be traced through all three keeps the name the live page
- * published. Nothing is guessed from a similarity.
- */
+// When a logo lacks the standings code, join Korean and English standings by code.
 async function clubIndex(): Promise<ClubIndex> {
   const englishByCode = new Map<string, string>();
   const codeByKorean = new Map<string, string>();
@@ -122,21 +102,7 @@ async function clubIndex(): Promise<ClubIndex> {
   };
 }
 
-/**
- * Korean → English for everyone on a team-league scoresheet.
- *
- * Two sources, because they cover different people: the committed directory
- * index holds the PBA members (1,700 names, no network), and the team-league
- * roster feed holds the club squads — which is where the LPBA players on a
- * doubles pairing are found. The index wins where it already knows the name, so
- * a PBA member keeps the spelling the rest of the site prints.
- */
-/**
- * One read of the team-league seasons per flight. `clubIndex` and
- * `teamPlayerNames` both start from it, and they run concurrently inside every
- * live poll that found a team fixture — without sharing, a cold window fetches
- * the same endpoint twice per poll.
- */
+// Club and player lookups request the same seasons concurrently on each live poll.
 let teamSeasonsFlight: Promise<Awaited<ReturnType<typeof import("./api").getTeamLeagueSeasons>>> | null =
   null;
 
@@ -153,6 +119,7 @@ function sharedTeamSeasons() {
 
 let cachedTeamNames: { map: Map<string, string>; expires: number } | null = null;
 
+// Keep directory spellings and fill gaps such as LPBA doubles partners from the club roster.
 async function teamPlayerNames(): Promise<Map<string, string>> {
   const now = Date.now();
   if (cachedTeamNames && cachedTeamNames.expires > now) {

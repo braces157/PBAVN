@@ -17,7 +17,6 @@ export function ScheduleResults({ schedule }: { schedule: ScheduleViewState }) {
   } = schedule;
   return (
     <>
-      {/* Country Spotlight Banner when a specific country is chosen */}
       {country !== "ALL" && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--pba)]/30 bg-[var(--pba)]/6 px-4 py-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -49,7 +48,6 @@ export function ScheduleResults({ schedule }: { schedule: ScheduleViewState }) {
         </div>
       )}
 
-      {/* Results Area */}
       {!matches.length && (loadingTournament || failed) ? (
         <EmptyState title={loadingTournament ? "Loading schedule…" : "Schedule unavailable"} />
       ) : visibleMatches.length === 0 ? (
@@ -104,7 +102,6 @@ export function ScheduleResults({ schedule }: { schedule: ScheduleViewState }) {
           );
         })()
       ) : viewMode === "players" ? (
-        /* BY PLAYER VIEW */
         playerGroups.length === 0 ? (
           <EmptyState
             title="No players matched"
@@ -135,7 +132,6 @@ export function ScheduleResults({ schedule }: { schedule: ScheduleViewState }) {
           </div>
         )
       ) : (
-        /* CHRONOLOGICAL VIEW */
         <div className="space-y-6">
           {chronologicalDays.map((dayGroup) => (
             <section key={dayGroup.isoDay} aria-label={dayGroup.header.title} className="space-y-2.5">

@@ -141,7 +141,6 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
     if (champ) championById.set(ev.id, champ);
   }
 
-  // Also resolve completed Team League round winners for the selected season.
   const completedTeamEvents = completedEvents.filter((e) => e.league === "TLG");
   const matchedTeamSeason = teamSeasons.find((s) => String(s.시즌코드) === seasonCode);
   if (completedTeamEvents.length > 0 && matchedTeamSeason) {

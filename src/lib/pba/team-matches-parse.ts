@@ -1,19 +1,9 @@
 /**
- * Pure parsers for the team-league terminal at team.pbatour.org.
- *
- * Four fragments, all legacy ASP, all testable offline:
- *
- *   POST /mob/code_behind/getPlanDetailEnd_new2.asp   one round's fixtures
- *   POST /mob/code_behind/getPlanResult_new.asp       one fixture's bouts
- *   GET  /mob/ko/planResultDetail.asp?TGCode=         one bout's TPT variables
- *   POST /mob/code_behind/getPlanResultDetail.asp     one bout's innings JSON
- *
  * A round listing mixes two block shapes: played fixtures carry a
  * `content_block_set` wrapper and a `win_lost_block01_set` score table;
  * scheduled fixtures carry `content_block` and `win_lost_block01` with names
  * and a date only. Either list class is accepted, so a round in progress can
- * put a score table under either one. `./team-matches` adds the
- * transport.
+ * put a score table under either one.
  */
 
 import { clean, text, toNumber } from "./terminal-parse.ts";

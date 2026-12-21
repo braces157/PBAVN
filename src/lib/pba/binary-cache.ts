@@ -19,13 +19,8 @@ interface BinaryEntry {
 const binaryCache = new Map<string, BinaryEntry>();
 const binaryInFlight = new Map<string, Promise<BinaryFetchResult>>();
 const BINARY_CACHE_LIMIT = 600;
-/**
- * Expired entries leave first, then the least recently used ones pay for the
- * newcomer. Evicting one at a time keeps hot photos resident; the old wholesale
- * `clear()` re-fetched every image a page was showing the moment the cache
- * filled. Map iteration is insertion order, and reads re-insert, so the oldest
- * key is the least recently used.
- */
+
+// Cache reads reinsert the key so insertion order tracks recency.
 function storeBinary(url: string, asset: BinaryAsset, ttlSeconds: number): void {
   const now = Date.now();
   evictLru(binaryCache, BINARY_CACHE_LIMIT, (v) => v.expires <= now);

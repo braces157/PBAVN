@@ -55,10 +55,8 @@ export function groupPlayers(
       if (isPlayerTbd(self)) continue;
       const iso2 = umbFlagCode(self.nationality);
 
-      // In By Player mode, when a country is chosen, only create player cards for that country's players.
       if (country !== "ALL" && iso2 !== country) continue;
 
-      // If user searched a player name while country === "ALL", prioritize matching player cards.
       if (country === "ALL" && q) {
         const selfHay = `${self.nameEn} ${self.nameKo} ${self.nick} ${self.nationality} ${iso2} ${federationLabel(iso2)}`;
         if (!matchesSearchTokens(selfHay, q)) continue;

@@ -76,7 +76,6 @@ function ScheduleHeader({ selectedTournament, count }: {
 }
 
 function scheduleDraw({ selectedTournament, matches }: UmbScheduleData) {
-  // Resolve PBA crossover profile links server-side for every unique player.
   const pbaCodeByPlayerKey: Record<string, string> = {};
   for (const m of matches) {
     for (const p of m.players) {

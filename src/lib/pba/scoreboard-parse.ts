@@ -1,9 +1,5 @@
 /**
- * Pure parsers for the association's legacy scoring terminal.
- *
- * The markup contract is testable offline. `./scoreboard` adds the transport.
- *
- * The shapes upstream publishes:
+ * Scoring terminal fragments
  *   live_info_setview.asp   one block per set, with a PCGMCode per set
  *   contest_result_set_record.asp   one row per inning, two column groups
  *   contest_result_set_help.asp     value | label | value match totals

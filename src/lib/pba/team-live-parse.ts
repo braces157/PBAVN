@@ -196,7 +196,6 @@ export function parseLiveTeamFixtures(html: string | null): LiveTeamFixture[] {
   const blocks = source.split(/<li class="in-progress"/i).slice(1);
 
   for (const block of blocks) {
-    // The item ends where the next list item begins.
     const item = block.split(/<\/ul>\s*<\/li>/i)[0];
     const scoreList = item.match(/<ul class="score_01"[^>]*>([\s\S]*)$/i)?.[1] ?? item;
     const clubs = scoreList.split(/<li\b/i).slice(1);
@@ -241,8 +240,6 @@ export function parseLiveTeamFixtures(html: string | null): LiveTeamFixture[] {
       }
     }
 
-    // The bouts follow the fixture block, each one a `li.completed` carrying its
-    // own SET heading and score rows.
     const bouts: LiveBout[] = [];
     for (const segment of block.split(/<li class="completed"/i).slice(1)) {
       const bout = parseBout(segment.split(/<\/ul>\s*<\/li>/i)[0]);

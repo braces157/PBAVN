@@ -1,35 +1,8 @@
 /**
- * Every match of a calendar day — played, in play, and still to play.
- *
- * This is the question a scoreboard index exists to answer: "what is on today".
- * An event that runs eight days says nothing about which of its 45 fixtures fall
- * on the day being looked at; the terminal knows exactly. Three states matter and
- * all three belong on the page:
- *
- *   up next   a fixture with a kickoff later today
- *   live      kicked off, no final result recorded yet
- *   final     a recorded result
- *
- * ## Where the dates come from
- *
- * Two different feeds, chosen by circuit:
- *
- *   Team League   fixture rows on the team terminal carry `YYYY-MM-DD HH:MM`,
- *                 already in English ("Huons", "CROWN HAITAI LAON").
- *   Tour events   the scoring terminal's bracket rows. Only the Korean variant
- *                 publishes the match **date** (the English one cuts the stamp to
- *                 a bare clock and drops the win/loss mark), so the bracket is
- *                 read twice — Korean for the day and the result, English for the
- *                 names — and the two join on the match code, never on a name.
- *
- * Bracket pages arrive newest first. Stop once a page predates the target
- * day or the draw has no more slots.
- *
- * ## The stamp is local time
- *
- * The association publishes `YY-MM-DD HH:MM` in its own timezone, and it is
- * compared as written: a 23:19 result belongs to the evening it was played, not
- * to the next day in a viewer's timezone.
+ * Compare kickoffs on the published Korea date, independent of the viewer's zone.
+ * Team League fixtures include full timestamps and English names. Tour brackets
+ * require Korean rows for dates and win markers, joined by match code to English
+ * rows for names.
  */
 
 import { getTournamentDetail } from "./api";

@@ -22,7 +22,6 @@ export function useUmbScheduleUrl(defaultGameNo: number | null) {
     setSelectedGameNo(next.gameNo);
   }, [searchKey, searchParams, defaultGameNo]);
 
-  // Keep browser URL cleanly synced when tournament, country, view, or explicit day changes.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const qs = serializeScheduleParams({

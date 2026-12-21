@@ -71,7 +71,6 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
       };
     }
 
-
     const [fixtures, standingsRaw] = await Promise.all([
       getRoundFixtures(
         roundCode,

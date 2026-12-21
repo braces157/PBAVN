@@ -141,7 +141,6 @@ export async function loadMatchDetail(num: number, hintGameNo: number | null) {
       liveTable?.broadNo || matchMeta?.broadNo || 0,
     );
 
-    // Overlay real-time Cuesco score, innings, average, and high run onto p1 & p2 for SSR.
     if (liveTable && isLiveTableActive(liveTable) && liveTable.players.length >= 2) {
       const [first, second] = alignPlayers([p1, p2], liveTable.players);
       p1 = overlayPlayer(p1, first, liveTable.innings);

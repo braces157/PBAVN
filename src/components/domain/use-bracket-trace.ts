@@ -46,7 +46,6 @@ export function useBracketTrace(
   const tracedTargetLabel =
     tracedTargetSection === "finals" ? "Finals" : (tracedPlayer?.sectionLabel ?? "");
 
-  // Smoothly scroll straight to the traced player's highlighted match card in large draws.
   useEffect(() => {
     if (!tracedPlayer || !rootRef.current) return;
     const timer = setTimeout(() => {

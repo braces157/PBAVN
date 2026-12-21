@@ -1,13 +1,3 @@
-// Unit & fixture contract tests for the UMB data layer:
-//   - SOOP Billiards JSON parsers
-//   - Cuesco live webtables + liveScore iframe + Redis snapshot parsers & merger
-//   - UMB WorldPlayers ranking HTML parser
-//   - Cross-tour PBA <-> UMB player identity bridge
-//   - UMB transport, cache lifetimes and concurrent service requests
-//
-// Run via:
-//   node --experimental-strip-types scripts/test-umb.mjs
-
 import { register } from "node:module";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
@@ -73,9 +63,6 @@ function check(name, run) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 1. SOOP games catalog (umb-games.json)
-// ---------------------------------------------------------------------------
 const gamesJson = JSON.parse(fixture("umb-games.json"));
 const tournaments = parseSoopGames(gamesJson);
 
@@ -170,9 +157,6 @@ check("normalizeUmbPhotoUrl strips fs.png placeholders and upgrades Cuesco/Kozoo
   assert.equal(normalizeUmbPhotoUrl("javascript:alert(1)"), null);
 });
 
-// ---------------------------------------------------------------------------
-// 2. SOOP match record (umb-match-record.json) & matches / streams parsers
-// ---------------------------------------------------------------------------
 const recordJson = JSON.parse(fixture("umb-match-record.json"));
 const record = parseSoopMatchRecord(recordJson, 23487);
 
@@ -299,7 +283,6 @@ check("parseSoopMatches handles both array (today) and match_list payloads, brok
   assert.equal(tbdPlayer.nameEn, "");
   assert.equal(tbdPlayer.isTbd, true);
 
-  // kickoffIso + chronological sorting
   assert.equal(fromArray[0].kickoffIso, "2026-11-07T03:00:00.000Z");
   const unsorted = parseSoopMatches([
     { match_no: 2, game_no: 221, match_table_no: 2, match_datetime: "2026-12-07 00:00:00", player_list: [] },
@@ -355,9 +338,6 @@ check("parseSoopLiveStreams merges official and community streams, decodes entit
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. Cuesco webtables + liveScore iframes + Redis snapshot (umb-webtables.html, umb-redis-live.json)
-// ---------------------------------------------------------------------------
 const webtablesHtml = fixture("umb-webtables.html");
 const redisJson = JSON.parse(fixture("umb-redis-live.json"));
 
@@ -543,9 +523,6 @@ check("parseCuescoLiveScoreIframes extracts table refs from raw and HTML-escaped
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// 4. UMB WorldPlayers rankings (umb-ranking.html)
-// ---------------------------------------------------------------------------
 const rankingHtml = fixture("umb-ranking.html");
 const rankings = parseUmbRankings(rankingHtml);
 
@@ -592,9 +569,6 @@ check("umb-ranking.html handles suspended warning glyphs, HTML entities, 4-lette
   assert.equal(dualSelectedNoHeading.editionLabel, "WorldPlayers - Edition 25/2026 (04.12.2026)");
 });
 
-// ---------------------------------------------------------------------------
-// 5. Cross-tour player bridge (player-bridge.ts)
-// ---------------------------------------------------------------------------
 check("normalizeCaromName strips diacritics, Turkish dotless i, Vietnamese d-stroke, warning emoji, and punctuation", () => {
   assert.equal(normalizeCaromName("MOLINA Martínez Eduardo"), "molina martinez eduardo");
   assert.equal(normalizeCaromName("ARIAS Lu\u0131s"), "arias luis");
@@ -630,7 +604,6 @@ check("matchPbaPlayerCode resolves known crossover stars across Hangul, SOOP Fir
   assert.ok(deBruijnCode, "DE BRUIJN Jean-Paul should match PBA profile");
   assert.equal(deBruijnCode, matchPbaPlayerCode({ nameKo: "장폴 드 브루윈" }));
 
-  // Reverse helpers
   assert.equal(findPbaKoreanNameByCode("M0017122"), "프레드릭 쿠드롱");
   assert.equal(findPbaEnglishNameByKorean("프레드릭 쿠드롱"), "Frederic CAUDRON");
 });
@@ -671,9 +644,6 @@ check("normalizeCountryToIso2 maps IOC/ISO-3, ISO-2, and English country names c
   assert.equal(normalizeCountryToIso2(""), null);
 });
 
-// ---------------------------------------------------------------------------
-// 6. Local player directory
-// ---------------------------------------------------------------------------
 check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB players with verified HTTPS PFPs", () => {
   const all = getUmbPlayerIndex();
   assert.ok(all.length >= 800, `expected >= 800 UMB players, got ${all.length}`);
@@ -686,7 +656,6 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
     }
   }
 
-  // Verify top stars by playerNo
   const merckx = getUmbPlayerByNo(309);
   assert.ok(merckx && merckx.photoUrl?.startsWith("https://"), "Eddy Merckx (#309) should have HTTPS PFP");
   const cho = getUmbPlayerByNo(285);
@@ -698,7 +667,6 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
   const caudron = getUmbPlayerByNo(1461);
   assert.ok(caudron && caudron.photoUrl?.startsWith("https://"), "Frederic Caudron (#1461) should have HTTPS PFP");
 
-  // Verify name + federation lookup from UMB ranking format ("LAST First", ISO-2)
   assert.equal(findUmbPlayerInIndex({ nameEn: "MERCKX Eddy", federation: "BE" })?.playerNo, 309);
   assert.equal(findUmbPlayerInIndex({ nameEn: "CHO Myung Woo", federation: "KR" })?.playerNo, 285);
   assert.equal(findUmbPlayerInIndex({ nameEn: "TRAN Quyet Chien", federation: "VN" })?.playerNo, 299);
@@ -707,7 +675,6 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
   assert.equal(findUmbPlayerInIndex({ nameKo: "프레드릭 쿠드롱" })?.playerNo, 1461);
 });
 
-// 7. Polling and overview refresh contracts
 check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supports ?mode=poll", () => {
   const sampleMatch = parseSoopMatches([
     {
@@ -792,9 +759,6 @@ check("mergeCuescoTableWithRedis ignores stale Redis snapshots from a different 
   assert.equal(guarded.innings, webtables[0].innings);
 });
 
-// ---------------------------------------------------------------------------
-// 8. Live SOOP fallback tables, stream merging, bogus 0.000 live avg guard, watch metadata
-// ---------------------------------------------------------------------------
 check("parseSoopMatchPlayer returns null average when SOOP live match reports score > 0 with 0 innings and 0.000 avg", () => {
   const livePlayer = parseSoopMatchPlayer({
     player_no: 463,
@@ -909,7 +873,6 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(fallbackStreams[0].liveId, "afbilliards1");
   assert.equal(fallbackStreams[0].official, true);
 
-  // Reconcile attaches liveId, broadNo, viewers, gameNo, and player nationality onto Cuesco tables
   const reconciled = reconcileCuescoTableWithSoop(
     {
       ...webtables[0],
@@ -952,7 +915,6 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(reversedReconciled.players[1].score, 16);
   assert.equal(reversedReconciled.players[1].nationality, "KOR");
 });
-
 
 check("explicit offsets validate the local calendar before UTC conversion", () => {
   for (const suffix of ["Z", "+09:00", "-0500"]) {

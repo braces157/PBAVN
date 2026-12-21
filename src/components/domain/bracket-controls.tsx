@@ -184,7 +184,6 @@ export function BracketControls({
         </div>
       </div>
 
-      {/* Matching player chips or no-hit feedback when searching */}
       {(searchHits.length > 0 || tracedPlayer || noSearchHit) && (
         <div
           className={cn(

@@ -131,9 +131,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
         </div>
       </header>
 
-      {/* Main Broadcast Scoreboard Duel */}
       <div className="grid grid-cols-1 items-center gap-4 px-4 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-5 sm:px-6">
-        {/* Player 1 */}
         <div
           className={cn(
             "rounded-lg border p-3 transition-colors",
@@ -249,7 +247,6 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
           )}
         </div>
 
-        {/* Center Score Box */}
         <div className="flex justify-center">
           <div className="flex min-w-[126px] flex-col items-center rounded-xl border border-zinc-800 bg-zinc-900/90 px-5 py-3">
             {!isActive && liveP1.score === 0 && liveP2.score === 0 ? (
@@ -308,7 +305,6 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
           </div>
         </div>
 
-        {/* Player 2 */}
         <div
           className={cn(
             "rounded-lg border p-3 transition-colors",

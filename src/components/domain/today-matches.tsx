@@ -82,7 +82,6 @@ export function TodayMatches({
 
   const groups = groupTodayMatches(filteredMatches, board.events);
 
-
   return (
     <div className={className}>
       <TodayMatchFilters
