@@ -10,16 +10,17 @@ import { type ScheduleViewState } from "./umb-schedule-view";
 
 export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) {
   const {
-    matches, tournaments, selectedGameNo, country, setCountry, viewMode, setViewMode, setSelectedDay,
+    nowMs, matches, tournaments, selectedGameNo, country, setCountry, viewMode, setViewMode, setSelectedDay,
     selectedTournament, loadingTournament, venueTimeZone, mode, setMode, hydrated, query,
     setQuery, zonedToday, countryStats, countryAndSearchMatches, dayOptions, effectiveDay,
     handleTournamentChange, resetFilters, hasActiveFilter,
   } = schedule;
   const { secondaryCountries } = countryStats;
-  const activeTzBadge = shortZoneBadge(mode, hydrated, venueTimeZone);
+  const reference = new Date(nowMs ?? (Date.parse(selectedTournament?.startDate ?? "") || 0));
+  const activeTzBadge = shortZoneBadge(mode, hydrated, venueTimeZone, reference);
   const venueTzBadge =
     venueTimeZone && venueTimeZone !== "Asia/Seoul"
-      ? shortZoneBadge("venue", true, venueTimeZone)
+      ? shortZoneBadge("venue", true, venueTimeZone, reference)
       : null;
 
   return (

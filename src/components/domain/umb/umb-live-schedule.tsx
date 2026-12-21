@@ -172,7 +172,7 @@ export function LiveSchedule({
     return [...list].sort(compareUmbMatchesSchedule);
   }, [dayScopedMatches, statusFilter]);
 
-  const activeTzBadge = shortZoneBadge(mode, hydrated, venueTimeZone);
+  const activeTzBadge = shortZoneBadge(mode, hydrated, venueTimeZone, new Date(nowMs ?? (Date.parse(feed.fetchedAt) || 0)));
 
   return (
     <div id="today" className="min-w-0 space-y-5">

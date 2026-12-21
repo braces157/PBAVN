@@ -40,7 +40,7 @@ export function LiveTableCard({
   const countdown = isScheduled && kickoffDate && nowMs ? formatUmbCountdown(kickoffDate, nowMs) : null;
   const venueBadge =
     venueTimeZone && venueTimeZone !== "Asia/Seoul"
-      ? shortZoneBadge("venue", true, venueTimeZone)
+      ? shortZoneBadge("venue", true, venueTimeZone, kickoffDate ?? new Date(nowMs ?? 0))
       : "venue";
   const gameNo = table.gameNo ?? activeGameNo;
   const matchDetailHref =
