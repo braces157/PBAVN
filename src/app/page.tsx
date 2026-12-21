@@ -1,3 +1,4 @@
+import { liveCircuit, mapCircuit, teamFixtureClock } from "./_home/home-format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -56,7 +57,6 @@ import {
 } from "@/components/domain/home-season-leaders-card";
 import { Scale, Trophy, Users } from "lucide-react";
 import type {
-  HomeCircuit,
   HomeDaySlice,
   HomeFixtureRow,
   HomeLeadStory,
@@ -124,14 +124,6 @@ function shortClubName(name: string): string {
     .replace(/\s+Phoenix$/i, "")
     .replace(/\s+Wonder\s+Woman$/i, "")
     .trim();
-}
-
-function mapCircuit(league: string | null | undefined): HomeCircuit {
-  const u = (league ?? "").toUpperCase();
-  if (u.startsWith("LPBA")) return "LPBA";
-  if (u === "TLG" || u.includes("TEAM")) return "TEAM";
-  if (u === "PBA2" || u === "PBA3" || u.includes("DREAM")) return "DREAM";
-  return "PBA";
 }
 
 function leagueAccent(league: string): string {
@@ -310,14 +302,13 @@ export default async function HomePage() {
       fix.gameNo && liveRound && teamSeason
         ? `/teams/matches/${fix.gameNo}?season=${teamSeason.season.시즌코드}&round=${liveRound.라운드코드}`
         : "/teams/matches";
-    const clock = fix.playedAt?.slice(11, 16) || "FT";
     return {
       key: `team-${fix.gameNo ?? idx}-${fix.home.name}-${fix.away.name}`,
       state: fix.played ? "final" : "next",
       circuit: "TEAM",
       circuitLabel: "TEAM",
       round: liveRound ? `Round ${liveRound.라운드}` : "Team",
-      clock: fix.played ? "FT" : clock,
+      clock: teamFixtureClock(fix),
       href,
       pstCode: "",
       home: shortClubName(fix.home.name),
@@ -359,13 +350,7 @@ export default async function HomePage() {
       key: m.key,
       pstCode: m.pstCode,
       watchUrl: m.watchUrl,
-      circuit: isTeam
-        ? "TEAM"
-        : enriched?.event?.league
-          ? mapCircuit(enriched.event.league)
-          : m.latestSet.target === 11
-            ? "LPBA"
-            : "PBA",
+      circuit: liveCircuit(m, enriched?.event?.league),
       tableLabel: isTeam ? m.venue || "Team Arena" : `Table ${idx + 1}`,
       roundLabel: isTeam
         ? "Team League"

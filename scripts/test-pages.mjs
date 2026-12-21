@@ -3,6 +3,7 @@ import test from "node:test";
 import { scalar, readQuery } from "../src/app/_lib/query.ts";
 import { resolvePlayerSort } from "../src/app/teams/players/player-sort.ts";
 import { groupHistory } from "../src/app/players/[memCode]/matches/history-model.ts";
+import { liveCircuit, teamFixtureClock } from "../src/app/_home/home-format.ts";
 
 test("scalar query fields use the first supplied value, preserving empty strings", async () => {
   assert.equal(scalar(undefined), undefined);
@@ -36,4 +37,22 @@ test("tournament finishes include matches hidden by the result filter", () => {
   assert.equal(losses.allGroupsCount, 2);
   assert.equal(losses.groups.length, 1);
   assert.equal(losses.visibleCount, 1);
+});
+
+test("live cards prefer day-board enrichment, then the feed circuit, then the target", () => {
+  for (const target of [9, 11, 25]) {
+    const match = { latestSet: { target }, circuit: "LPBA1" };
+    assert.equal(liveCircuit(match), "LPBA");
+    assert.equal(liveCircuit(match, "PBA1"), "PBA");
+    assert.equal(liveCircuit({ ...match, circuit: "PBA1" }), "PBA");
+    assert.equal(liveCircuit({ latestSet: { target } }), "LPBA");
+  }
+  assert.equal(liveCircuit({ latestSet: { target: 15 } }), "PBA");
+  assert.equal(liveCircuit({ competition: "League" }, "PBA1"), "TEAM");
+});
+
+test("only played team fixtures show FT", () => {
+  assert.equal(teamFixtureClock({ played: false, playedAt: null }), "TBA");
+  assert.equal(teamFixtureClock({ played: false, playedAt: "2026-12-21 16:00" }), "16:00");
+  assert.equal(teamFixtureClock({ played: true, playedAt: null }), "FT");
 });
