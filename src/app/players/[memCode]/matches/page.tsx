@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -18,7 +19,7 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ memCode: string }>;
-  searchParams: Promise<{ season?: string; result?: string }>;
+  searchParams: SearchParams<"season" | "result">;
 }
 
 type ResultFilter = "all" | "win" | "loss" | "so";
@@ -442,7 +443,7 @@ async function HistorySection({
 export default async function PlayerMatchesPage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) notFound();
-  const { season: seasonParam, result: resultParam } = await searchParams;
+  const { season: seasonParam, result: resultParam } = await readQuery(searchParams);
 
   const [raw, seasons, currentSeason] = await Promise.all([
     getPlayerCached(memCode),

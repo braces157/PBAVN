@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getGalleries, getPressList, getVideos } from "@/lib/pba/api";
@@ -38,7 +39,7 @@ export const metadata: Metadata = {
 type Tab = "news" | "videos" | "gallery";
 
 interface PageProps {
-  searchParams: Promise<{ tab?: string; page?: string }>;
+  searchParams: SearchParams<"tab" | "page">;
 }
 
 function safeAlt(candidate: string | null | undefined, fallback: string): string {
@@ -58,7 +59,7 @@ function displayKicker(kicker: string | null, tagLabel: string): string | null {
 }
 
 export default async function NewsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const tab: Tab = params.tab === "videos" ? "videos" : params.tab === "gallery" ? "gallery" : "news";
   const rawPage = Number(params.page ?? 1);
   const requestedPage = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1;

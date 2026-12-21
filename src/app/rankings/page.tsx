@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
@@ -37,11 +38,11 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ league?: string; season?: string; tour?: string; metric?: string }>;
+  searchParams: SearchParams<"league" | "season" | "tour" | "metric">;
 }
 
 export default async function RankingsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const [seasons, currentSeason] = await Promise.all([getSeasonList(), getCurrentSeason()]);
 
   const leagueCode = PLAYER_LEAGUES.some((l) => l.code === params.league) ? params.league! : "PBA1";

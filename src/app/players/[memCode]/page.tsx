@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
@@ -30,13 +31,13 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ memCode: string }>;
-  searchParams: Promise<{ season?: string }>;
+  searchParams: SearchParams<"season">;
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) return { title: "Player not found" };
-  const profile = await getPlayerProfile(memCode, (await searchParams).season);
+  const profile = await getPlayerProfile(memCode, (await readQuery(searchParams)).season);
   if (!profile) return { title: "Player not found" };
   const player = normalizePlayer(profile.raw);
   const title = `${player.name} — Stats & Profile`;
@@ -53,7 +54,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 export default async function PlayerProfilePage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) notFound();
-  const { season: seasonParam } = await searchParams;
+  const { season: seasonParam } = await readQuery(searchParams);
 
   const profile = await getPlayerProfile(memCode, seasonParam);
   if (!profile) notFound();

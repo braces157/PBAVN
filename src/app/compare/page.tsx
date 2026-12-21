@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ a?: string; b?: string; q1?: string; q2?: string; season?: string }>;
+  searchParams: SearchParams<"a" | "b" | "q1" | "q2" | "season">;
 }
 
 function squeezeName(value: string): string {
@@ -93,7 +94,7 @@ async function resolveCode(code?: string, query?: string): Promise<string | null
 }
 
 export default async function ComparePage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const q1 = (params.q1 ?? "").trim();
   const q2 = (params.q2 ?? "").trim();
 

@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -50,7 +51,7 @@ export const revalidate = 300;
 
 interface PageProps {
   params: Promise<{ seq: string }>;
-  searchParams: Promise<{ all?: string; tab?: string }>;
+  searchParams: SearchParams<"all" | "tab">;
 }
 
 const TABS = ["fixtures", "bracket", "standings", "overview"] as const;
@@ -92,7 +93,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function EventPage({ params, searchParams }: PageProps) {
-  const [{ seq }, search] = await Promise.all([params, searchParams]);
+  const [{ seq }, search] = await Promise.all([params, readQuery(searchParams)]);
   if (!isValidSeqId(seq)) notFound();
 
   const calendarMatch = calendarEvent(seq);

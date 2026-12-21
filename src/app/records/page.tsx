@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAwards, getPeriodStats, getSeasonLeaders, getTourHistory, getWelcomeTopRanking, trackFailures } from "@/lib/pba/api";
@@ -68,11 +69,11 @@ const CIRCUITS = [
 ];
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; circuit?: string; stat?: string }>;
+  searchParams: SearchParams<"season" | "circuit" | "stat">;
 }
 
 export default async function RecordsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const seasons = await getSeasonList();
   const current = await getCurrentSeason();
 

@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Calendar, MapPin, Radio, Trophy } from "lucide-react";
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; league?: string }>;
+  searchParams: SearchParams<"season" | "league">;
 }
 
 function normalizeTourLeague(raw: string | null | undefined): string {
@@ -128,7 +129,7 @@ function compactPrize(value: string): string | null {
 }
 
 export default async function TournamentsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const seasons = calendarSeasons();
 
   const { currentSeason, tours, teamSeasons, failures } = await trackFailures(async () => {

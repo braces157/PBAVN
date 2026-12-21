@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -27,7 +28,7 @@ export const revalidate = 300;
 const OFFICIAL = "https://app.pbatour.org/mob/contest_new/admin_en/live_info_setview.asp";
 
 type Params = { pstCode: string };
-type Search = { tour?: string; seq?: string; round?: string; watch?: string; live?: string };
+type Search = "tour" | "seq" | "round" | "watch" | "live";
 
 interface LoadedMatch {
   analysed: AnalysedSet[];
@@ -37,7 +38,7 @@ interface LoadedMatch {
 const ROUND = /^[A-Za-z0-9 -]{1,24}$/;
 const PST_CODE = /^\d{1,12}$/;
 
-function readContext(search: Search) {
+function readContext(search: Partial<Record<Search, string>>) {
   const tourCode = /^\d{1,6}$/.test(search.tour ?? "") ? search.tour! : null;
   const title = tourCode ? getTourTitleIndex().get(tourCode)?.titleEn ?? null : null;
   const eventSeq = /^[A-Za-z0-9_-]{1,32}$/.test(search.seq ?? "") ? search.seq! : null;
@@ -90,9 +91,9 @@ export async function generateMetadata({
   searchParams,
 }: {
   params: Promise<Params>;
-  searchParams: Promise<Search>;
+  searchParams: SearchParams<Search>;
 }): Promise<Metadata> {
-  const [{ pstCode }, search] = await Promise.all([params, searchParams]);
+  const [{ pstCode }, search] = await Promise.all([params, readQuery(searchParams)]);
   if (!PST_CODE.test(pstCode)) {
     return { title: "Match not found" };
   }
@@ -132,9 +133,9 @@ export default async function MatchPage({
   searchParams,
 }: {
   params: Promise<Params>;
-  searchParams: Promise<Search>;
+  searchParams: SearchParams<Search>;
 }) {
-  const [{ pstCode }, search] = await Promise.all([params, searchParams]);
+  const [{ pstCode }, search] = await Promise.all([params, readQuery(searchParams)]);
   if (!PST_CODE.test(pstCode)) notFound();
   const context = readContext(search);
   const { analysed, totals } = await loadMatch(pstCode, context.live);

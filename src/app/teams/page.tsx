@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getTeamLeagueRounds, getTeamLeagueSeasons, getTeamPlayerStats, getTeamRoster, getTeamStandings, trackFailures } from "@/lib/pba/api";
@@ -39,11 +40,11 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; round?: string }>;
+  searchParams: SearchParams<"season" | "round">;
 }
 
 export default async function TeamsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const { seasons, seasonFailures } = await trackFailures(async () => {
     const seasons = await getTeamLeagueSeasons();
     return { seasons, seasonFailures: getRequestFailures() };

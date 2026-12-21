@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -37,7 +38,7 @@ export const revalidate = 300;
 
 interface PageProps {
   params: Promise<{ gameNo: string }>;
-  searchParams: Promise<{ season?: string; round?: string; set?: string }>;
+  searchParams: SearchParams<"season" | "round" | "set">;
 }
 
 const GAME_NO = /^\d{1,4}$/;
@@ -93,7 +94,7 @@ const loadFixture = cache(async (gameNo: string, seasonParam?: string, roundPara
 });
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ gameNo }, search] = await Promise.all([params, searchParams]);
+  const [{ gameNo }, search] = await Promise.all([params, readQuery(searchParams)]);
   if (!GAME_NO.test(gameNo)) return { title: "Fixture not found" };
   const loaded = await loadFixture(gameNo, search.season, search.round, search.set);
   const bouts = loaded?.bouts;
@@ -116,7 +117,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 }
 
 export default async function FixturePage({ params, searchParams }: PageProps) {
-  const [{ gameNo }, search] = await Promise.all([params, searchParams]);
+  const [{ gameNo }, search] = await Promise.all([params, readQuery(searchParams)]);
   const loaded = await loadFixture(gameNo, search.season, search.round, search.set);
 
   if (!loaded) notFound();

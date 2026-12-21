@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -42,11 +43,11 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; league?: string; day?: string }>;
+  searchParams: SearchParams<"season" | "league" | "day">;
 }
 
 export default async function SchedulePage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const { season, failures } = await trackFailures(async () => {
     const season = await getCurrentSeason();
     return { season, failures: getRequestFailures() };

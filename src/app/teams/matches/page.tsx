@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -32,11 +33,11 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; round?: string; club?: string }>;
+  searchParams: SearchParams<"season" | "round" | "club">;
 }
 
 export default async function TeamFixturesPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
 
   const loaded = await trackFailures(async () => {
     const seasons = await getTeamLeagueSeasons();

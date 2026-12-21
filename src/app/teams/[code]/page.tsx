@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -38,7 +39,7 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ season?: string; round?: string }>;
+  searchParams: SearchParams<"season" | "round">;
 }
 
 const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?: string) => {
@@ -198,7 +199,7 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
 });
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ code }, search] = await Promise.all([params, searchParams]);
+  const [{ code }, search] = await Promise.all([params, readQuery(searchParams)]);
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) return { title: "Team not found" };
   const title = `${resolved.profile.name} — Roster & Stats`;
@@ -214,7 +215,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
 export default async function TeamDetailPage({ params, searchParams }: PageProps) {
   const { code } = await params;
-  const search = await searchParams;
+  const search = await readQuery(searchParams);
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) notFound();
 

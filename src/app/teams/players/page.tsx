@@ -1,3 +1,5 @@
+import { resolvePlayerSort } from "./player-sort";
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { getTeamLeagueRounds, getTeamLeagueSeasons, getTeamPlayerStats, trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
@@ -25,17 +27,6 @@ export const metadata: Metadata = {
     type: "website",
   },
 };
-
-const SORT_ACCESSORS: Record<SortKey, (player: TeamPlayer) => number> = {
-  average: (p) => p.average,
-  winRate: (p) => p.winRate,
-  highRun: (p) => p.highRun,
-  points: (p) => p.pointsFor,
-  matches: (p) => p.sets,
-  bank: (p) => p.bankShotRate,
-};
-
-type SortKey = "average" | "winRate" | "highRun" | "points" | "matches" | "bank";
 
 const COUNTRY_NAME_TO_CODE: Record<string, string> = {
   KOREA: "KOR",
@@ -155,11 +146,11 @@ function rowsFor(players: TeamPlayer[], seasonCode: string, roundCode: string): 
 }
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; round?: string; sort?: string; team?: string }>;
+  searchParams: SearchParams<"season" | "round" | "sort" | "team">;
 }
 
 export default async function TeamPlayersPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const loaded = await trackFailures(async () => {
     const seasons = await getTeamLeagueSeasons();
     const season = seasons.find((s) => s.시즌코드 === params.season) ?? seasons[0] ?? null;
@@ -212,8 +203,7 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
   const teamFilter = params.team && teams.includes(params.team) ? params.team : "";
   const filtered = teamFilter ? allPlayers.filter((p) => p.team === teamFilter) : allPlayers;
 
-  const sortKey: SortKey = params.sort && params.sort in SORT_ACCESSORS ? (params.sort as SortKey) : "average";
-  const accessor = SORT_ACCESSORS[sortKey];
+  const { sortKey, accessor } = resolvePlayerSort(params.sort);
   const players = [...filtered].sort((a, b) => accessor(b) - accessor(a));
 
   return (
