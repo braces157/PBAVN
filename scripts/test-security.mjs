@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { compileFunction } from "node:vm";
 import ts from "typescript";
@@ -598,6 +599,67 @@ await routeCheck("search rejects incomplete directories inside persistent cache 
   assert.deepEqual(published, [body.rows]);
   assert.deepEqual(await (await get()).json(), body);
   assert.equal(attempts, 5);
+});
+
+await routeCheck("photo rejects oversized mirror streams before digest and falls back to raster fetch", async () => {
+  const limit = 15 * 1024 * 1024;
+  const sha = (value) => createHash("sha256").update(value).digest("hex");
+  const key = sha("/board/press/test.jpg@128");
+  const webp = Buffer.alloc(limit);
+  webp.write("RIFF1234WEBP");
+  const digest = sha(webp);
+  for (const mode of ["declared", "chunked", "underreported", "corrupt", "exact"]) {
+    let pulls = 0;
+    let cancelled = false;
+    let fallbacks = 0;
+    let fetches = 0;
+    const get = loadRoute("photo", {
+      "node:crypto": { createHash },
+      "../../../../data/images.json": { default: { [key]: digest } },
+      "@/lib/background": {},
+      "@/lib/pba/http": {
+        peekBinaryCache: () => null,
+        fetchBinaryResult: async () => { fallbacks++; return { status: "transient" }; },
+      },
+    }, {
+      process: { env: {} },
+      fetch: async () => {
+        fetches++;
+        const headers = { "Content-Type": "image/webp" };
+        if (mode === "declared") headers["Content-Length"] = String(limit + 1);
+        if (mode === "underreported") headers["Content-Length"] = "12";
+        const body = new ReadableStream({
+          pull(controller) {
+            pulls++;
+            if (pulls === 1) controller.enqueue(mode === "corrupt" ? webp.subarray(0, 12) : webp);
+            else if (pulls === 2 && mode !== "exact" && mode !== "corrupt") controller.enqueue(new Uint8Array(1));
+            else controller.close();
+          },
+          cancel() { cancelled = true; },
+        }, { highWaterMark: 0 });
+        return new Response(body, { headers });
+      },
+    });
+    assert.equal((await get(request("src=/board/../test.jpg"))).status, 400);
+    const photo = () => get(request("src=/board/press/test.jpg&w=100"));
+    const response = await photo();
+    if (mode === "exact") {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "image/webp");
+      assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+      assert.equal((await photo()).status, 200);
+      assert.equal(fallbacks, 0);
+    } else {
+      assert.equal(response.status, 503);
+      assert.equal(cache(response), "no-store");
+      assert.equal(fallbacks, 1);
+      if (mode !== "corrupt") {
+        assert.equal(cancelled, true);
+        assert.equal(pulls, mode === "declared" ? 0 : 2);
+      }
+    }
+    assert.equal(fetches, 1);
+  }
 });
 
 console.log(`\n${passed}/${passed} security & regression checks passed`);

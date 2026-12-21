@@ -34,6 +34,8 @@ const RESULT_TTL_MS = 6 * 60 * 60 * 1000;
 const RESULT_STALE_MS = 24 * 60 * 60 * 1000;
 const NEGATIVE_TTL_MS = 5 * 60 * 1000;
 const MAX_INPUT_PIXELS = 16_000_000;
+// Match the PBA raster transport, including responses without a reliable length.
+const MAX_MIRROR_BYTES = 15 * 1024 * 1024;
 const encodeGate = createConcurrencyGate(6);
 
 interface Rendered {
@@ -180,6 +182,33 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
   }
 }
 
+async function readMirror(response: Response): Promise<Buffer | null> {
+  if (!response.body) return null;
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("image/webp") ||
+      Number(response.headers.get("content-length")) > MAX_MIRROR_BYTES) {
+    await response.body.cancel();
+    return null;
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, total);
+      total += value.byteLength;
+      if (total > MAX_MIRROR_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function resolveAndRender(
   key: string,
   src: string,
@@ -207,8 +236,8 @@ async function resolveAndRender(
       const res = await fetch("https://xvkasqho3x0ay6es.public.blob.vercel-storage.com/" + mirror, {
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(900),
       });
-      if (res.ok && res.headers.get("content-type")?.startsWith("image/webp")) {
-        const body = Buffer.from(await res.arrayBuffer());
+      const body = await readMirror(res);
+      if (body) {
         if (createHash("sha256").update(body).digest("hex") === digest &&
             body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP") {
           const now = Date.now();
