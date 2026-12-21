@@ -662,4 +662,33 @@ await routeCheck("photo rejects oversized mirror streams before digest and falls
   }
 });
 
+await routeCheck("photo coalesces widths, prefers large portraits and caches only definite misses", async () => {
+  let now = 0;
+  const calls = [];
+  let status = "transient";
+  const get = loadRoute("photo", {
+    "node:crypto": { createHash },
+    "../../../../data/images.json": { default: {} },
+    "@/lib/background": {},
+    "@/lib/pba/http": {
+      peekBinaryCache: () => null,
+      async fetchBinaryResult(url) { calls.push(url); return { status }; },
+    },
+  }, { Date: { now: () => now } });
+  const photo = (width) => get(request("src=/players/p/small/name_S_12.jpg&w=" + width));
+  const results = await Promise.all([photo(257), photo(384)]);
+  assert.deepEqual(results.map((r) => r.status), [503, 503]);
+  assert.equal(calls[0], "https://pbatour.org/resources/upload/players/p/big/name_B_12.jpg");
+  assert.equal(calls.length, new Set(calls).size);
+  const attempts = calls.length;
+  status = "missing";
+  assert.equal((await photo(384)).status, 404);
+  assert.equal(calls.length, attempts * 2);
+  assert.equal((await photo(384)).status, 404);
+  assert.equal(calls.length, attempts * 2);
+  now += 301_000;
+  assert.equal((await photo(384)).status, 404);
+  assert.equal(calls.length, attempts * 3);
+});
+
 console.log(`\n${passed}/${passed} security & regression checks passed`);
