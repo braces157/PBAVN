@@ -1332,6 +1332,35 @@ check("day-cards-parse and bracket-dated-parse extract ISO-2 country codes from 
   assert.equal(dated[0].sides[1].nation, "KR");
 });
 
+check("missing player score never shifts member codes and explicit t_set sets isPointsFormat=false", () => {
+  const missingFirstScore = `
+    <div class="set_box">
+      <div class="tit_round"><strong>Round of 256</strong></div>
+      <span class="no_order t15">No 1</span>
+      <a href="#" onclick="javascript:matchlayer('M0017207','M0099999');">H2H</a>
+      <a href="#" onclick="javascript:setview(99673);">set</a>
+      <ul class="win_lost_block01_set">
+        <li class="player_end"><span class="t_name">Player One</span><span>—</span><span class="t_avg">0.500</span><span class="t_high">2</span></li>
+        <li class="player_end"><span class="t_order"><span class="icon_win">W</span></span><span class="t_name">Player Two</span><span>25/20</span><span class="t_avg">1.250</span><span class="t_high">6</span></li>
+      </ul>
+    </div>`;
+  assert.deepEqual(parseSearchRows(missingFirstScore), []);
+  assert.deepEqual(parseBracketRows(missingFirstScore, 256), []);
+
+  const explicitSetRow = `
+    <div class="set_box">
+      <span class="no_order t15">No 2</span>
+      <a href="#" onclick="javascript:matchlayer('M001','M002');">H2H</a>
+      <a href="#" onclick="javascript:setview(99674);">set</a>
+      <ul class="win_lost_block01_set">
+        <li class="player_end"><span class="t_order"><span class="icon_win">W</span></span><span class="t_name">Player A</span><span class="t_set">3</span><span class="t_avg">1.500</span><span class="t_high">7</span></li>
+        <li class="player_end"><span class="t_name">Player B</span><span class="t_set">1</span><span class="t_avg">1.100</span><span class="t_high">4</span></li>
+      </ul>
+    </div>`;
+  const [setMatch] = parseBracketRows(explicitSetRow, 256);
+  assert.equal(setMatch.isPointsFormat, false);
+});
+
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);
 if (failures.length > 0) {
   console.log(`failing: ${failures.join(", ")}`);

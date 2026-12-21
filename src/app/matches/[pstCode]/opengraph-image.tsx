@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getScorecard } from "@/lib/pba/scoreboard";
-import { analyseSet, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
+import { analyseSet, isSingleGamePointsMatch, matchWinnerSide, summariseMatch } from "@/lib/match";
 import { isValidPstCode } from "@/lib/security";
 
 export const revalidate = 300;
@@ -28,13 +28,15 @@ export default async function MatchOpenGraphImage({
   const pointsFormat = isSingleGamePointsMatch(analysed);
   const setsA = summary?.setsWon[0] ?? 0;
   const setsB = summary?.setsWon[1] ?? 0;
+  const winnerSide = summary ? matchWinnerSide(summary) : null;
   const scoreA = pointsFormat ? (summary?.totalPoints[0] ?? 0) : setsA;
   const scoreB = pointsFormat ? (summary?.totalPoints[1] ?? 0) : setsB;
   const setLine = pointsFormat
     ? `${analysed[0]?.target ?? 25} pts format · ${summary?.totalInnings[0] ?? 0} innings`
-    : analysed
-        .map((s) => `${s.sides[0]?.points ?? 0}–${s.sides[1]?.points ?? 0}`)
-        .join("   ·   ");
+    : [
+        ...analysed.map((s) => `${s.sides[0]?.points ?? 0}–${s.sides[1]?.points ?? 0}`),
+        ...(summary?.shootoutWinner !== null && summary?.shootoutWinner !== undefined ? ["SO"] : []),
+      ].join("   ·   ");
 
   return new ImageResponse(
     (
@@ -91,9 +93,9 @@ export default async function MatchOpenGraphImage({
               fontWeight: 900,
             }}
           >
-            <span style={{ color: setsA > setsB ? "#f59e0b" : "#fafafa" }}>{scoreA}</span>
+            <span style={{ color: winnerSide === 0 || (winnerSide === null && scoreA > scoreB) ? "#f59e0b" : "#fafafa" }}>{scoreA}</span>
             <span style={{ color: "#52525b" }}>–</span>
-            <span style={{ color: setsB > setsA ? "#f59e0b" : "#fafafa" }}>{scoreB}</span>
+            <span style={{ color: winnerSide === 1 || (winnerSide === null && scoreB > scoreA) ? "#f59e0b" : "#fafafa" }}>{scoreB}</span>
           </div>
 
           <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "8px", textAlign: "right" }}>

@@ -83,8 +83,8 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
       null;
     const table = spans.find((value) => /^[A-Z]{0,2}\d{1,3}$/i.test(value)) ?? null;
 
-    const { sides, isPointsFormat } = resultSides(block);
-    if (!sides.length) continue;
+    const { sides, isPointsFormat, incomplete } = resultSides(block);
+    if (incomplete || sides.length < 2) continue;
 
     matches.push({
       pstCode,
@@ -93,7 +93,7 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
       scheduledAt,
       round: activeQualifying ?? bracketRound(bracketSize),
       bracketSize,
-      ...(isPointsFormat ? { isPointsFormat: true } : {}),
+      isPointsFormat,
       sides,
     });
   }

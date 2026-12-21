@@ -1,5 +1,5 @@
 import { cleanPlayerName } from "../format";
-import { inferActiveLiveSide, inferLatestSetBreaker, type AnalysedSet } from "../match";
+import { inferActiveLiveSide, inferLatestSetBreaker, summariseMatch, type AnalysedSet } from "../match";
 import type { LiveTourCard, LiveTourSide } from "./day-cards-parse";
 import type { LiveMatch, LiveSide } from "./live";
 import { normLookupKey, pickLivePlayerMeta, type LivePlayerDirectory } from "./live-player-directory";
@@ -30,12 +30,7 @@ export function toLiveMatch(
   if (analysed.length === 0) return null;
 
   const latest = analysed[analysed.length - 1];
-  const won = analysed.reduce<number[]>((acc, set) => {
-    set.sides.forEach((side) => {
-      if (side.won) acc[side.index] = (acc[side.index] ?? 0) + 1;
-    });
-    return acc;
-  }, []);
+  const won = summariseMatch(analysed).setsWon;
 
   const hasPbaTarget = analysed.some((set) => set.target === 15 || set.gameType?.toUpperCase() === "GP15");
   const hasLpbaTarget =

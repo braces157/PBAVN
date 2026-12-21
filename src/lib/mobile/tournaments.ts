@@ -53,7 +53,7 @@ export function worldRow(m: UmbMatch): Row {
       score: finished || live ? str(p.score) + (p.extScore ? " (" + p.extScore + ")" : "") : "",
       winner: p.result === "WIN", note: finished ? matchMeta(p.average, p.highRun1) : "",
     })),
-    to: link("world-score", { id: m.matchNo, game: m.gameNo }),
+    to: m.matchNo > 0 ? link("world-score", { id: m.matchNo, game: m.gameNo > 0 ? m.gameNo : undefined }) : undefined,
   };
 }
 
@@ -74,7 +74,7 @@ export async function calendar(q: Params): Promise<Page> {
       entries.sort((a,b) => (status === "FINISHED" ? -1 : 1) * a.startDate.localeCompare(b.startDate));
       sections.push({ title: status === "PLAYING" ? "In progress" : status === "NEXT" ? "Coming up" : "Completed",
         rows: entries.map(t => ({ title: t.titleEn || t.titleKo, subtitle: join(t.cityEn, t.countryCode),
-          note: fmtRange(t.startDate,t.endDate), photo: t.logoUrl, to: link("world-event", { id: t.gameNo }) })) });
+          note: fmtRange(t.startDate,t.endDate), photo: t.logoUrl, to: t.gameNo > 0 ? link("world-event", { id: t.gameNo }) : undefined })) });
     }
     return { title: "UMB tournaments", filters, partial: !reachable, sections,
       actions: [{ title:"Player schedule",to:"world-schedule" },{ title:"World rankings",to:"rankings?league=UMB" }] };

@@ -1,11 +1,8 @@
 import type { UmbLiveStream, UmbLiveTable, UmbMatchPlayer } from "@/lib/umb/types";
+import { hasFinalResult } from "../../../lib/umb/match-status.ts";
 import { isLiveTableActive } from "./umb-format.ts";
 
-export function hasFinalResult(players: Pick<UmbMatchPlayer, "result">[]) {
-  const [a, b] = players;
-  return Boolean(a && b && (a.result === "WIN" || b.result === "WIN" ||
-    (a.result === "DRAW" && b.result === "DRAW")));
-}
+export { hasFinalResult };
 
 export function nextMatchSync(
   wasLive: boolean,

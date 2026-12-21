@@ -5,6 +5,7 @@ import { compileFunction } from "node:vm";
 import ts from "typescript";
 import * as security from "../src/lib/security.ts";
 import * as failures from "../src/lib/pba/failures.ts";
+import * as umbMatchStatus from "../src/lib/umb/match-status.ts";
 import { sanitizeCmsHtml } from "../src/lib/sanitize.ts";
 import { eventArtUrl } from "../src/lib/event-art.ts";
 import {
@@ -420,8 +421,9 @@ await routeCheck("mobile validates shared IDs, comparisons, query shape and posi
 
 await routeCheck("UMB records need a terminal result for archive caching, even with innings", async () => {
   const calls = [];
-  const record = { sets: [{ innings: [{}] }], players: [{ result: "NONE" }] };
+  const record = { sets: [{ innings: [{}] }], players: [{ result: "NONE" }, { result: "NONE" }] };
   const get = loadRoute("umb/match/[matchNo]", {
+    "@/lib/umb/match-status": umbMatchStatus,
     "@/lib/umb/service": {
       getUmbMatchRecord(no, options) {
         calls.push(options);
@@ -434,8 +436,13 @@ await routeCheck("UMB records need a terminal result for archive caching, even w
   const live = await get(request(), match);
   assert.equal(cache(live), "no-store");
   assert.equal(calls[0].shortCache, true);
-  for (const result of ["WIN", "DRAW"]) {
-    record.players[0].result = result;
+  record.players = [{ result: "DRAW" }, { result: "NONE" }];
+  assert.equal(cache(await get(request(), match)), "no-store");
+  for (const players of [
+    [{ result: "WIN" }, { result: "LOSE" }],
+    [{ result: "DRAW" }, { result: "DRAW" }],
+  ]) {
+    record.players = players;
     assert.match(cache(await get(request(), match)), /s-maxage=1800\b/);
   }
   for (const fresh of [true, false]) {

@@ -131,8 +131,21 @@ test("today groups preserve event and match order, counting country aliases once
 
 test("stale upcoming snapshots exclude active and previously seen matches and other dates", () => {
   const today = "2026-12-22";
-  const item = (href, iso = today) => ({ day: "today", iso, clock: "13:00", href, sides: card("a").sides });
-  const matches = [item("/matches/A"), item("/matches/B?live=1"), item("/matches/C"), item("/matches/D", "2026-12-23")];
+  const item = (href, iso = today, extra = {}) => ({
+    day: "today",
+    iso,
+    clock: "13:00",
+    href,
+    sides: card("a").sides,
+    ...extra,
+  });
+  const matches = [
+    item("/matches/A"),
+    item("/matches/B?live=1"),
+    item("/matches/L", today, { state: "live" }),
+    item("/matches/C", today, { state: "next" }),
+    item("/matches/D", "2026-12-23"),
+  ];
   const queue = upcomingQueue(matches, today, [card("A")]);
   assert.deepEqual(queue.map(m => m.href), ["/matches/C"]);
 });

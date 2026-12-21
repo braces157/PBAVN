@@ -102,20 +102,27 @@ export function resultSides(block: string) {
   const members = block.match(/matchlayer\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/i);
   const sides: ResultSide[] = [];
   let isPointsFormat = false;
+  let slotIndex = 0;
+  let incomplete = false;
   for (const item of block.split(/<li\b/i).slice(1)) {
     const name = span(item, "t_name");
     if (!name || /^player$/i.test(name)) continue;
+    const rowSlot = slotIndex;
+    slotIndex += 1;
     const score = readScore(item);
-    if (score.sets === null) continue;
+    if (score.sets === null) {
+      incomplete = true;
+      continue;
+    }
     isPointsFormat ||= score.isPointsFormat;
     sides.push({
       name,
-      memCode: members?.[sides.length + 1] || null,
+      memCode: members?.[rowSlot + 1] || null,
       sets: score.sets,
       average: toNumber(span(item, "t_avg")),
       highRun: toNumber(span(item, "t_high")),
       won: /class="icon_win"/i.test(item),
     });
   }
-  return { sides, isPointsFormat };
+  return { sides, isPointsFormat, incomplete };
 }

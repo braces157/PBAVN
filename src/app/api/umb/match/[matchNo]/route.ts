@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasFinalResult } from "@/lib/umb/match-status";
 import { getUmbMatchRecord } from "@/lib/umb/service";
 import { allowFreshBypass, hasSafeQueryShape } from "@/lib/security";
 
@@ -42,9 +43,7 @@ export async function GET(
     );
   }
 
-  const isCompletedRecord = result.record?.players.some(
-    (player) => player.result === "WIN" || player.result === "DRAW",
-  );
+  const isCompletedRecord = result.record ? hasFinalResult(result.record.players) : false;
 
   return NextResponse.json(result, {
     headers: {

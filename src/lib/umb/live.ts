@@ -232,6 +232,15 @@ export async function getUmbLiveFeed(opts?: UmbLiveFeedOptions): Promise<UmbLive
           ...entry,
           feed: { ...feed, todayMatches: [], scheduleMatches: [] },
         });
+      } else if (variantKey === "s0-c1") {
+        const cachedFull = liveFeedCache.get("s1-c1");
+        if (
+          cachedFull &&
+          cachedFull.generation < entry.generation &&
+          cachedFull.feed.activeTournament?.gameNo !== feed.activeTournament?.gameNo
+        ) {
+          liveFeedCache.delete("s1-c1");
+        }
       }
       return feed;
     })

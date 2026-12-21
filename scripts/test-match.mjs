@@ -11,6 +11,8 @@ import {
   analyseSet,
   compareTotals,
   isSingleGamePointsMatch,
+  matchScoreLabel,
+  matchWinnerSide,
   playerResult,
   progression,
   setsWon,
@@ -415,6 +417,16 @@ check("news helpers tag LPBA stories accurately, harmonize player spellings, and
     ),
     "",
   );
+});
+
+check("shootout score label and winner side stay consistent for GP99 deciders", () => {
+  const card = parseScorecard(fixture("match-68308.html"));
+  const analysed = card.sets.map((s) => analyseSet(s, null));
+  const summary = summariseMatch(analysed);
+  assert.deepEqual(summary.setsWon, [2, 2]);
+  assert.equal(summary.shootoutWinner, 0);
+  assert.equal(matchWinnerSide(summary), 0);
+  assert.match(matchScoreLabel(analysed, summary), /^2–2 SO/);
 });
 
 console.log(`\n${passed}/${passed + failures.length} match checks passed`);

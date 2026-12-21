@@ -10,6 +10,7 @@ import {
   analyseSet,
   compareTotals,
   isSingleGamePointsMatch,
+  matchScoreLabel,
   summariseMatch,
   type AnalysedSet,
 } from "@/lib/match";
@@ -111,9 +112,7 @@ export async function generateMetadata({
   const names = analysed[0].sides.map((side) => side.name).filter(Boolean);
   const summary = summariseMatch(analysed);
   const pointsFormat = isSingleGamePointsMatch(analysed);
-  const scoreLabel = pointsFormat
-    ? `${summary.totalPoints.join("–")} pts`
-    : summary.setsWon.join("–");
+  const scoreLabel = matchScoreLabel(analysed, summary);
   const title = `${names.join(" vs ")} (${scoreLabel}) — Match Scorecard`;
   const description = pointsFormat
     ? `Points-format scorecard (race to ${analysed[0].target} pts)${context.title ? ` from ${context.title}` : ""}.`
@@ -241,9 +240,7 @@ export default async function MatchPage({
   const playerCodes = await resolveMatchPlayerCodes(names);
   const covered = summary.coveredSets;
   const pointsFormat = isSingleGamePointsMatch(analysed);
-  const shareScore = pointsFormat
-    ? `${summary.totalPoints.join("–")} pts`
-    : summary.setsWon.join("–");
+  const shareScore = matchScoreLabel(analysed, summary);
 
   return (
     <div className="wrap pb-10 pt-5">

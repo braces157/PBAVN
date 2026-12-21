@@ -110,7 +110,7 @@ export function useUmbScheduleData(gameNo: number | null, {
     pbaCodeByPlayerKey: draw?.pbaCodeByPlayerKey ?? {},
     header: draw?.header ?? fallbackHeader,
     liveTables: live && overlay?.gameNo === gameNo ? overlay.tables : [],
-    loadingTournament: !draw && !failed,
+    loadingTournament: gameNo !== null && !draw && !failed,
     failed,
   };
 }

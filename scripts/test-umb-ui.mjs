@@ -85,6 +85,27 @@ test("a different tournament or no active tournament discards obsolete data imme
   }
 });
 
+test("reconcileFeed ignores older fetchedAt snapshots even at higher client generation", () => {
+  const newer = poll(initialFeedState({ ...initial, fetchedAt: "2026-12-21T10:00:00Z" }), 1, {
+    fetchedAt: "2026-12-21T10:02:00Z",
+    activeTournament: { gameNo: 8 },
+    tables: [],
+  });
+  const staleFull = reconcileFeed(newer, {
+    generation: 2,
+    full: true,
+    payload: {
+      reachable: true,
+      fetchedAt: "2026-12-21T10:01:00Z",
+      activeTournament: { gameNo: 7 },
+      tables: [active],
+    },
+  });
+  assert.equal(staleFull.feed.activeTournament?.gameNo, 8);
+  assert.deepEqual(staleFull.feed.tables, []);
+  assert.equal(staleFull.syncSchedule, false);
+});
+
 test("unreachable polls retain last good data without declaring the match over", () => {
   const failed = poll(initialFeedState(initial), 1, { reachable: false, tables: [], activeTournament: null });
   assert.deepEqual(failed.feed, { ...initial, reachable: false });
@@ -127,14 +148,26 @@ test("an unpublished result has no win, draw or loss label", () => {
 test("each set carries a blank final turn forward without counting an extra turn", () => {
   const turns = [
     { players: [{ addScore: 2, sumScore: 2 }, { addScore: 4, sumScore: 4 }] },
-    { players: [{ addScore: 3, sumScore: 5 }] },
+    { players: [{ addScore: 3, sumScore: 5 }, { addScore: 0, sumScore: 0 }] },
   ];
-  assert.deepEqual(setProgress(turns, 1), {
-    values: [4, 4], runs: [4, 0], score: 4, highRun: 4, average: 4,
-  });
-  assert.deepEqual(setProgress(turns, 0), {
-    values: [2, 5], runs: [2, 3], score: 5, highRun: 3, average: 2.5,
-  });
+  const side1 = setProgress(turns, 1);
+  assert.deepEqual(side1.values, [4, 4]);
+  assert.deepEqual(side1.runs, [4, 0]);
+  assert.deepEqual(side1.cells, [{ addScore: 4, sumScore: 4 }, null]);
+  assert.equal(side1.turns, 1);
+  assert.equal(side1.scoring, 1);
+  assert.equal(side1.pct, 100);
+  assert.equal(side1.score, 4);
+  assert.equal(side1.highRun, 4);
+  assert.equal(side1.average, 4);
+
+  const side0 = setProgress(turns, 0);
+  assert.deepEqual(side0.values, [2, 5]);
+  assert.deepEqual(side0.runs, [2, 3]);
+  assert.equal(side0.turns, 2);
+  assert.equal(side0.score, 5);
+  assert.equal(side0.highRun, 3);
+  assert.equal(side0.average, 2.5);
   assert.equal(setProgress([{ players: [{ addScore: 1, sumScore: 1 }] }], 0).score, 1);
 });
 

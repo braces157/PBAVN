@@ -55,15 +55,15 @@ export function parseSearchRows(html: string | null): SearchedMatch[] {
       .find((value) => TIMESTAMP.test(value));
     const scheduledAt = stamp ?? null;
 
-    const { sides, isPointsFormat } = resultSides(block);
-    if (!sides.length) continue;
+    const { sides, isPointsFormat, incomplete } = resultSides(block);
+    if (incomplete || sides.length < 2) continue;
 
     matches.push({
       pstCode,
       matchNo: matchNo || "—",
       round,
       scheduledAt,
-      ...(isPointsFormat ? { isPointsFormat: true } : {}),
+      isPointsFormat,
       sides,
     });
   }

@@ -4,21 +4,42 @@ import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
 export function setProgress(innings: UmbInningTurn[], side: number) {
   const values: number[] = [];
   const runs: number[] = [];
+  const cells: Array<{ addScore: number; sumScore: number } | null> = [];
   let score = 0;
   let turns = 0;
+  let scoring = 0;
+  let fivePlus = 0;
   let highRun = 0;
   for (const inning of innings) {
     const slot = inning.players[side];
     // SOOP can omit the last reply or encode an empty slot as two zeros.
-    if (slot && !(score > 0 && slot.sumScore === 0 && slot.addScore === 0)) {
+    const valid = Boolean(slot && !(score > 0 && slot.sumScore === 0 && slot.addScore === 0));
+    if (valid && slot) {
       turns++;
+      if (slot.addScore > 0) scoring++;
+      if (slot.addScore >= 5) fivePlus++;
       score = slot.sumScore;
       highRun = Math.max(highRun, slot.addScore);
+      cells.push({ addScore: slot.addScore, sumScore: slot.sumScore });
+    } else {
+      cells.push(null);
     }
     values.push(score);
-    runs.push(slot?.addScore ?? 0);
+    runs.push(valid && slot ? slot.addScore : 0);
   }
-  return { values, runs, score, highRun, average: turns ? score / turns : null };
+  const pct = turns > 0 ? Math.round((scoring / turns) * 100) : 0;
+  return {
+    values,
+    runs,
+    cells,
+    turns,
+    scoring,
+    fivePlus,
+    pct,
+    score,
+    highRun,
+    average: turns ? score / turns : null,
+  };
 }
 
 export const BALL_DOTS = [

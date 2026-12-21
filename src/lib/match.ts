@@ -225,6 +225,30 @@ export function summariseMatch(analysed: AnalysedSet[]): MatchSummary {
   };
 }
 
+export function matchWinnerSide(summary: MatchSummary): number | null {
+  if (summary.shootoutWinner !== null) return summary.shootoutWinner;
+  if (summary.setsWon.length < 2) return null;
+  const maxWon = Math.max(...summary.setsWon);
+  if (maxWon <= 0) return null;
+  const leaders = summary.setsWon
+    .map((won, index) => (won === maxWon ? index : -1))
+    .filter((index) => index >= 0);
+  return leaders.length === 1 ? leaders[0] : null;
+}
+
+export function matchScoreLabel(
+  analysed: AnalysedSet[],
+  summary: MatchSummary = summariseMatch(analysed),
+): string {
+  if (isSingleGamePointsMatch(analysed)) {
+    return `${summary.totalPoints.join("–")} pts`;
+  }
+  const base = summary.setsWon.join("–");
+  if (summary.shootoutWinner === null) return base;
+  const winnerName = analysed[0]?.sides[summary.shootoutWinner]?.name?.trim();
+  return winnerName ? `${base} SO, ${winnerName}` : `${base} SO`;
+}
+
 /**
  * Cumulative score after each inning, for a progression chart. Sides are padded
  * to the longer one with their final score so both lines span the full width.

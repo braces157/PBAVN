@@ -1,4 +1,11 @@
-import { groupHistory, isShootoutMatch, parseResultFilter, type ResultFilter } from "./history-model";
+import { playerResult } from "@/lib/match";
+import {
+  groupHistory,
+  isShootoutMatch,
+  parseResultFilter,
+  summarizeHistoryRecord,
+  type ResultFilter,
+} from "./history-model";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -97,12 +104,10 @@ async function HistorySection({
   const allMatches = history.matches.filter((m) => m.sides.some((side) => side.memCode === memCode));
   const everyTourFailed = history.toursSearched > 0 && history.toursFailed === history.toursSearched;
 
-  const totalWins = allMatches.filter((m) => m.sides.find((s) => s.memCode === memCode)?.won).length;
-  const totalLosses = allMatches.length - totalWins;
+  const { wins: totalWins, losses: totalLosses, winRate } = summarizeHistoryRecord(allMatches, memCode);
   const totalShootouts = allMatches.filter((m) => isShootoutMatch(m, memCode)).length;
 
   const { groups, visibleCount, allGroupsCount } = groupHistory(allMatches, memCode, resultFilter);
-  const winRate = allMatches.length > 0 ? (totalWins / allMatches.length) * 100 : 0;
   const avgs = allMatches
     .map((m) => m.sides.find((s) => s.memCode === memCode)?.average)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
@@ -111,7 +116,7 @@ async function HistorySection({
     const hr = m.sides.find((s) => s.memCode === memCode)?.highRun ?? 0;
     return hr > best ? hr : best;
   }, 0);
-  const recentForm = allMatches.slice(0, 5);
+  const recentForm = allMatches.filter((m) => playerResult(m, memCode) !== null).slice(0, 5);
 
   return (
     <>
@@ -242,10 +247,7 @@ async function HistorySection({
                   </tr>
                 </thead>
                 {groups.map((group) => {
-                  const groupWins = group.matches.filter(
-                    (m) => m.sides.find((s) => s.memCode === memCode)?.won,
-                  ).length;
-                  const groupLosses = group.matches.length - groupWins;
+                  const { wins: groupWins, losses: groupLosses } = summarizeHistoryRecord(group.matches, memCode);
                   const { stage } = group;
                   const tourDate = group.startDate ? fmtDate(group.startDate) : "";
 
@@ -291,6 +293,7 @@ async function HistorySection({
                         const opponent = match.sides.find((side) => side.memCode !== memCode);
                         if (!own) return null;
                         const href = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
+                        const outcome = playerResult(match, memCode);
                         const isShootout = isShootoutMatch(match, memCode);
 
                         return (
@@ -315,12 +318,14 @@ async function HistorySection({
                               <span
                                 className={cn(
                                   "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
-                                  own.won
+                                  outcome === "win"
                                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+                                    : outcome === "loss"
+                                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                      : "bg-secondary text-muted-foreground",
                                 )}
                               >
-                                {own.won ? "W" : "L"}
+                                {outcome === "win" ? "W" : outcome === "loss" ? "L" : "—"}
                               </span>
                             </td>
                             <td className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">

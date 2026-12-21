@@ -25,6 +25,11 @@ export function reconcileFeed(state: ReturnType<typeof initialFeedState>, action
   if (payload.reachable === false) {
     return initialFeedState({ ...previous, reachable: false }, generation);
   }
+  const incomingAt = payload.fetchedAt ? Date.parse(payload.fetchedAt) : Number.NaN;
+  const previousAt = previous.fetchedAt ? Date.parse(previous.fetchedAt) : Number.NaN;
+  if (Number.isFinite(incomingAt) && Number.isFinite(previousAt) && incomingAt < previousAt) {
+    return { ...state, generation, syncSchedule: false };
+  }
 
   const activeTournament = payload.activeTournament === undefined
     ? previous.activeTournament : payload.activeTournament;

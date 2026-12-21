@@ -1,3 +1,4 @@
+import { playerResult } from "../../../../lib/match.ts";
 import type { TourMatch } from "@/lib/pba/match-search";
 
 export type ResultFilter = "all" | "win" | "loss" | "so";
@@ -8,6 +9,7 @@ export function parseResultFilter(raw: string | undefined): ResultFilter {
 }
 
 export function isShootoutMatch(match: TourMatch, memCode: string): boolean {
+  if (match.isPointsFormat) return false;
   const own = match.sides.find((s) => s.memCode === memCode);
   const opp = match.sides.find((s) => s.memCode !== memCode);
   return (
@@ -20,10 +22,22 @@ export function isShootoutMatch(match: TourMatch, memCode: string): boolean {
   );
 }
 
+export function summarizeHistoryRecord(matches: TourMatch[], memCode: string) {
+  let wins = 0;
+  let losses = 0;
+  for (const match of matches) {
+    const outcome = playerResult(match, memCode);
+    if (outcome === "win") wins += 1;
+    else if (outcome === "loss") losses += 1;
+  }
+  const decided = wins + losses;
+  return { wins, losses, decided, winRate: decided > 0 ? (wins / decided) * 100 : 0 };
+}
+
 function furthestStageLabel(tour: TourMatch[], memCode: string) {
   const final = tour.find((match) => /^final$/i.test(match.round.trim()));
   if (final) {
-    const isChampion = Boolean(final.sides.find((side) => side.memCode === memCode)?.won);
+    const isChampion = playerResult(final, memCode) === "win";
     return { label: isChampion ? "Champion" : "Runner-up", isChampion };
   }
   if (tour.some((match) => /semi/i.test(match.round))) return { label: "Semi-final", isChampion: false };
@@ -47,8 +61,7 @@ export function groupHistory(allMatches: TourMatch[], memCode: string, resultFil
     const matches = tour.filter((match) => {
       if (resultFilter === "all") return true;
       if (resultFilter === "so") return isShootoutMatch(match, memCode);
-      const won = match.sides.find((side) => side.memCode === memCode)?.won;
-      return resultFilter === "win" ? won : !won;
+      return playerResult(match, memCode) === resultFilter;
     });
     visibleCount += matches.length;
     return { code, title: tour[0].tourTitle, startDate: tour[0].tourStartDate ?? "", stage, matches };

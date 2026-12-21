@@ -1,22 +1,9 @@
 import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
-import { playerComparison, compareStat } from "@/components/domain/umb/umb-match-presentation";
-
-function summarizeInnings(innings: UmbInningTurn[], playerIdx: number) {
-  let turns = 0;
-  let scoring = 0;
-  let fivePlus = 0;
-  let best = 0;
-  for (const row of innings) {
-    const slot = row.players[playerIdx];
-    if (!slot) continue;
-    turns += 1;
-    if (slot.addScore > 0) scoring += 1;
-    if (slot.addScore >= 5) fivePlus += 1;
-    if (slot.addScore > best) best = slot.addScore;
-  }
-  const pct = turns > 0 ? Math.round((scoring / turns) * 100) : 0;
-  return { turns, scoring, fivePlus, best, pct };
-}
+import {
+  compareStat,
+  playerComparison,
+  setProgress,
+} from "@/components/domain/umb/umb-match-presentation";
 
 export function mergeMatchPlayer(
   base: UmbMatchPlayer,
@@ -37,11 +24,11 @@ export function mergeMatchPlayer(
 }
 
 export function officialComparison(p1: UmbMatchPlayer, p2: UmbMatchPlayer, innings: UmbInningTurn[]) {
-  const first = summarizeInnings(innings, 0);
-  const second = summarizeInnings(innings, 1);
+  const first = setProgress(innings, 0);
+  const second = setProgress(innings, 1);
   const rows = playerComparison(
-    { ...p1, innings: p1.innings || first.turns, highRun1: p1.highRun1 || first.best },
-    { ...p2, innings: p2.innings || second.turns, highRun1: p2.highRun1 || second.best },
+    { ...p1, innings: p1.innings || first.turns, highRun1: p1.highRun1 || first.highRun },
+    { ...p2, innings: p2.innings || second.turns, highRun1: p2.highRun1 || second.highRun },
   );
   if (innings.length) {
     const scoring = (s: typeof first) => s.pct + "% (" + s.scoring + "/" + s.turns + ")";

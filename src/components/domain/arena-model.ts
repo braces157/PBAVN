@@ -50,7 +50,7 @@ export function stillUpcoming(items: LiveArenaUpcomingItem[], seen: SeenMatch[])
 
 export function upcomingQueue(matches: UpcomingLite[], today: string, seen: SeenMatch[]) {
   const items = matches
-    .filter(m => m.day === "today" && m.iso === today && m.sides.length >= 2)
+    .filter(m => m.state !== "live" && m.day === "today" && m.iso === today && m.sides.length >= 2)
     .map((m, index) => ({
       key: `${m.href}:${index}`,
       clock: m.clock,

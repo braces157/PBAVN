@@ -82,8 +82,8 @@ export function UmbInningTable({
 
         <tbody className="font-mono tabular-nums">
           {innings.map((turn, idx) => {
-            const p0 = turn.players[0];
-            const p1 = turn.players[1];
+            const p0 = firstSet.cells[idx];
+            const p1 = secondSet.cells[idx];
             const r0 = p0?.addScore ?? 0;
             const r1 = p1?.addScore ?? 0;
             const blank = r0 === 0 && r1 === 0;
