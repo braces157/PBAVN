@@ -1199,6 +1199,36 @@ await checkAsync("a catalog alone cannot replace live results or extend their gr
   assert.deepEqual((await service.getUmbLiveFeed(pollOptions)).streams, []);
 });
 
+await checkAsync("failed and malformed rankings never persist as a healthy empty edition", async () => {
+  persisted.clear();
+  for (const payload of [null, "<html><h2>Edition unavailable</h2>Bad gateway</html>"]) {
+    respond = () => payload;
+    const data = await service.getUmbRankings();
+    assert.equal(data.reachable, false);
+    assert.deepEqual(data.rows, []);
+    assert.equal(persisted.size, 0);
+  }
+  respond = () => rankingHtml;
+  const good = await service.getUmbRankings();
+  assert.equal(good.rows.length, 20);
+  assert.equal(good.reachable, true);
+  assert.equal(persisted.size, 1);
+  persisted.clear();
+  respond = () => "<html>Bad gateway</html>";
+  now += 3600001;
+  assert.deepEqual((await service.getUmbRankings()).rows, good.rows);
+  await settle();
+  const degraded = await service.getUmbRankings();
+  assert.equal(degraded.reachable, false);
+  assert.deepEqual(degraded.rows, good.rows);
+  await settle();
+  assert.equal(persisted.size, 0);
+  now += 86400000;
+  const expired = await service.getUmbRankings();
+  assert.equal(expired.reachable, false);
+  assert.deepEqual(expired.rows, []);
+});
+
 Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

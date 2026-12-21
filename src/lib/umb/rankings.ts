@@ -19,7 +19,6 @@ interface ParsedRankingsCache {
 
 let rankingsCache: ParsedRankingsCache | null = null;
 let rankingsInFlight: Promise<UmbRankingsData> | null = null;
-let rankingsRefreshInFlight: Promise<void> | null = null;
 
 function indexRankingRows(rows: UmbRankingRow[]): {
   byLatinKey: Map<string, UmbRankingRow[]>;
@@ -83,7 +82,7 @@ async function fetchAndEnrichRankingsUpstream(): Promise<UmbRankingsData> {
   // Raw HTML is ~1.77 MB (close to Next.js 2 MB Data Cache limit), so keep raw fetch
   // non-persistent and cache only the compact ~396 KB parsed+enriched payload below.
   const html = await fetchUmbText(`${UMB_ORIGIN}/ranking`, {
-    revalidate: RANKINGS_TTL_SEC,
+    revalidate: 0,
     timeoutMs: 12_000,
     persistent: false,
   });
@@ -92,6 +91,7 @@ async function fetchAndEnrichRankingsUpstream(): Promise<UmbRankingsData> {
   }
 
   const parsed = parseUmbRankings(html);
+  if (!parsed.rows.length || !parsed.editionLabel) throw new Error("UMB_RANKINGS_INVALID");
   const enrichedRows: UmbRankingRow[] = parsed.rows.map((row) => {
     const indexed = findUmbPlayerInIndex({
       nameEn: row.name,
@@ -115,13 +115,21 @@ async function fetchAndEnrichRankingsUpstream(): Promise<UmbRankingsData> {
 async function loadPersistentRankings(): Promise<UmbRankingsData> {
   try {
     const { value, fetchedAt } = await runWithPersistentCache(
-      ["umb-rankings-enriched-v1"],
+      ["umb-rankings-enriched-v2"],
       RANKINGS_TTL_SEC,
       fetchAndEnrichRankingsUpstream,
     );
+    if (!value.reachable || !value.rows.length || !value.editionLabel ||
+        !Number.isFinite(fetchedAt) || fetchedAt + RANKINGS_STALE_MS <= Date.now()) {
+      const data = await fetchAndEnrichRankingsUpstream();
+      return storeRankingsCache(data, Date.now());
+    }
     return storeRankingsCache(value, fetchedAt);
   } catch {
-    if (rankingsCache) return rankingsCache.data;
+    if (rankingsCache && Date.now() < rankingsCache.staleUntil) {
+      rankingsCache.data = { ...rankingsCache.data, reachable: false };
+      return rankingsCache.data;
+    }
     return { reachable: false, editionLabel: "", pdfUrl: null, rows: [] };
   }
 }
@@ -131,29 +139,17 @@ export async function getUmbRankings(): Promise<UmbRankingsData> {
     return { reachable: false, editionLabel: "", pdfUrl: null, rows: [] };
   }
 
-  if (rankingsCache) {
-    const now = Date.now();
-    if (now < rankingsCache.freshUntil) {
-      return rankingsCache.data;
-    }
-    if (now < rankingsCache.staleUntil) {
-      if (!rankingsRefreshInFlight) {
-        rankingsRefreshInFlight = loadPersistentRankings()
-          .then(() => undefined)
-          .catch(() => undefined)
-          .finally(() => {
-            rankingsRefreshInFlight = null;
-          });
-        keepAlive(rankingsRefreshInFlight);
-      }
-      return rankingsCache.data;
-    }
-  }
+  const now = Date.now();
+  if (rankingsCache && now < rankingsCache.freshUntil) return rankingsCache.data;
 
   if (!rankingsInFlight) {
     rankingsInFlight = loadPersistentRankings().finally(() => {
       rankingsInFlight = null;
     });
+  }
+  if (rankingsCache && now < rankingsCache.staleUntil) {
+    keepAlive(rankingsInFlight);
+    return rankingsCache.data;
   }
   return rankingsInFlight;
 }
