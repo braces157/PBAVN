@@ -50,7 +50,10 @@ const srcFiles = walk(join(root, "src"), (p) => /\.(ts|tsx)$/.test(p));
 const scriptFiles = walk(join(root, "scripts"), (p) => /\.(mjs|js|ts)$/.test(p));
 const componentFiles = walk(join(root, "src", "components"), (p) => /\.(ts|tsx)$/.test(p));
 const uiFiles = walk(join(root, "src", "components", "ui"), (p) => /\.(ts|tsx)$/.test(p));
-const parseFiles = walk(join(root, "src", "lib", "pba"), (p) => /-parse\.ts$/.test(p));
+const parseFiles = [
+  ...walk(join(root, "src", "lib", "pba"), (p) => /-parse\.ts$/.test(p)),
+  ...walk(join(root, "src", "lib", "umb"), (p) => /-parse\.ts$/.test(p)),
+];
 
 function isClientFile(source) {
   return /^\s*["']use client["']\s*;?/m.test(source.slice(0, 200));
@@ -63,12 +66,16 @@ function stripComments(source) {
 }
 
 // 1. Pure parser boundary: *-parse.ts modules must have zero transport/Next/Node runtime imports.
-check("pure *-parse.ts modules have zero transport, Next, or Node runtime imports", () => {
-  assert.ok(parseFiles.length >= 6, `expected >=6 parser modules, got ${parseFiles.length}`);
+check("pure *-parse.ts modules (PBA & UMB) have zero transport, Next, or Node runtime imports", () => {
+  assert.ok(parseFiles.length >= 9, `expected >=9 parser modules, got ${parseFiles.length}`);
   const violations = [];
   for (const file of parseFiles) {
     const src = stripComments(readFileSync(file, "utf8"));
-    const imports = [...src.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm)];
+    const imports = [
+      ...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm),
+      ...src.matchAll(/^\s*import\s+["']([^"']+)["']/gm),
+      ...src.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g),
+    ];
     for (const [, specifier] of imports) {
       const allowed = specifier.endsWith("-parse") || specifier.endsWith("-parse.ts");
       if (!allowed) {
@@ -101,14 +108,15 @@ check("src/lib/pba/http.ts pins rejectUnauthorized: true and restricts plain HTT
   assert.match(httpSrc, /parsed\.protocol\s*===\s*["']http:["']\s*&&\s*host\s*===\s*["']team\.pbatour\.org["']/);
 });
 
-// 4. No CORS / server-only upstream: client modules must never fetch() pbatour.org directly.
-check("client components never fetch() pbatour.org directly", () => {
+// 4. No CORS / server-only upstream: client modules must never fetch() upstream hosts directly.
+check("client modules never fetch() PBA or UMB upstream hosts directly", () => {
   const violations = [];
+  const upstreamHost = /fetch\s*\([^)]*(?:pbatour\.org|cuesco\.net|cueuny\.com|sooplive\.com|sooplive\.co\.kr|umb-carom\.org)/i;
   for (const file of srcFiles) {
     const raw = readFileSync(file, "utf8");
     if (!isClientFile(raw)) continue;
     const src = stripComments(raw);
-    if (/fetch\s*\([^)]*pbatour\.org/i.test(src)) {
+    if (upstreamHost.test(src)) {
       violations.push(rel(file));
     }
   }
@@ -158,15 +166,19 @@ check("src/components/** never accesses raw Korean upstream property keys", () =
   assert.deepEqual(violations, [], `Korean key access in components: ${violations.join(", ")}`);
 });
 
-// 7. Client components never import server transport/service modules from @/lib/pba/.
-check("client components never import server upstream modules from @/lib/pba/*", () => {
-  const forbidden = /^@\/lib\/pba\/(http|api|service|live|bracket|scoreboard|matches-on-day|match-search|team-matches|failures|certs)$/;
+// 7. Client modules never import server transport/service/DB modules.
+check("client modules never import server upstream or DB modules", () => {
+  const forbidden =
+    /^@\/lib\/(?:neon|feed-cache|replay-store|pba\/(?:http|api|service|live|bracket|scoreboard|matches-on-day|match-search|team-matches|failures|certs|directory|player-store|sports-sync|text-cache|binary-cache|response-codec|seasons|team-service|player-history|circuit-ranks|live-tour|live-team|live-assembly|day-team|day-bracket|day-cache)|umb\/(?:http|service|transport|response-cache|catalog|matches|cuesco|live|schedule|rankings|players|presence|data\/))(?:\.ts|\.json)?$/;
   const violations = [];
-  for (const file of componentFiles) {
+  for (const file of srcFiles) {
     const raw = readFileSync(file, "utf8");
     if (!isClientFile(raw)) continue;
     const src = stripComments(raw);
-    const imports = [...src.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm)];
+    const imports = [
+      ...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm),
+      ...src.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g),
+    ];
     for (const [, specifier] of imports) {
       if (forbidden.test(specifier)) {
         violations.push(`${rel(file)} imports "${specifier}"`);
@@ -176,12 +188,12 @@ check("client components never import server upstream modules from @/lib/pba/*",
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 8. UI primitives stay domain-free: src/components/ui/** never imports @/lib/pba/*.
-check("src/components/ui/** primitives never import @/lib/pba/*", () => {
+// 8. UI primitives stay domain-free: src/components/ui/** never imports @/lib/pba/* or @/lib/umb/*.
+check("src/components/ui/** primitives never import @/lib/pba/* or @/lib/umb/*", () => {
   const violations = [];
   for (const file of uiFiles) {
     const src = stripComments(readFileSync(file, "utf8"));
-    if (/from\s+["']@\/lib\/pba\//.test(src)) {
+    if (/from\s+["']@\/lib\/(?:pba|umb)\//.test(src)) {
       violations.push(rel(file));
     }
   }
@@ -205,19 +217,22 @@ check("all UI images route through SafeImage (zero raw <img> tags outside safe-i
 check("DataTable keeps 'use client' and serializable CellValue without function props", () => {
   const dt = read("src/components/ui/data-table.tsx");
   assert.ok(isClientFile(dt), "data-table.tsx must be a client component");
-  const cellBlock = dt.match(/export type CellValue =([\s\S]*?);/);
+  const cellBlock = dt.match(/export type CellValue\s*=([\s\S]*?)(?=\nexport\s+(?:interface|type|function|const)\b)/);
   assert.ok(cellBlock, "CellValue type not found");
+  assert.ok(cellBlock[1].includes('kind: "link"'), "CellValue extraction was truncated");
   assert.equal(/=>|\bFunction\b/.test(cellBlock[1]), false, "CellValue must not carry function props");
 });
 
 // 11. Design tokens parity & accessibility rules in globals.css.
 check("globals.css keeps light, dark, and prefers-color-scheme:dark CSS token parity + reduced-motion + focus-visible", () => {
   const css = read("src/app/globals.css");
-  const extractThemeVars = (block) =>
-    [...block.matchAll(/(--[a-z0-9-]+)\s*:/gi)]
-      .map((m) => m[1])
-      .filter((name) => !name.startsWith("--radius-"))
-      .sort();
+  const extractThemeMap = (block) => {
+    const entries = [...block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)]
+      .filter((m) => !m[1].startsWith("--radius-"))
+      .map((m) => [m[1], m[2].replace(/\s+/g, " ").trim()]);
+    entries.sort((a, b) => a[0].localeCompare(b[0]));
+    return entries;
+  };
 
   const lightMatch = css.match(/:root,\s*\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
   const darkMatch = css.match(/\n\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/);
@@ -227,12 +242,20 @@ check("globals.css keeps light, dark, and prefers-color-scheme:dark CSS token pa
   assert.ok(darkMatch, "dark token block missing");
   assert.ok(mediaMatch, "prefers-color-scheme: dark token block missing");
 
-  const lightVars = extractThemeVars(lightMatch[1]);
-  const darkVars = extractThemeVars(darkMatch[1]);
-  const mediaVars = extractThemeVars(mediaMatch[1]);
+  const lightEntries = extractThemeMap(lightMatch[1]);
+  const darkEntries = extractThemeMap(darkMatch[1]);
+  const mediaEntries = extractThemeMap(mediaMatch[1]);
 
-  assert.deepEqual(darkVars, lightVars, "dark theme token keys drift from light theme");
-  assert.deepEqual(mediaVars, darkVars, "prefers-color-scheme: dark token keys drift from [data-theme=dark]");
+  assert.deepEqual(
+    darkEntries.map(([k]) => k),
+    lightEntries.map(([k]) => k),
+    "dark theme token keys drift from light theme",
+  );
+  assert.deepEqual(
+    mediaEntries,
+    darkEntries,
+    "prefers-color-scheme: dark token values drift from [data-theme=dark]",
+  );
   assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(css, /:focus-visible\s*\{/);
 });
@@ -313,10 +336,70 @@ check("tracked markdown files contain no stale package or TLS-bypass claims", ()
   assert.deepEqual(violations, [], violations.join("; "));
 });
 
-// 16. Compiler lint guard: tsconfig.lint.json enforces noUnusedLocals (catches dead variables).
-check("tsconfig.lint.json enforces noUnusedLocals: true", () => {
+// 16. Compiler lint guard: tsconfig.lint.json enforces unused locals/params and switch fallthrough.
+check("tsconfig.lint.json enforces noUnusedLocals, noUnusedParameters, and noFallthroughCasesInSwitch", () => {
   const lintCfg = JSON.parse(read("tsconfig.lint.json"));
   assert.equal(lintCfg.compilerOptions?.noUnusedLocals, true);
+  assert.equal(lintCfg.compilerOptions?.noUnusedParameters, true);
+  assert.equal(lintCfg.compilerOptions?.noFallthroughCasesInSwitch, true);
+});
+
+// 17. UMB transport security contract in src/lib/umb/ (http.ts or transport.ts).
+check("UMB transport pins rejectUnauthorized: true and explicit upstream host allowlist", () => {
+  const umbTransportFiles = ["src/lib/umb/http.ts", "src/lib/umb/transport.ts"]
+    .filter((p) => {
+      try {
+        statSync(join(root, p));
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .map((p) => read(p))
+    .join("\n");
+  assert.match(umbTransportFiles, /rejectUnauthorized:\s*true/);
+  assert.match(umbTransportFiles, /www\.umb-carom\.org/);
+  assert.match(umbTransportFiles, /billiards\.sooplive\.com/);
+  assert.match(umbTransportFiles, /umb\.cuesco\.net/);
+  assert.match(umbTransportFiles, /score\.cuesco\.net/);
+  assert.match(umbTransportFiles, /umbeu\.cueuny\.com/);
+  assert.match(umbTransportFiles, /UMB_UPSTREAM_CREDENTIALS_DISALLOWED/);
+});
+
+// 18. Next.js overview rewrite destinations map to real App Router pages.
+check("every overview rewrite destination in next.config.ts maps to an existing page.tsx", () => {
+  const nextCfg = read("next.config.ts");
+  const expectedDestinations = [
+    "players/[memCode]/overview",
+    "players/[memCode]/matches/overview",
+    "matches/[pstCode]/overview",
+    "umb/matches/[matchNo]/overview",
+    "teams/overview",
+    "teams/players/overview",
+    "teams/matches/overview",
+    "compare/overview",
+    "records/overview",
+    "tournaments/overview",
+    "news/overview",
+    "schedule/[seq]/overview",
+    "teams/[code]/overview",
+    "teams/matches/[gameNo]/overview/[year]/[roundCode]",
+    "schedule/overview",
+    "players/overview",
+    "players/overview/[league]",
+    "rankings/overview",
+    "rankings/overview/[league]",
+  ];
+  assert.match(nextCfg, /async rewrites\s*\(\)/);
+  const missing = expectedDestinations.filter((route) => {
+    try {
+      statSync(join(root, "src", "app", ...route.split("/"), "page.tsx"));
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  assert.deepEqual(missing, [], `missing overview route pages: ${missing.join(", ")}`);
 });
 
 console.log(`\n${passed}/${passed + failures.length} architecture checks passed`);

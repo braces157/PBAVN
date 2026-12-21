@@ -576,7 +576,7 @@ export function ProgressionChart({
             {/* Highlighted vertical step & per-shot pips on inspected inning */}
             {inspected !== null &&
               inspectedDetails &&
-              series.map((line, index) => {
+              series.map((_line, index) => {
                 const detail = inspectedDetails[index];
                 if (detail.run <= 0 || detail.val <= detail.prev) return null;
                 const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
