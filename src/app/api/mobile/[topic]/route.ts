@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasSafeQueryShape, isValidMemCode, isValidPstCode, isValidSeqId } from "@/lib/security";
 import { trackFailures, getRequestFailures } from "@/lib/pba/failures";
 import { rankings, records } from "@/lib/mobile/standings";
 import { athlete, comparison, worldPlayer } from "@/lib/mobile/athletes";
@@ -17,9 +18,16 @@ const pages = new Map<string, (q: Params) => Promise<Page>>([
   ["athlete",athlete], ["world-player",worldPlayer], ["compare",comparison],
   ["news",news], ["article",article], ["about",about],
 ]);
-const ids: Record<string, RegExp> = {
-  athlete:/^M\d{1,12}$/, event:/^tour\d{6,22}$/, article:/^[A-Za-z0-9_-]{1,60}$/,
-  score:/^\d{1,12}$/, fixture:/^\d{1,12}$/, "world-score":/^\d{1,10}$/, "world-event":/^\d{1,10}$/, "world-player":/^\d{1,10}$/,
+const isUmbId = (id: string) => /^\d{1,10}$/.test(id) && Number(id) > 0;
+const ids: Record<string, (id: string) => boolean> = {
+  athlete: isValidMemCode,
+  event: (id) => /^tour\d{6,22}$/.test(id),
+  article: isValidSeqId,
+  score: isValidPstCode,
+  fixture: isValidPstCode,
+  "world-score": isUmbId,
+  "world-event": isUmbId,
+  "world-player": isUmbId,
 };
 
 export async function GET(request: Request, { params }: { params: Promise<{ topic: string }> }) {
@@ -27,11 +35,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ topi
   const load = pages.get(topic);
   if (!load) return NextResponse.json({ error:"Unknown section" },{ status:404 });
   const search = new URL(request.url).searchParams;
+  if (!hasSafeQueryShape(search, { maxEntries: 14, maxKeyLength: 20, maxValueLength: 100 })) {
+    return NextResponse.json({ error: "Invalid query" }, { status: 400 });
+  }
   const q: Params = Object.fromEntries(search);
-  if (search.size > 14 || [...search].some(([k,v]) => k.length > 20 || v.length > 100) ||
-    (ids[topic] && !ids[topic].test(q.id || "")) || (q.game && !/^\d{1,10}$/.test(q.game)) ||
-    (topic === "world-schedule" && q.id && !ids["world-event"].test(q.id)) ||
-    (topic === "compare" && (!ids.athlete.test(q.a || "") || !ids.athlete.test(q.b || "") || q.a === q.b))) {
+  if ((ids[topic] && !ids[topic](q.id ?? "")) ||
+    (q.game !== undefined && !isUmbId(q.game)) ||
+    (topic === "world-schedule" && q.id !== undefined && !isUmbId(q.id)) ||
+    (topic === "compare" && (!isValidMemCode(q.a) || !isValidMemCode(q.b) || q.a === q.b))) {
     return NextResponse.json({ error:"Invalid selection" },{ status:400 });
   }
   return trackFailures(async () => {

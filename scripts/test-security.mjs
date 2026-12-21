@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { compileFunction } from "node:vm";
+import ts from "typescript";
+import * as security from "../src/lib/security.ts";
+import * as failures from "../src/lib/pba/failures.ts";
 import { sanitizeCmsHtml } from "../src/lib/sanitize.ts";
 import { eventArtUrl } from "../src/lib/event-art.ts";
 import {
@@ -276,6 +281,140 @@ check("createConcurrencyGate caps parallel renders and releases idempotently", (
   r2();
   r3();
   assert.equal(gate.activeCount(), 0);
+});
+
+// Execute the real handlers and colocated helpers without a Next server or network.
+// Each test gets fresh module caches. Unstubbed upstream imports fail immediately.
+function loadRoute(path, mocks, globals = {}) {
+  const imports = {
+    "next/server": { NextResponse: Response },
+    "@/lib/security": security,
+    "@/lib/pba/failures": failures,
+    ...mocks,
+  };
+  const modules = new Map();
+  function load(url) {
+    if (modules.has(url.href)) return modules.get(url.href);
+    const exports = {};
+    modules.set(url.href, exports);
+    const { outputText } = ts.transpileModule(readFileSync(url, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    });
+    function require(id) {
+      if (Object.hasOwn(imports, id)) return imports[id];
+      assert.ok(id.startsWith("./"), "Missing stub for " + id);
+      return load(new URL(id + ".ts", url));
+    }
+    compileFunction(outputText, ["exports", "require", ...Object.keys(globals)], {
+      filename: url.pathname,
+    })(exports, require, ...Object.values(globals));
+    return exports;
+  }
+  return load(new URL("../src/app/api/" + path + "/route.ts", import.meta.url)).GET;
+}
+
+async function routeCheck(name, fn) {
+  resetFreshBypassCooldowns();
+  await fn();
+  passed += 1;
+  console.log("PASS  " + name);
+}
+
+const request = (query = "", headers) => new Request("https://test.invalid/?" + query, { headers });
+const context = (params) => ({ params: Promise.resolve(params) });
+const cache = (response) => response.headers.get("cache-control");
+
+await routeCheck("live detail rejects malformed sets and never caches failed reads", async () => {
+  let reads = 0;
+  let failed = "";
+  const get = loadRoute("live/detail", {
+    "@/lib/pba/scoreboard": {
+      IN_PLAY: 8,
+      async getScorecard() {
+        reads++;
+        if (failed === "card") failures.recordFailure("card");
+        return { sets: [{ setNo: 1, pcgmCode: "7" }, { setNo: 2, pcgmCode: "8" }] };
+      },
+      async getSetInnings() {
+        if (failed === "innings") failures.recordFailure("innings");
+        return { rows: [] };
+      },
+    },
+    "@/lib/match": { analyseSet: () => null, compareTotals: () => [] },
+  });
+  for (const set of ["", "0", "-1", "2x", "100", "1&set=2"]) {
+    assert.equal((await get(request("pstCode=42&set=" + set))).status, 400);
+  }
+  assert.equal(reads, 0);
+  for (failed of ["card", "innings"]) {
+    assert.equal(cache(await get(request("pstCode=42"))), "no-store");
+  }
+  failed = "";
+  const response = await get(request("pstCode=42&set=1"));
+  assert.match(cache(response), /s-maxage=8\b/);
+  assert.equal((await response.json()).displaySetNo, 1);
+  assert.equal(cache(await get(request("pstCode=42&fresh=1"))), "no-store");
+});
+
+await routeCheck("team innings accepts only a single bounded tgCode", async () => {
+  let reads = 0;
+  const get = loadRoute("team-innings", {
+    "@/lib/pba/team-matches": { getBoutInnings: () => { reads++; return { rows: [{}] }; } },
+  });
+  for (const query of ["", "tgCode=1x", "tgCode=1234567890123", "tgCode=1&tgCode=2", "tgCode=1&x=" + "a".repeat(300)]) {
+    assert.equal((await get(request(query))).status, 400);
+  }
+  assert.equal(reads, 0);
+  assert.match(cache(await get(request("tgCode=123456789012"))), /s-maxage=3600\b/);
+});
+
+await routeCheck("replays validate before lookup and match wildcard or weak variant ETags", async () => {
+  let lookups = 0;
+  let reads = 0;
+  const get = loadRoute("replays/[pstCode]", {
+    "@/lib/replay": { vodIndex: () => ({}) },
+    "@/lib/replay-store": {
+      findReplay(code) { lookups++; return code === "42" ? { code, digest: "abc" } : null; },
+      async readReplay() { reads++; return Buffer.from("{}"); },
+    },
+  });
+  for (const pstCode of [" 42", "42x", "../42", "1234567890123"]) {
+    assert.equal((await get(request(), context({ pstCode }))).status, 400);
+  }
+  assert.equal(lookups, 0);
+  const conditional = (tag) => request("compact=1", { "If-None-Match": tag });
+  assert.equal((await get(conditional("*"), context({ pstCode: "7" }))).status, 404);
+  for (const tag of ["*", '"old", W/"abc-compact"']) {
+    const response = await get(conditional(tag), context({ pstCode: "42" }));
+    assert.equal(response.status, 304);
+    assert.equal(response.headers.get("etag"), '"abc-compact"');
+    assert.equal(response.body, null);
+  }
+  assert.equal(reads, 0);
+  assert.equal((await get(conditional('"abc-full"'), context({ pstCode: "42" }))).status, 200);
+  assert.equal(reads, 1);
+});
+
+await routeCheck("mobile validates shared IDs, comparisons, query shape and positive UMB IDs", async () => {
+  const page = async () => ({ sections: [] });
+  const get = loadRoute("mobile/[topic]", Object.fromEntries(
+    ["standings", "athletes", "tournaments", "teams", "score", "media"].map((name) =>
+      ["@/lib/mobile/" + name, new Proxy({}, { get: () => page })]),
+  ));
+  for (const topic of ["world-score", "world-event", "world-player", "world-schedule"]) {
+    for (const id of ["0", "0000", "1x", "12345678901"]) {
+      assert.equal((await get(request("id=" + id), context({ topic }))).status, 400);
+    }
+    assert.equal((await get(request("id=1"), context({ topic }))).status, 200);
+  }
+  for (const [topic, query] of [
+    ["score", "id=42&game=0"], ["athlete", "id=42"], ["article", "id=../x"],
+    ["fixture", "id=abc"], ["compare", "a=M1&b=M1"], ["compare", "a=M1&b=B2"],
+    ["about", "k=" + "a".repeat(101)], ["about", "a=1&".repeat(15)],
+  ]) {
+    assert.equal((await get(request(query), context({ topic }))).status, 400);
+  }
+  assert.equal((await get(request(), context({ topic: "world-schedule" }))).status, 200);
 });
 
 console.log(`\n${passed}/${passed} security & regression checks passed`);
