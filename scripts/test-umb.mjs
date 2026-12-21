@@ -1229,6 +1229,93 @@ await checkAsync("failed and malformed rankings never persist as a healthy empty
   assert.deepEqual(expired.rows, []);
 });
 
+const game = (game_no, game_status) => ({ game_no, game_status, csc_no: 215 });
+const matchList = (game_no, match_no) => [{ game_no, match_no, player_list: [{ player_no: 299 }] }];
+const schedule = gameNo => service.getUmbScheduleData(gameNo, { includeLiveTables: false });
+const archived = gameNo => [...persisted.values()].some(feed =>
+  Array.isArray(feed.value) && feed.value.some(match => match.gameNo === gameNo));
+
+await checkAsync("cold player details cannot archive uncatalogued or playing events", async () => {
+  persisted.clear();
+  now += 3600000;
+  const [active, missing] = service.getUmbPlayerHero(299).recentGameNos;
+  const catalog = Promise.withResolvers();
+  let version = 1;
+  respond = path => {
+    if (path === "/api/games") return catalog.promise;
+    if (path === "/ranking") return rankingHtml;
+    return matchList(Number(path.split("/")[3]), version);
+  };
+  const player = service.getUmbPlayerDetails(299);
+  await settle();
+  catalog.resolve([game(active, "PLAYING")]);
+  assert.ok((await player).upcomingMatches.length);
+  assert.equal(archived(active), false);
+  assert.equal(archived(missing), false);
+  now += 16000;
+  version = 2;
+  for (const id of [active, missing]) {
+    const data = await service.getUmbTournamentMatches(id);
+    assert.equal(data.matches[0].matchNo, 2);
+  }
+});
+
+await checkAsync("only explicit FINISHED events persist, and status transitions force reloads", async () => {
+  const id = 821;
+  let status = "FINISHED";
+  let version = 1;
+  respond = path => path === "/api/games" ? [game(id, status)] : matchList(id, version);
+  const reload = async () => {
+    await service.getUmbTournaments({ fresh: true });
+    return (await schedule(id)).matches[0].matchNo;
+  };
+  assert.equal(await reload(), 1);
+  assert.ok(archived(id));
+  status = "PLAYING";
+  version = 2;
+  assert.equal(await reload(), 2);
+  status = "FINISHED";
+  version = 3;
+  assert.equal(await reload(), 3);
+});
+
+await checkAsync("missing and pending game statuses stay on short cache lifetimes", async () => {
+  for (const [id, status] of [[822, undefined], [823, "READY"]]) {
+    let version = 1;
+    respond = path => path === "/api/games" ? [game(id, status)] : matchList(id, version);
+    await service.getUmbTournaments({ fresh: true });
+    assert.equal((await schedule(id)).matches[0].matchNo, 1);
+    assert.equal(archived(id), false);
+    now += 16000;
+    version = 2;
+    assert.equal((await schedule(id)).matches[0].matchNo, 2);
+  }
+});
+
+await checkAsync("failed match reads degrade schedules and only retain compatible, unexpired results", async () => {
+  const id = 824;
+  let payload = null;
+  respond = path => path === "/api/games" ? [game(id, "PLAYING")] : payload;
+  await service.getUmbTournaments({ fresh: true });
+  const failed = await schedule(id);
+  assert.equal(failed.reachable, false);
+  assert.equal(failed.selectedTournament.gameNo, id);
+  payload = { error: "bad gateway" };
+  assert.equal((await service.getUmbTournamentMatches(id)).reachable, false);
+  payload = matchList(id, 42);
+  assert.equal((await schedule(id)).reachable, true);
+  now += 16000;
+  payload = null;
+  const degraded = await schedule(id);
+  assert.equal(degraded.reachable, false);
+  assert.equal(degraded.matches[0].matchNo, 42);
+  assert.equal((await service.getUmbTournamentMatches(id)).reachable, false);
+  now += 90000;
+  assert.deepEqual((await schedule(id)).matches, []);
+  payload = [];
+  assert.equal((await schedule(id)).reachable, true);
+});
+
 Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

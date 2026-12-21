@@ -88,10 +88,8 @@ async function getRecentUmbMatchesIndex(): Promise<RecentMatchesIndex> {
     const { value: perEvent, fetchedAt } = await runWithPersistentCache(
       ["umb-bridge-v1", JSON.stringify(eventKey)], 900, async () => {
         const results = await Promise.allSettled(selected.map(async tournament => {
-          const matches = await fetchTournamentMatchesParsed(tournament.gameNo, {
-            isFinished: tournament.status.toUpperCase() === "FINISHED",
-          });
-          if (!matches) throw new Error("Incomplete UMB event");
+          const { matches, reachable } = await fetchTournamentMatchesParsed(tournament.gameNo);
+          if (!reachable) throw new Error("Incomplete UMB event");
           return { tournament, matches };
         }));
         const events = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);

@@ -176,15 +176,15 @@ export function parseSoopMatchPlayer(raw: unknown): UmbMatchPlayer {
   };
 }
 
-export function parseSoopMatches(payload: unknown): UmbMatch[] {
-  const rawList = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.match_list)
-      ? payload.match_list
-      : isRecord(payload) && Array.isArray(payload.list)
-        ? payload.list
-        : [];
+export function soopMatchList(payload: unknown): unknown[] | null {
+  if (Array.isArray(payload)) return payload;
+  if (!isRecord(payload)) return null;
+  if (Array.isArray(payload.match_list)) return payload.match_list;
+  return Array.isArray(payload.list) ? payload.list : null;
+}
 
+export function parseSoopMatches(payload: unknown): UmbMatch[] {
+  const rawList = soopMatchList(payload) ?? [];
   const out: UmbMatch[] = [];
   for (const item of rawList) {
     if (!isRecord(item)) continue;

@@ -53,16 +53,13 @@ async function buildUmbScheduleData(
 
   // Run SOOP matches and Cuesco live tables IN PARALLEL when liveTables are requested.
   const [parsedMatches, rawCuesco] = await Promise.all([
-    fetchTournamentMatchesParsed(selectedTournament.gameNo, {
-      isFinished: !isSelectedPlaying,
-    }),
+    fetchTournamentMatchesParsed(selectedTournament.gameNo),
     shouldFetchCuesco
       ? fetchCuescoRawEnrichedTables(selectedTournament.cscNo, 15, false)
       : Promise.resolve<CuescoRawEnrichedResult>({ tables: [], redisByTable: new Map() }),
   ]);
 
-  const matches =
-    parsedMatches !== null ? attachTournamentTitles(parsedMatches, selectedTournament) : [];
+  const matches = attachTournamentTitles(parsedMatches.matches, selectedTournament);
 
   const nowMs = Date.now();
   const reconciledTables = rawCuesco.tables.map((table) =>
@@ -73,7 +70,7 @@ async function buildUmbScheduleData(
     : reconciledTables;
 
   return {
-    reachable: parsedMatches !== null || catalog.reachable,
+    reachable: parsedMatches.reachable,
     activeTournament,
     selectedTournament,
     tournaments: catalog.tournaments,

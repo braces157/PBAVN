@@ -160,7 +160,7 @@ export function parseSoopGames(payload: unknown): UmbTournament[] {
     out.push({
       gameNo,
       cscNo,
-      status: toStr(item.game_status) || "FINISHED",
+      status: toStr(item.game_status) || "UNKNOWN",
       eventCode: toStr(item.event_code),
       titleEn: titleEn || titleKo,
       titleKo: titleKo || titleEn,

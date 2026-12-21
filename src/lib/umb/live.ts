@@ -72,11 +72,8 @@ async function buildUmbLiveFeed(params: {
   // Run SOOP `/game/{id}/matches` and Cuesco `webtables + liveScore + Redis` IN PARALLEL.
   const activeMatchesPromise =
     activeTournament && (includeSchedule || includeCuesco)
-      ? fetchTournamentMatchesParsed(activeTournament.gameNo, {
-          isFinished: false,
-          fresh: freshAll,
-        })
-      : Promise.resolve<UmbMatch[] | null>(null);
+      ? fetchTournamentMatchesParsed(activeTournament.gameNo, freshAll)
+      : Promise.resolve(null);
 
   const rawCuescoPromise =
     activeTournament && includeCuesco && activeTournament.cscNo > 0
@@ -138,7 +135,7 @@ async function buildUmbLiveFeed(params: {
 
   const activeScheduleMatches =
     activeMatchesRaw !== null
-      ? overlayOfficialLive(attachTournamentTitles(activeMatchesRaw, activeTournament))
+      ? overlayOfficialLive(attachTournamentTitles(activeMatchesRaw.matches, activeTournament))
       : [];
 
   const scheduleMatches = includeSchedule
@@ -177,7 +174,7 @@ async function buildUmbLiveFeed(params: {
     catalog.reachable &&
     liveRaw !== null &&
     (!includeSchedule || todayRaw !== null) &&
-    (!activeTournament || (!includeSchedule && !includeCuesco) || activeMatchesRaw !== null);
+    (activeMatchesRaw?.reachable ?? true);
 
   return {
     reachable,

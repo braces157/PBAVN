@@ -113,41 +113,31 @@ export async function getUmbPlayerDetails(playerNo: number): Promise<UmbPlayerDe
   const initialGameNos = [
     ...new Set([...(cachedActive ? [cachedActive.gameNo] : []), ...hero.recentGameNos]),
   ].slice(0, 4);
-  const initialFetchedSet = new Set(initialGameNos);
 
   const [rankings, catalog, initialEvents] = await Promise.all([
     getUmbRankings(),
     getUmbTournaments(),
-    Promise.all(
-      initialGameNos.map(async (gno) => {
-        const cachedTournament = getCachedTournamentSync(gno);
-        // Historical events in `players.json` are FINISHED unless catalog explicitly says PLAYING.
-        const isPlaying = cachedTournament?.status.toUpperCase() === "PLAYING";
-        const matches = await fetchTournamentMatchesParsed(gno, { isFinished: !isPlaying });
-        return { gameNo: gno, matches, fetchedAsFinished: !isPlaying };
-      }),
-    ),
+    Promise.all(initialGameNos.map(async gameNo => ({
+      gameNo,
+      status: getCachedTournamentSync(gameNo)?.status,
+      read: await fetchTournamentMatchesParsed(gameNo),
+    }))),
   ]);
 
-  const tournamentByGameNo = new Map(catalog.tournaments.map((t) => [t.gameNo, t]));
-  const activeTournament =
-    catalog.tournaments.find((t) => t.status.toUpperCase() === "PLAYING") ?? null;
+  const tournamentByGameNo = new Map(catalog.tournaments.map(t => [t.gameNo, t]));
+  const active = catalog.tournaments.find(t => t.status.toUpperCase() === "PLAYING");
+  const gameNos = new Set(initialGameNos);
+  if (active) gameNos.add(active.gameNo);
 
-  // Fetch the active live tournament if it wasn't in `recentGameNos` (or was misclassified as finished on cold boot).
-  const fetchedByGameNo = new Map<number, { matches: UmbMatch[] | null }>();
-  for (const ev of initialEvents) {
-    fetchedByGameNo.set(ev.gameNo, { matches: ev.matches });
-  }
-
-  if (activeTournament) {
-    const existingActive = initialEvents.find((ev) => ev.gameNo === activeTournament.gameNo);
-    if (!initialFetchedSet.has(activeTournament.gameNo) || existingActive?.fetchedAsFinished) {
-      const activeMatches = await fetchTournamentMatchesParsed(activeTournament.gameNo, {
-        isFinished: false,
-      });
-      fetchedByGameNo.set(activeTournament.gameNo, { matches: activeMatches });
-    }
-  }
+  // Reconcile speculative reads against the catalog that arrived in parallel.
+  const events = await Promise.all([...gameNos].map(async gameNo => {
+    const initial = initialEvents.find(event => event.gameNo === gameNo);
+    const status = tournamentByGameNo.get(gameNo)?.status;
+    const read = initial && initial.status === status
+      ? initial.read
+      : await fetchTournamentMatchesParsed(gameNo);
+    return { gameNo, ...read };
+  }));
 
   const rankRow = rankingIndex(rankings).byPlayerNo.get(playerNo) ??
     rankingByName(rankings, hero.nameEn, normalizeCountryToIso2(hero.nationality));
@@ -156,12 +146,9 @@ export async function getUmbPlayerDetails(playerNo: number): Promise<UmbPlayerDe
   const recentRaw: Array<UmbMatch & { tournamentTitle: string }> = [];
   let livePhoto: string | null = hero.photoUrl;
   const appearedGameNos = new Set<number>(hero.recentGameNos);
-  let anyEventOk = false;
 
-  for (const [gameNo, { matches }] of fetchedByGameNo) {
-    if (matches !== null) anyEventOk = true;
-    if (!matches || matches.length === 0) continue;
-
+  for (const { gameNo, matches } of events) {
+    if (!matches.length) continue;
     const tournament = tournamentByGameNo.get(gameNo) ?? null;
     const titled = attachTournamentTitles(matches, tournament);
     for (const m of titled) {
@@ -196,7 +183,7 @@ export async function getUmbPlayerDetails(playerNo: number): Promise<UmbPlayerDe
     .filter((t): t is UmbTournament => Boolean(t))
     .sort((a, b) => b.startDate.localeCompare(a.startDate) || b.gameNo - a.gameNo);
 
-  const reachable = rankings.reachable || catalog.reachable || anyEventOk;
+  const reachable = rankings.reachable && catalog.reachable && events.every(event => event.reachable);
 
   return {
     reachable,
