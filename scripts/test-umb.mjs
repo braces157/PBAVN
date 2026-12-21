@@ -1316,6 +1316,23 @@ await checkAsync("failed match reads degrade schedules and only retain compatibl
   assert.equal((await schedule(id)).reachable, true);
 });
 
+await checkAsync("a delayed catalog cannot restore FINISHED after a fresh PLAYING result", async () => {
+  now += 3600000;
+  persisted.clear();
+  const delayed = Promise.withResolvers();
+  const id = 825;
+  respond = () => delayed.promise;
+  const cold = service.getUmbTournaments();
+  await settle();
+  respond = path => path === "/api/games" ? [game(id, "PLAYING")] : matchList(id, 1);
+  const fresh = await service.getUmbTournaments({ fresh: true });
+  delayed.resolve([game(id, "FINISHED")]);
+  await cold;
+  assert.equal(fresh.tournaments[0].status, "PLAYING");
+  assert.equal((await schedule(id)).selectedTournament.status, "PLAYING");
+  assert.equal(archived(id), false);
+});
+
 Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);
