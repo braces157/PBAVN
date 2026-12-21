@@ -460,6 +460,7 @@ async function runSync(failure) {
     "../neon": neon, "../neon.ts": neon, "./neon.ts": neon,
     "./calendar": {
       previousActiveDay: () => historicalDay,
+      eventsOnDay: (_day, events) => events,
       calendarEvents: () => [{ ...historicalEvent, league: "TLG" }],
     },
     "./http": {

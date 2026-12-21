@@ -4,6 +4,7 @@ import { database } from "../neon";
 import { kstDay } from "../format";
 import { getRanking, getTeamStandings, getTournaments, seasonTtl, TOURNAMENT_TTL } from "./api";
 import { previousActiveDay } from "./calendar";
+import { HISTORICAL_DAY_TTL } from "./day-cache";
 import { getDayBoard } from "./matches-on-day";
 import { getActiveTeamSeason, getCurrentSeason, getPlayerMatchHistory } from "./service";
 import { completeHistory } from "./player-store";
@@ -63,7 +64,7 @@ async function syncDay(day: string | null): Promise<Publication[] | null> {
   if (board.partial || board.matches.some(match => match.state !== "final")) return null;
   const events = new Set(board.matches.map(match => match.event?.id));
   const scopes = [...events].flatMap(event => event ? [{ day, event }] : []);
-  return scopes.length ? [{ table: "pbavn_matches", scopes, seconds: 86_400 }] : [];
+  return scopes.length ? [{ table: "pbavn_matches", scopes, seconds: HISTORICAL_DAY_TTL }] : [];
 }
 
 // Prioritize missing snapshots, then rotate through recent players and both leaderboards.
