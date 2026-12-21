@@ -5,6 +5,7 @@ import { preconnect } from "react-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { AnalysedSet } from "@/lib/match";
 import { checkedReplay, shotVideoUrls, type Shot } from "@/lib/replay";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 const YT_ORIGIN = "https://www.youtube.com";
 const YT_PRECONNECT_ORIGINS = ["https://www.youtube.com", "https://i.ytimg.com"];
@@ -48,21 +49,17 @@ export function TurnVideo({ set, inning, player, children }: {
   );
 }
 
-function YouTubeShotPlayer({ initialShot, shot }: { initialShot: Shot; shot: Shot | null }) {
+function YouTubeShotPlayer({ shot }: { shot: Shot }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
-  const loadedVideo = useRef(initialShot.video);
+  const loadedVideo = useRef(shot.video);
   const pending = useRef<{ video: string; start: number } | null>(null);
-  const lastCommandKey = useRef<string | null>(shot ? `${shot.video}:${shot.time}` : null);
-
-  const initialSrc = useRef(
-    (() => {
-      const start = Math.max(0, initialShot.time - 2);
-      const autoplay = shot !== null ? 1 : 0;
-      const origin = typeof window === "undefined" ? "" : `&origin=${encodeURIComponent(window.location.origin)}`;
-      return `${YT_ORIGIN}/embed/${initialShot.video}?start=${start}&autoplay=${autoplay}&enablejsapi=1&playsinline=1&rel=0&iv_load_policy=3${origin}`;
-    })(),
-  );
+  const lastCommandKey = useRef(`${shot.video}:${shot.time}`);
+  const [initialSrc] = useState(() => {
+    const start = Math.max(0, shot.time - 2);
+    const origin = encodeURIComponent(window.location.origin);
+    return `${YT_ORIGIN}/embed/${shot.video}?start=${start}&autoplay=1&enablejsapi=1&playsinline=1&rel=0&iv_load_policy=3&origin=${origin}`;
+  });
 
   const sendCommand = useCallback((func: string, args: unknown[] = []) => {
     frame.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), YT_ORIGIN);
@@ -110,12 +107,6 @@ function YouTubeShotPlayer({ initialShot, shot }: { initialShot: Shot; shot: Sho
   }, [playTarget]);
 
   useEffect(() => {
-    if (!shot) {
-      pending.current = null;
-      lastCommandKey.current = null;
-      if (ready.current) sendCommand("pauseVideo");
-      return;
-    }
     const key = `${shot.video}:${shot.time}`;
     // Skip duplicate commands on initial autoplay mount (and React Strict Mode re-invocation).
     if (lastCommandKey.current === key) return;
@@ -127,18 +118,17 @@ function YouTubeShotPlayer({ initialShot, shot }: { initialShot: Shot; shot: Sho
       return;
     }
     playTarget(shot.video, start);
-  }, [shot, playTarget, sendCommand]);
+  }, [shot, playTarget]);
 
   return (
     <iframe
       ref={frame}
       onLoad={handleLoad}
       className="size-full"
-      src={initialSrc.current}
+      src={initialSrc}
       title="Shot replay"
       allow="autoplay; encrypted-media; picture-in-picture"
       allowFullScreen
-      tabIndex={shot ? 0 : -1}
     />
   );
 }
@@ -152,8 +142,6 @@ export function ShotVod({ code, sets, children }: {
   const replayRequest = useRef<Promise<void> | null>(null);
   const autoOpened = useRef(false);
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
-  const closeButton = useRef<HTMLButtonElement | null>(null);
-  const wasOpen = useRef(false);
 
   useEffect(() => {
     warmYouTube();
@@ -195,18 +183,6 @@ export function ShotVod({ code, sets, children }: {
     setSelected(shot);
   }, []);
 
-  const close = useCallback(() => setSelected(null), []);
-
-  useEffect(() => {
-    if (selected) {
-      wasOpen.current = true;
-      closeButton.current?.focus();
-    } else if (wasOpen.current) {
-      wasOpen.current = false;
-      lastTrigger.current?.focus();
-    }
-  }, [selected]);
-
   const firstByTurn = useMemo(() => {
     const map = new Map<string, Shot>();
     for (const shot of shots) {
@@ -220,100 +196,84 @@ export function ShotVod({ code, sets, children }: {
   const previous = selectedIndex > 0 ? shots[selectedIndex - 1] : null;
   const next = selectedIndex >= 0 && selectedIndex < shots.length - 1 ? shots[selectedIndex + 1] : null;
 
-  useEffect(() => {
-    if (!selected) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft" && previous) setSelected(previous);
-      if (event.key === "ArrowRight" && next) setSelected(next);
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, previous, next, close]);
-
   const value = useMemo(() => ({ active, firstByTurn, select }), [active, firstByTurn, select]);
-  const warmShot = selected ?? shots[0] ?? null;
 
   return (
     <ReplayShots.Provider value={value}>
       <section aria-label="Match history with video links">{children}</section>
 
-      {warmShot && (
-        <div
-          aria-hidden={!selected}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) close();
+      <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="top-1/2 max-w-3xl -translate-y-1/2 rounded-2xl border-white/10 bg-card"
+          onCloseAutoFocus={(event) => {
+            if (lastTrigger.current?.isConnected) {
+              event.preventDefault();
+              lastTrigger.current.focus();
+            }
+            lastTrigger.current = null;
           }}
-          className={
-            selected
-              ? "fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
-              : "pointer-events-none invisible fixed inset-0 -z-50 flex items-center justify-center p-4 opacity-0"
-          }
-          role={selected ? "dialog" : undefined}
-          aria-modal={selected ? "true" : undefined}
-          aria-label="Shot replay"
+          onKeyDown={(event) => {
+            if (!selected) return;
+            const target = event.key === "ArrowLeft" ? previous : event.key === "ArrowRight" ? next : null;
+            if (target) {
+              event.preventDefault();
+              setSelected(target);
+            }
+          }}
         >
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-              <p className="min-w-0 truncate text-xs font-medium text-foreground">
-                {selected ? `Set ${selected.set} · Inning ${selected.inning} · Shot ${selected.shot}` : "Shot replay"}
-              </p>
-              <button
-                ref={closeButton}
-                type="button"
-                onClick={close}
-                tabIndex={selected ? 0 : -1}
-                className="cursor-pointer rounded-md px-2 py-0.5 text-lg leading-none text-muted-foreground transition hover:bg-secondary hover:text-foreground"
-                aria-label="Close replay"
-              >
-                ×
-              </button>
-            </div>
-            <div className="aspect-video bg-black">
-              <YouTubeShotPlayer initialShot={warmShot} shot={selected} />
-            </div>
-            <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={!previous}
-                  onClick={() => previous && setSelected(previous)}
-                  tabIndex={selected ? 0 : -1}
-                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
-                  aria-label="Previous shot"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button
-                  type="button"
-                  disabled={!next}
-                  onClick={() => next && setSelected(next)}
-                  tabIndex={selected ? 0 : -1}
-                  className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
-                  aria-label="Next shot"
-                >
-                  <ChevronRight size={16} />
-                </button>
-                <span className="ml-1 hidden text-[11px] text-muted-foreground sm:inline">← →</span>
-              </div>
-              {selected && (
-                <a
-                  href={shotVideoUrls(selected).watch}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-medium text-muted-foreground transition hover:text-foreground"
-                >
-                  Open YouTube ↗
-                </a>
-              )}
-            </div>
+          <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+            <DialogTitle className="min-w-0 truncate text-xs font-medium text-foreground">
+              {selected ? `Set ${selected.set} · Inning ${selected.inning} · Shot ${selected.shot}` : "Shot replay"}
+            </DialogTitle>
+            <DialogClose
+              className="cursor-pointer rounded-md px-2 py-0.5 text-lg leading-none text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+              aria-label="Close replay"
+            >
+              ×
+            </DialogClose>
           </div>
-        </div>
-      )}
+          <div className="aspect-video min-h-0 bg-black">
+            {/* Unmount immediately on close, even if YouTube cannot receive pause commands yet. */}
+            {selected && <YouTubeShotPlayer shot={selected} />}
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-border px-3 py-2">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={!previous}
+                onClick={() => previous && setSelected(previous)}
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+                aria-label="Previous shot"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                disabled={!next}
+                onClick={() => next && setSelected(next)}
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+                aria-label="Next shot"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <span className="ml-1 hidden text-[11px] text-muted-foreground sm:inline">← →</span>
+            </div>
+            {selected && (
+              <a
+                href={shotVideoUrls(selected).watch}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-medium text-muted-foreground transition hover:text-foreground"
+              >
+                Open YouTube ↗
+              </a>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </ReplayShots.Provider>
   );
 }
 
 export default ShotVod;
-
-

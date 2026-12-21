@@ -67,16 +67,16 @@ export function MatchHeader({
   const maxWon = setsWon.length > 0 ? Math.max(...setsWon) : 0;
   const maxPts = displayScores.length > 0 ? Math.max(...displayScores) : 0;
   const majorityWon = setsWon.some((won) => won * 2 > analysed.length);
-  const isShootoutTie =
-    !pointsFormat && sides === 2 && analysed.length === 4 && setsWon[0] === 2 && setsWon[1] === 2;
+  const shootout = summary.shootoutWinner !== null;
   const uniqueMaxPts = maxPts > 0 && displayScores.filter((p) => p === maxPts).length === 1;
   const pointsDecided =
     pointsFormat && analysed.length === 1 && (setsWon.some((won) => won > 0) || uniqueMaxPts);
-  const decided = analysed.length > 0 && (majorityWon || isShootoutTie || pointsDecided);
+  const decided = analysed.length > 0 && (majorityWon || shootout || pointsDecided);
   const isFinal = !live && decided;
   const uniqueMaxSets = maxWon > 0 && setsWon.filter((w) => w === maxWon).length === 1;
   const sideWon = (idx: number): boolean => {
-    if (!isFinal || isShootoutTie) return false;
+    if (!isFinal) return false;
+    if (shootout) return idx === summary.shootoutWinner;
     if (pointsFormat) return setsWon[idx] > 0 || (uniqueMaxPts && displayScores[idx] === maxPts);
     return uniqueMaxSets && setsWon[idx] === maxWon;
   };
@@ -116,9 +116,9 @@ export function MatchHeader({
           {isFinal && (
             <Chip
               tone="carom"
-              title={isShootoutTie ? "Decided by sudden-death shootout (2–2 tie)" : undefined}
+              title={shootout ? "Decided by sudden-death shootout" : undefined}
             >
-              {isShootoutTie ? "FT · SO" : "FT"}
+              {shootout ? "FT · SO" : "FT"}
             </Chip>
           )}
         </div>
