@@ -22,8 +22,7 @@ import {
   shiftCalendarDay,
   umbFlagCode,
 } from "./umb-format";
-
-const PINNED_COUNTRIES = ["VN", "KR"] as const;
+import { countryIndex, PINNED_COUNTRIES } from "./umb-country-index";
 
 export function UmbHubSchedulePreview({
   matches,
@@ -64,28 +63,8 @@ export function UmbHubSchedulePreview({
     return map;
   }, [matches, targetTimeZone]);
 
-  const countryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of matches) {
-      const seen = new Set<string>();
-      for (const p of m.players) {
-        if (isPlayerTbd(p)) continue;
-        const iso2 = umbFlagCode(p.nationality);
-        if (!iso2 || seen.has(iso2)) continue;
-        seen.add(iso2);
-        counts.set(iso2, (counts.get(iso2) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [matches]);
-
-  const topOtherCountries = useMemo(
-    () =>
-      [...countryCounts.entries()]
-        .filter(([code]) => !PINNED_COUNTRIES.includes(code as (typeof PINNED_COUNTRIES)[number]))
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 5),
-    [countryCounts],
+  const { matchCounts: countryCounts, secondaryCountries: topOtherCountries } = useMemo(
+    () => countryIndex(matches, 5), [matches],
   );
 
   // When "ALL" is selected, focus on today (or nearest upcoming day) so the preview is concise.

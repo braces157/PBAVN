@@ -1,5 +1,6 @@
 import type { UmbLiveFeed, UmbLiveTable } from "@/lib/umb/types";
-import { isLiveTableActive } from "./umb-format.ts";
+import { alignPlayers } from "./umb-match-identity.ts";
+import { isLiveTableActive, isMatchLive, isMatchFinished } from "./umb-format.ts";
 
 export function liveSignature(tables: UmbLiveTable[]) {
   return tables.filter(isLiveTableActive)
@@ -46,4 +47,52 @@ export function reconcileFeed(state: ReturnType<typeof initialFeedState>, action
   };
   const syncSchedule = !full && (changed || before !== liveSignature(tables));
   return { feed, generation, emptyPolls, syncSchedule };
+}
+
+export function liveDraw(feed: UmbLiveFeed) {
+  return feed.scheduleMatches.length ? feed.scheduleMatches : feed.todayMatches;
+}
+
+export function overlayLiveDraw(
+  rawSchedulePool: UmbLiveFeed["scheduleMatches"],
+  activeTables: UmbLiveTable[],
+) {
+  const activeTableByMatchNo = new Map<number, UmbLiveTable>();
+  const activeTableByTableNo = new Map<number, UmbLiveTable>();
+  for (const t of activeTables) {
+    if (t.matchNo && t.matchNo > 0) activeTableByMatchNo.set(t.matchNo, t);
+    if (t.tableNo > 0) activeTableByTableNo.set(t.tableNo, t);
+  }
+  const schedulePool = activeTables.length === 0 ? rawSchedulePool : rawSchedulePool.map((m) => {
+    const liveTable = activeTableByMatchNo.get(m.matchNo);
+    if (liveTable) {
+      const aligned = alignPlayers(m.players, liveTable.players);
+      return {
+        ...m,
+        status: isMatchFinished(m) ? m.status : "PLAYING",
+        liveId: liveTable.liveId || m.liveId,
+        broadNo: liveTable.broadNo && liveTable.broadNo > 0 ? liveTable.broadNo : m.broadNo,
+        players: m.players.map((p, idx) => {
+          const tp = aligned[idx];
+          if (!tp) return p;
+          return {
+            ...p,
+            score: tp.score,
+            innings: liveTable.innings > 0 ? liveTable.innings : p.innings,
+            average: tp.average ?? p.average,
+            highRun1: Math.max(tp.highRun, p.highRun1),
+          };
+        }),
+      };
+    }
+    // If a different active match is currently occupying this table, don't let stale schedule data show an older match as Live.
+    if (isMatchLive(m) && m.tableNo > 0) {
+      const currentOnTable = activeTableByTableNo.get(m.tableNo);
+      if (currentOnTable?.matchNo && currentOnTable.matchNo !== m.matchNo) {
+        return { ...m, status: "FINISHED" };
+      }
+    }
+    return m;
+  });
+  return { schedulePool, activeTableByMatchNo };
 }

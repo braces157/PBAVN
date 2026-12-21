@@ -3,6 +3,7 @@
 import { alignPlayers } from "./umb-match-identity";
 import { useUmbLiveMatch } from "./use-umb-live-match";
 import { inferUmbStageTarget, overlayPlayer } from "./umb-live-match-model";
+import { TimeoutPips } from "./umb-timeout-pips";
 import Link from "next/link";
 import { useMemo } from "react";
 import {
@@ -45,40 +46,6 @@ const PLAYER_TONES = [
   "text-zinc-900 dark:text-zinc-100",
   "text-red-700 dark:text-red-400",
 ];
-
-function TimeoutPips({ used, dark = true }: { used: number; dark?: boolean }) {
-  const clamped = Math.max(0, Math.min(2, used));
-  return (
-    <span
-      className="inline-flex items-center gap-1"
-      title={`Timeouts used: ${clamped} of 2`}
-      aria-label={`Timeouts used: ${clamped} of 2`}
-    >
-      <span
-        className={cn(
-          "text-[10px] uppercase tracking-wider",
-          dark ? "text-zinc-500" : "text-muted-foreground",
-        )}
-      >
-        TO
-      </span>
-      {[0, 1].map((idx) => (
-        <span
-          key={idx}
-          aria-hidden="true"
-          className={cn(
-            "inline-block size-1.5 rounded-full",
-            idx < clamped
-              ? "bg-amber-400"
-              : dark
-                ? "bg-zinc-700"
-                : "bg-border",
-          )}
-        />
-      ))}
-    </span>
-  );
-}
 
 interface StatCompareRow {
   label: string;
