@@ -23,7 +23,8 @@ import { IN_PLAY, getLiveBoard, getScorecard } from "./scoreboard";
 import { fetchHtmlFragment, fetchTeamFragment } from "./http";
 import { parseLiveTourCards, type LiveTourCard, type LiveTourSide } from "./day-cards-parse";
 import { parseLiveTeamFixtures, type LiveBout, type LiveTeamFixture } from "./team-live-parse";
-import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "./service";
+import { getPlayerNameIndex, resolveKoreanName, resolvePlayerCode } from "./player-identity";
+import { initialsAliasOf, playerNameKey, playerRankScore } from "./player-identity";
 import { cleanPlayerName, hasHangul } from "../format";
 import { normalizeNationCode } from "../flag";
 import { photoUrl } from "../photo";
@@ -143,31 +144,8 @@ async function getLivePlayerProfileMeta(
   }
 }
 
-const TIER_WEIGHT: Record<string, number> = {
-  PBA1: 100,
-  LPBA1: 95,
-  PBA2: 40,
-  PBA3: 20,
-};
-
 function normLookupKey(value: string | null | undefined): string {
-  return cleanPlayerName(value ?? "")
-    .toLowerCase()
-    .replace(/\s+/g, " ");
-}
-
-function initialsAliasOf(enName: string): string | null {
-  const parts = enName.split(" ").filter(Boolean);
-  if (parts.length < 2) return null;
-  const surname = parts[parts.length - 1];
-  const given = parts
-    .slice(0, -1)
-    .flatMap((part) => part.split("-"))
-    .filter(Boolean);
-  if (given.length < 2) return null;
-  const initials = given.map((part) => part[0]).join("");
-  if (initials.length < 2 || initials.length > 4) return null;
-  return `${initials} ${surname}`;
+  return playerNameKey(cleanPlayerName(value ?? ""));
 }
 
 async function getLivePlayerDirectory(): Promise<LivePlayerDirectory | null> {
@@ -195,16 +173,12 @@ async function getLivePlayerDirectory(): Promise<LivePlayerDirectory | null> {
         for (const row of list) {
           const code = (row.MemCode ?? "").trim();
           if (!code) continue;
-          const tier = TIER_WEIGHT[row.LeagueCode] ?? 0;
-          const merit =
-            (Number(row.Prize) > 0 ? Math.log10(Number(row.Prize) + 1) * 5 : 0) +
-            (Number(row.Win) || 0) * 0.25;
           const meta: LivePlayerMeta = {
             memCode: code,
             nation: normalizeNationCode(row.NationCode),
             photo: photoUrl(row.ImgURLBig, 160) ?? photoUrl(row.ImgURL, 160),
             leagueCode: row.LeagueCode || "",
-            rankScore: tier + merit,
+            rankScore: playerRankScore(row),
           };
           byCode.set(code, meta);
           const en = normLookupKey(row.PlayerNameEN);

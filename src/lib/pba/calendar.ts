@@ -155,27 +155,6 @@ export function eventsOnDay(day: string, events = calendarEvents()): CalendarEve
   });
 }
 
-/** Every day from `from` to `to` that has at least one event on it. */
-export function daysWithEvents(from: string, to: string, events = calendarEvents()): string[] {
-  const days = new Set<string>();
-  for (const event of events) {
-    const start = isoDay(event.start);
-    const end = isoDay(event.end) ?? start;
-    if (!start || !end || end < start) continue;
-    if (end < from || start > to) continue;
-    let cursor = start < from ? from : start;
-    const last = end > to ? to : end;
-    while (cursor <= last) {
-      days.add(cursor);
-      const next = parseIsoDay(cursor);
-      if (!next) break;
-      next.setDate(next.getDate() + 1);
-      cursor = isoDay(next) as string;
-    }
-  }
-  return [...days].sort();
-}
-
 /** The next day on or after `day` that has an event — O(N) interval scan. */
 export function nextActiveDay(day: string, events = calendarEvents()): string | null {
   let best: string | null = null;

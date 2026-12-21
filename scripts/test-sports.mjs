@@ -352,3 +352,15 @@ test("a late ordinary transport response cannot rewind a fresh score", async () 
   assert.equal(await pending, 2);
   assert.equal(await fetchJson("/score", { revalidate: 8 }), 2);
 });
+
+test("service resolves colliding initials by circuit and then player merit", async () => {
+  const players = [
+    { MemCode: "M1", PlayerNameEN: "Axel-Ben Testman", LeagueCode: "PBA3", Win: 10 },
+    { MemCode: "M2", PlayerNameEN: "Adam Bo Testman", LeagueCode: "PBA1" },
+    { MemCode: "M3", PlayerNameEN: "Aaron Bu Testman", LeagueCode: "PBA1", Prize: 1000 },
+  ];
+  const { resolveMatchPlayerCodes } = loadPba("service", {
+    "./api": { getPlayerDirectory: async () => players },
+  });
+  assert.deepEqual(await resolveMatchPlayerCodes(["AB Testman", "Axel-Ben Testman"]), ["M3", "M1"]);
+});

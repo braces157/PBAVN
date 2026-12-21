@@ -16,7 +16,6 @@ import type {
   RawChampion,
   RawGallery,
   RawHeadToHead,
-  RawHomeInfo,
   RawLeague,
   RawPlayer,
   RawPlayerStat,
@@ -564,12 +563,4 @@ export async function getAwards(params: {
     { revalidate: CACHE.editorial },
   );
   return rows(data);
-}
-
-export async function getHomeInfo(seasonCode: string): Promise<RawHomeInfo | null> {
-  const data = await fetchJson<PbaEnvelope<RawHomeInfo>>(
-    `/ajax/info${qs({ seasonCode })}`,
-    { revalidate: CACHE.stats, timeoutMs: 25_000 },
-  );
-  return data?.data ?? null;
 }
