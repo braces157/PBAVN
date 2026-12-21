@@ -1150,6 +1150,55 @@ await checkAsync("Next cache hits retain the original fetch time and cannot revi
   assert.equal(await http.fetchUmbText(url, { revalidate: 60, staleGraceSeconds: 0 }), "current");
 });
 
+const streamsAt = version => ({ official_live_list: [{ broad_no: version }] });
+const pollOptions = { includeSchedule: false };
+
+await checkAsync("a delayed full feed cannot seed an older poll over a newer poll", async () => {
+  const today = Promise.withResolvers();
+  let version = 1;
+  respond = path => {
+    if (path === "/api/match/today") return today.promise;
+    if (path === "/api/match/live") return streamsAt(version);
+    return [];
+  };
+  await service.getUmbTournaments({ fresh: true });
+  const full = service.getUmbLiveFeed();
+  await settle();
+  version = 2;
+  const poll = await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  today.resolve([]);
+  assert.equal((await full).streams[0].broadNo, 1);
+  assert.equal(poll.streams[0].broadNo, 2);
+  assert.equal((await service.getUmbLiveFeed(pollOptions)).streams[0].broadNo, 2);
+});
+
+await checkAsync("poll writes are ordered by request start even when an explicit refresh finishes last", async () => {
+  now += 16000;
+  const catalog = Promise.withResolvers();
+  let version = 1;
+  respond = path => path === "/api/games" ? catalog.promise : streamsAt(version);
+  const slow = service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  await settle();
+  version = 2;
+  const newer = await service.getUmbLiveFeed(pollOptions);
+  catalog.resolve([]);
+  assert.equal((await slow).streams[0].broadNo, 1);
+  assert.equal(newer.streams[0].broadNo, 2);
+  assert.equal((await service.getUmbLiveFeed(pollOptions)).streams[0].broadNo, 2);
+});
+
+await checkAsync("a catalog alone cannot replace live results or extend their grace", async () => {
+  respond = path => path === "/api/games" ? [] : streamsAt(7);
+  await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  respond = path => path === "/api/games" ? [] : null;
+  now += 16000;
+  const degraded = await service.getUmbLiveFeed(pollOptions);
+  assert.equal(degraded.reachable, false);
+  assert.equal(degraded.streams[0].broadNo, 7);
+  now += 120000;
+  assert.deepEqual((await service.getUmbLiveFeed(pollOptions)).streams, []);
+});
+
 Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);

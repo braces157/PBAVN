@@ -22,6 +22,7 @@ export interface UmbLiveFeedOptions {
 }
 
 interface LiveFeedCacheEntry {
+  generation: number;
   feed: UmbLiveFeed;
   freshUntil: number;
   staleUntil: number;
@@ -30,28 +31,11 @@ interface LiveFeedCacheEntry {
 const liveFeedCache = new Map<string, LiveFeedCacheEntry>();
 const liveFeedInFlight = new Map<string, Promise<UmbLiveFeed>>();
 
-function storeLiveFeedCache(variantKey: string, feed: UmbLiveFeed): void {
-  if (!feed.reachable) return;
-  const now = Date.now();
-  const entry: LiveFeedCacheEntry = {
-    feed,
-    freshUntil: now + LIVE_FEED_FRESH_MS,
-    staleUntil: now + LIVE_FEED_FRESH_MS + LIVE_FEED_STALE_MS,
-  };
-  liveFeedCache.set(variantKey, entry);
+let nextGeneration = 0;
 
-  // Full feed also seeds the lightweight poll variant so the first poll after SSR is instant.
-  if (variantKey === "s1-c1") {
-    liveFeedCache.set("s0-c1", {
-      feed: {
-        ...feed,
-        todayMatches: [],
-        scheduleMatches: [],
-      },
-      freshUntil: entry.freshUntil,
-      staleUntil: entry.staleUntil,
-    });
-  }
+function storeLiveFeedCache(variantKey: string, entry: LiveFeedCacheEntry): void {
+  const previous = liveFeedCache.get(variantKey);
+  if (!previous || previous.generation < entry.generation) liveFeedCache.set(variantKey, entry);
 }
 
 async function buildUmbLiveFeed(params: {
@@ -190,11 +174,10 @@ async function buildUmbLiveFeed(params: {
     : reconciledCuesco;
 
   const reachable =
-    catalog.reachable ||
-    todayRaw !== null ||
-    liveRaw !== null ||
-    activeMatchesRaw !== null ||
-    tables.length > 0;
+    catalog.reachable &&
+    liveRaw !== null &&
+    (!includeSchedule || todayRaw !== null) &&
+    (!activeTournament || (!includeSchedule && !includeCuesco) || activeMatchesRaw !== null);
 
   return {
     reachable,
@@ -225,43 +208,38 @@ export async function getUmbLiveFeed(opts?: UmbLiveFeedOptions): Promise<UmbLive
   const includeCuesco = opts?.includeCuesco !== false;
   const variantKey = `s${includeSchedule ? 1 : 0}-c${includeCuesco ? 1 : 0}`;
 
-  const staleHit = liveFeedCache.get(variantKey);
-  const now = Date.now();
-  const staleFallback = staleHit && now < staleHit.staleUntil ? staleHit.feed : null;
-
-  if (!fresh) {
-    if (staleHit && now < staleHit.freshUntil) {
-      return staleHit.feed;
-    }
-
-    // If poll mode misses but the full feed is still fresh, derive poll response instantly.
-    if (variantKey === "s0-c1") {
-      const fullHit = liveFeedCache.get("s1-c1");
-      if (fullHit && now < fullHit.freshUntil) {
-        return {
-          ...fullHit.feed,
-          todayMatches: [],
-          scheduleMatches: [],
-        };
-      }
-    }
-  }
+  const hit = liveFeedCache.get(variantKey);
+  if (!fresh && hit && Date.now() < hit.freshUntil) return hit.feed;
 
   const flightKey = fresh ? `fresh:${variantKey}` : variantKey;
   const existingFlight = liveFeedInFlight.get(flightKey);
   if (existingFlight) return existingFlight;
 
+  const generation = ++nextGeneration;
   const flight = buildUmbLiveFeed({
     includeSchedule,
     includeCuesco,
     freshAll: fresh,
   })
     .then((feed) => {
-      if (feed.reachable) {
-        storeLiveFeedCache(variantKey, feed);
+      if (!feed.reachable) {
+        const fallback = liveFeedCache.get(variantKey);
+        if (fallback && Date.now() < fallback.staleUntil &&
+            (!feed.activeTournament || feed.activeTournament.gameNo === fallback.feed.activeTournament?.gameNo)) {
+          return { ...fallback.feed, reachable: false };
+        }
         return feed;
       }
-      return staleFallback ?? feed;
+      const freshUntil = Date.now() + LIVE_FEED_FRESH_MS;
+      const entry = { generation, feed, freshUntil, staleUntil: freshUntil + LIVE_FEED_STALE_MS };
+      storeLiveFeedCache(variantKey, entry);
+      if (variantKey === "s1-c1") {
+        storeLiveFeedCache("s0-c1", {
+          ...entry,
+          feed: { ...feed, todayMatches: [], scheduleMatches: [] },
+        });
+      }
+      return feed;
     })
     .finally(() => {
       liveFeedInFlight.delete(flightKey);
