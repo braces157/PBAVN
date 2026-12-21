@@ -1033,6 +1033,42 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(reversedReconciled.players[1].nationality, "KOR");
 });
 
+
+check("explicit offsets validate the local calendar before UTC conversion", () => {
+  for (const suffix of ["Z", "+09:00", "-0500"]) {
+    assert.equal(soopKstToUtcIso("2026-02-29T04:30:00" + suffix), null);
+    assert.equal(soopKstToUtcIso("2026-04-31T04:30:00" + suffix), null);
+    assert.equal(soopKstToUtcIso("2026-01-01T24:00:00" + suffix), null);
+  }
+  assert.equal(soopKstToUtcIso("2024-02-29T01:30:00+03:00"), "2024-02-28T22:30:00.000Z");
+});
+
+check("invalid numeric HTML entities cannot break SOOP, Cuesco or rankings", () => {
+  const encoded = "A&#x110000;&#9999999999;&#xD800;&#66;";
+  const streams = parseSoopLiveStreams({ official_live_list: [{ broad_no: 1, broad_title: encoded }] });
+  assert.equal(streams[0].title, "AB");
+  const tables = parseCuescoWebtables(webtablesHtml.replace("Gerritsen BEERSMA", encoded));
+  assert.equal(tables[0].players[0].name, "AB");
+  assert.equal(parseUmbRankings("<h2>Edition " + encoded + "</h2>").editionLabel, "Edition AB");
+});
+
+check("Redis must agree on both known sides in either order and preserve rejected SOOP scores", () => {
+  const match = parseSoopMatches([{
+    match_no: 1, match_status: "PLAYING", match_table_no: 1,
+    player_list: webtables[0].players.map(p => ({ name_en: p.name, photo: p.photoUrl, total_score: 3 })),
+  }]);
+  const original = buildFallbackLiveTablesFromSoop(match);
+  assert.equal(original[0].source, "soop");
+  for (const [a, b] of [["40512", "999"], ["999", "40512"], ["999", "888"]]) {
+    const snap = parseCuescoRedisSnapshot({
+      game: { player1: { id: a, score: 40 }, player2: { id: b, score: 30 } },
+    });
+    assert.ok(snap);
+    assert.deepEqual(mergeCuescoTableWithRedis(webtables[0], snap), webtables[0]);
+    assert.deepEqual(buildFallbackLiveTablesFromSoop(match, [], [], new Map([[1, snap]])), original);
+  }
+});
+
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);
 if (failures.length > 0) {
   console.log(`failing: ${failures.join(", ")}`);

@@ -4,33 +4,10 @@
  * Zero runtime/Node/Next/transport imports.
  */
 
+import { decodeHtml, stripTags } from "./html-parse.ts";
 import type { UmbRankingRow, UmbRankingsData } from "./types";
 
 const UMB_ORIGIN = "https://www.umb-carom.org";
-
-function decodeHtml(input: string): string {
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
-      const cp = Number.parseInt(hex, 16);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&#(\d+);/g, (_, dec: string) => {
-      const cp = Number.parseInt(dec, 10);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stripTags(html: string): string {
-  return decodeHtml(html.replace(/<[^>]+>/g, " "));
-}
 
 function resolveHttpsPdfUrl(rawHref: string): string | null {
   const href = decodeHtml(rawHref).trim();

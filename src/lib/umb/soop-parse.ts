@@ -3,6 +3,7 @@
  * Zero runtime/Node/Next/transport imports.
  */
 
+import { decodeHtml } from "./html-parse.ts";
 import type {
   UmbInningTurn,
   UmbLiveFeed,
@@ -173,12 +174,6 @@ export function soopKstToUtcIso(datetime: string | null | undefined): string | n
   );
   if (!match) return null;
 
-  // If the string already carries an explicit offset/Z, preserve it directly.
-  if (/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
-    const parsed = new Date(raw.replace(" ", "T"));
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-  }
-
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -209,6 +204,12 @@ export function soopKstToUtcIso(datetime: string | null | undefined): string | n
     checkUtc.getUTCDate() !== day
   ) {
     return null;
+  }
+
+  // If the string already carries an explicit offset/Z, preserve it directly.
+  if (/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    const parsed = new Date(raw.replace(" ", "T"));
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
   }
 
   // SOOP timestamps are KST (UTC+9), so UTC = KST - 9 hours.
@@ -286,26 +287,6 @@ export function normalizeUmbPhotoUrl(raw: string | null | undefined): string | n
   } catch {
     return null;
   }
-}
-
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
-      const cp = Number.parseInt(hex, 16);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&#(\d+);/g, (_, dec: string) => {
-      const cp = Number.parseInt(dec, 10);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function extractIsoDate(datetime: unknown): string {
@@ -499,14 +480,14 @@ export function parseSoopMatchRecord(payload: unknown, matchNo: number): UmbMatc
 }
 
 function resolveStreamTitle(raw: JsonRecord): string {
-  const direct = decodeHtmlEntities(toStr(raw.broad_title));
+  const direct = decodeHtml(toStr(raw.broad_title));
   if (direct) return direct;
   const translation = toStr(raw.translation_broad_title);
   if (translation) {
     try {
       const parsed = JSON.parse(translation) as Record<string, unknown>;
       const fallback = toStr(parsed.en_US) || toStr(parsed.origin) || toStr(parsed.ko_KR);
-      if (fallback) return decodeHtmlEntities(fallback);
+      if (fallback) return decodeHtml(fallback);
     } catch {
       // ignore malformed translation JSON
     }

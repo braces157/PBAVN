@@ -7,6 +7,7 @@
  * Zero runtime/Node/Next/transport imports.
  */
 
+import { decodeHtml, stripTags } from "./html-parse.ts";
 import type {
   UmbLiveFeed,
   UmbLivePollResponse,
@@ -67,30 +68,6 @@ function cleanId(value: unknown): string | null {
   const s = String(value).trim();
   if (!s || s === "undefined" || s === "null" || s === "0") return null;
   return s;
-}
-
-function decodeHtml(input: string): string {
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
-      const cp = Number.parseInt(hex, 16);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&#(\d+);/g, (_, dec: string) => {
-      const cp = Number.parseInt(dec, 10);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stripTags(html: string): string {
-  return decodeHtml(html.replace(/<[^>]+>/g, " "));
 }
 
 function normalizeNameTokens(raw: string): string[] {
@@ -380,7 +357,7 @@ export function mergeCuescoTableWithRedis(
   let [r0, r1] = redis.players;
 
   // Guard against a cached liveScore gameId pointing to a previous match on the same table:
-  // when both webtable and Redis carry player IDs, require at least one overlapping ID.
+  // Require an overlap to establish orientation, then reject any conflicting opponent.
   const tableIds = [t0.id, t1.id].filter((id): id is string => id !== null);
   const redisIds = [r0.id, r1.id].filter((id): id is string => id !== null);
   if (tableIds.length > 0 && redisIds.length > 0) {
@@ -394,6 +371,10 @@ export function mergeCuescoTableWithRedis(
     (t1.id !== null && r0.id !== null && t1.id === r0.id);
   if (swapped) {
     [r0, r1] = [r1, r0];
+  }
+
+  if ((t0.id && r0.id && t0.id !== r0.id) || (t1.id && r1.id && t1.id !== r1.id)) {
+    return table;
   }
 
   const mergeSide = (
@@ -431,6 +412,7 @@ export function mergeCuescoTableWithRedis(
 
   return {
     ...table,
+    source: "cuesco",
     innings: Math.max(redis.inning, table.innings),
     status: redis.status !== "unknown" ? redis.status : table.status,
     currentPlayerId: redis.currentPlayerId,
@@ -694,12 +676,7 @@ export function buildFallbackLiveTablesFromSoop(
     };
 
     const redisSnap = redisByTable?.get(tableNo) ?? null;
-    if (redisSnap) {
-      const enriched = mergeCuescoTableWithRedis(baseTable, redisSnap);
-      byTable.set(tableNo, { ...enriched, source: "cuesco" });
-    } else {
-      byTable.set(tableNo, baseTable);
-    }
+    byTable.set(tableNo, mergeCuescoTableWithRedis(baseTable, redisSnap));
   }
 
   return [...byTable.values()].sort((a, b) => a.tableNo - b.tableNo);
