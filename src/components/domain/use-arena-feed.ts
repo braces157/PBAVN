@@ -31,6 +31,7 @@ function useUpcoming(initial: LiveArenaUpcomingItem[], matches: LiveMatch[]) {
     const seen = [...history.current.seen.values()];
     setQueue(current => stillUpcoming(current, seen));
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       try {
         const response = await fetch("/api/upcoming", { cache: "no-store", signal: controller.signal });
@@ -41,13 +42,14 @@ function useUpcoming(initial: LiveArenaUpcomingItem[], matches: LiveMatch[]) {
         }
       } catch {
         // Keep the filtered queue until the next schedule refresh.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 120_000);
       }
     };
     void refresh();
-    const timer = setInterval(refresh, 120_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [day, membership]);
 

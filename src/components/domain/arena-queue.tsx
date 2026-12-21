@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { formatKickoffDisplay, useTimeMode } from "@/lib/prefs";
-import { type LiveArenaUpcomingItem } from "./arena-model";
-import { displaySideName } from "./arena-model";
+import { displaySideName, type LiveArenaUpcomingItem } from "./arena-model";
 
 export function ArenaQueue({ nextBatch }: {
   nextBatch: LiveArenaUpcomingItem[];
@@ -11,6 +10,7 @@ export function ArenaQueue({ nextBatch }: {
     <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4" aria-label="Queued next session tables">
       {nextBatch.map((item, idx) => {
         const isTeam = item.circuit === "TLG" || item.circuit === "TEAM";
+        const kickoff = formatKickoffDisplay(item.clock, { mode: timeMode, hydrated: timeHydrated });
         return (
           <Link
             key={item.key}
@@ -19,17 +19,9 @@ export function ArenaQueue({ nextBatch }: {
           >
             <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-zinc-400">
               <span className="text-amber-400">Table {idx + 1} · {item.circuit}</span>
-              {(() => {
-                const kickoff = formatKickoffDisplay(item.clock, {
-                  mode: timeMode,
-                  hydrated: timeHydrated,
-                });
-                return (
-                  <span className="mono text-zinc-200" title={kickoff.title} suppressHydrationWarning>
-                    {kickoff.primary}
-                  </span>
-                );
-              })()}
+              <span className="mono text-zinc-200" title={kickoff.title} suppressHydrationWarning>
+                {kickoff.primary}
+              </span>
             </div>
             <div className="truncate text-sm font-medium text-white">
               {displaySideName(item.home, isTeam, "Player 1")}

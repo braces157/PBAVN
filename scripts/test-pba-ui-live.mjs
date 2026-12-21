@@ -136,3 +136,12 @@ test("stale upcoming snapshots exclude active and previously seen matches and ot
   const queue = upcomingQueue(matches, today, [card("A")]);
   assert.deepEqual(queue.map(m => m.href), ["/matches/C"]);
 });
+
+test("uncoded queue rows drop known live pairs while retaining namesakes with different codes", () => {
+  const today = "2026-12-22";
+  const live = card("A");
+  const item = { day: "today", iso: today, href: "/fixtures", sides: [...live.sides].reverse() };
+  const namesake = { ...item, href: "/fixtures?match=2", sides: [{ name: "Kim", memCode: "X" }, live.sides[0]] };
+  const alias = { ...item, sides: [{ name: "K. Kim", memCode: "K" }, live.sides[0]] };
+  assert.deepEqual(upcomingQueue([item, alias, namesake], today, [live]).map(m => m.href), [namesake.href]);
+});

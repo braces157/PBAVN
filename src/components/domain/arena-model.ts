@@ -1,4 +1,5 @@
-import { formatPlayerName } from "../../lib/format.ts";
+import { matchesPlayer } from "./player-identity-match.ts";
+import { formatPlayerName, isPlaceholder } from "../../lib/format.ts";
 import type { UpcomingLite } from "@/app/api/upcoming/route";
 import type { LiveMatch } from "@/lib/pba/live";
 import { leagueShort } from "../../lib/normalize/leagues.ts";
@@ -11,6 +12,8 @@ export interface LiveArenaUpcomingItem {
   eventTitle: string;
   home: string;
   away: string;
+  homeMemCode?: string | null;
+  awayMemCode?: string | null;
   href: string;
 }
 
@@ -23,9 +26,14 @@ export function needsFreshDetail(previous: DetailTicks, next: DetailTicks) {
 type SeenMatch = Pick<LiveMatch, "pstCode" | "sides" | "competition">;
 
 function samePair(item: LiveArenaUpcomingItem, live: SeenMatch) {
-  const pair = (a: string, b: string) => [a.trim().toLowerCase(), b.trim().toLowerCase()].sort().join("::");
   const [a, b] = live.sides;
-  return a?.name && b?.name && pair(a.name, b.name) === pair(item.home, item.away);
+  if (!a || !b) return false;
+  const sideMatches = (side: typeof a, name: string, code?: string | null) =>
+    !isPlaceholder(name) && matchesPlayer({ name, code: code ?? "" }, side);
+  return (
+    (sideMatches(a, item.home, item.homeMemCode) && sideMatches(b, item.away, item.awayMemCode)) ||
+    (sideMatches(b, item.home, item.homeMemCode) && sideMatches(a, item.away, item.awayMemCode))
+  );
 }
 
 export function stillUpcoming(items: LiveArenaUpcomingItem[], seen: SeenMatch[]) {
@@ -34,7 +42,7 @@ export function stillUpcoming(items: LiveArenaUpcomingItem[], seen: SeenMatch[])
     const code = /^\/matches\/([^/?#]+)/.exec(item.href)?.[1];
     return !seen.some(live => {
       if (code && live.pstCode) return code === encodeURIComponent(live.pstCode);
-      if (Boolean(live.competition) !== (item.circuit === "TLG")) return false;
+      if (Boolean(live.competition) !== (item.circuit === "TLG" || item.circuit === "TEAM")) return false;
       return samePair(item, live);
     });
   });
@@ -51,6 +59,8 @@ export function upcomingQueue(matches: UpcomingLite[], today: string, seen: Seen
       eventTitle: m.eventTitle || "PBA Tour",
       home: m.sides[0].name,
       away: m.sides[1].name,
+      homeMemCode: m.sides[0].memCode,
+      awayMemCode: m.sides[1].memCode,
       href: m.href,
     }));
   return stillUpcoming(items, seen).slice(0, 12);
