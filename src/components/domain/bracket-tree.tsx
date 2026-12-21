@@ -16,6 +16,7 @@ import {
 import { cn } from "@/components/ui/primitives";
 import { KickoffTime } from "@/components/site/kickoff-time";
 import { matchesPlayerQuery, squeezeSearchText } from "@/lib/player-search";
+import { useBracketPan } from "./use-bracket-pan";
 
 const SLOT_HEIGHT = 114;
 const SLOT_HEIGHT_COMPACT = 88;
@@ -125,13 +126,9 @@ export function BracketTree({
   const [search, setSearch] = useState("");
   const [selectedPlayerKey, setSelectedPlayerKey] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [panState, setPanState] = useState({ left: false, right: false });
+  const { panState, isDragging, panBy, panProps } = useBracketPan(viewMode === "tree", sectionId, compact);
   const rootRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const userPickedView = useRef(false);
-  const dragRef = useRef<{ startX: number; scrollLeft: number; moved: boolean } | null>(null);
-  const suppressClickRef = useRef(false);
 
   const activeSection: BracketSection =
     tree.sections.find((s) => s.id === sectionId) ?? tree.sections[0];
@@ -178,67 +175,6 @@ export function BracketTree({
       setViewMode("list");
     }
   }, [initialShowAll]);
-
-  const updatePanState = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const left = el.scrollLeft > 4;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
-    setPanState((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
-  }, []);
-
-  useEffect(() => {
-    if (viewMode !== "tree") return;
-    const el = scrollRef.current;
-    if (!el) return;
-    updatePanState();
-    const ro = new ResizeObserver(() => updatePanState());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [viewMode, sectionId, compact, updatePanState]);
-
-  const panBy = useCallback((delta: number) => {
-    scrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
-  }, []);
-
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse" || e.button !== 0) return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("a, button, input")) return;
-    const el = scrollRef.current;
-    if (!el || el.scrollWidth <= el.clientWidth) return;
-
-    dragRef.current = { startX: e.clientX, scrollLeft: el.scrollLeft, moved: false };
-    setIsDragging(true);
-
-    const onMove = (ev: PointerEvent) => {
-      const state = dragRef.current;
-      if (!state || !scrollRef.current) return;
-      const dx = ev.clientX - state.startX;
-      if (Math.abs(dx) > 4) state.moved = true;
-      if (state.moved) {
-        scrollRef.current.scrollLeft = state.scrollLeft - dx;
-      }
-    };
-
-    const onUp = () => {
-      if (dragRef.current?.moved) {
-        suppressClickRef.current = true;
-        setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
-      }
-      dragRef.current = null;
-      setIsDragging(false);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  }, []);
 
   // Smoothly scroll straight to the traced player's highlighted match card in large draws.
   useEffect(() => {
@@ -387,7 +323,7 @@ export function BracketTree({
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-4">
         <div
           className="no-scrollbar flex items-center gap-1 overflow-x-auto"
-          role="tablist"
+          role="group"
           aria-label={viewMode === "tree" ? "Bracket sections" : "Bracket rounds"}
         >
           {viewMode === "tree" ? (
@@ -403,8 +339,7 @@ export function BracketTree({
                 <button
                   key={section.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   onClick={() => setSectionId(section.id)}
                   className={cn(
                     "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px]",
@@ -429,8 +364,7 @@ export function BracketTree({
             <>
               <button
                 type="button"
-                role="tab"
-                aria-selected={listRound === "all"}
+                aria-pressed={listRound === "all"}
                 onClick={() => setListRound("all")}
                 className={cn(
                   "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px]",
@@ -455,8 +389,7 @@ export function BracketTree({
                   <button
                     key={step.bracketSize}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     onClick={() => setListRound(step.bracketSize)}
                     className={cn(
                       "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors sm:min-h-[32px]",
@@ -513,6 +446,7 @@ export function BracketTree({
           <div className="inline-flex shrink-0 rounded-lg border border-border bg-secondary p-0.5" role="group" aria-label="Bracket view mode">
             <button
               type="button"
+              aria-pressed={viewMode === "tree"}
               onClick={() => {
                 userPickedView.current = true;
                 setViewMode("tree");
@@ -529,6 +463,7 @@ export function BracketTree({
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === "list"}
               onClick={() => {
                 userPickedView.current = true;
                 setViewMode("list");
@@ -695,15 +630,7 @@ export function BracketTree({
             )}
 
             <div
-              ref={scrollRef}
-              onScroll={updatePanState}
-              onPointerDown={handlePointerDown}
-              onClickCapture={(e) => {
-                if (suppressClickRef.current) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                }
-              }}
+              {...panProps}
               className={cn(
                 "max-h-[78vh] overflow-auto px-4 pb-5 pt-2 sm:px-5",
                 (panState.left || panState.right) && (isDragging ? "cursor-grabbing select-none" : "cursor-grab"),
@@ -881,7 +808,6 @@ function BracketCard({
     node.match && hasScorecard
       ? `/matches/${node.match.pstCode}?tour=${encodeURIComponent(tourCode)}&seq=${encodeURIComponent(eventSeq)}&round=${encodeURIComponent(node.round)}${isLive ? "&live=1" : ""}`
       : fixtureHref;
-
   const hasProjected = node.sides.some((s) => s.projected);
   const allPlaceholder = node.sides.every((s) => s.placeholder);
   const winnerAvg = node.decided ? node.sides.find((s) => s.won)?.average ?? null : null;
