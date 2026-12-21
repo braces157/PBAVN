@@ -51,7 +51,7 @@ export default async function PlayerOpenGraphImage({
   const displayName = latinOnly(player?.name, "PBA Player Profile");
   const league = latinOnly(player ? leagueByCode(player.league).name : "PBA Tour", "PBA Tour");
   const division = player?.gender === "F" ? "Women's 3-Cushion" : "Men's 3-Cushion";
-  const rate = player ? winRate(player) : 0;
+  const rate = player && player.wins + player.losses + player.draws > 0 ? winRate(player) : null;
 
   return new ImageResponse(
     (
@@ -136,7 +136,7 @@ export default async function PlayerOpenGraphImage({
           {[
             { label: "CAREER AVG", value: player?.average ? player.average.toFixed(3) : "—", accent: true },
             { label: "HIGH RUN", value: player?.highRun ? String(player.highRun) : "—" },
-            { label: "WIN RATE", value: rate ? `${rate.toFixed(1)}%` : "—" },
+            { label: "WIN RATE", value: rate === null ? "—" : `${rate.toFixed(1)}%` },
             {
               label: "RECORD",
               value: player ? `${player.wins}W – ${player.losses}L` : "—",
