@@ -7,7 +7,7 @@ import {
   initialFeedState, reconcileFeed,
 } from "../src/components/domain/umb/umb-live-board-model.ts";
 import {
-  hasFinalResult, shouldCheckRecord,
+  hasFinalResult, nextMatchSync,
 } from "../src/components/domain/umb/umb-live-match-model.ts";
 import {
   parseScheduleParams, serializeScheduleParams, resultLabel,
@@ -101,11 +101,15 @@ test("partial innings and a one-sided draw do not finalize a match", () => {
 });
 
 test("a still-mounted match retries after disappearance, even after a refresh", () => {
-  assert.equal(shouldCheckRecord(false, null, 40), false);
-  assert.equal(shouldCheckRecord(true, active, 40), false);
-  assert.equal(shouldCheckRecord(true, { ...active, players: [{ score: 40 }] }, 40), true);
-  assert.equal(shouldCheckRecord(true, { ...active, status: "scheduled" }, null), true);
-  for (let attempt = 0; attempt < 3; attempt++) assert.equal(shouldCheckRecord(true, null, null), true);
+  assert.equal(nextMatchSync(false, null, 40, false), "wait");
+  assert.equal(nextMatchSync(true, active, 40, false), "wait");
+  assert.equal(nextMatchSync(true, { ...active, players: [{ score: 40 }] }, 40, false), "check");
+  assert.equal(nextMatchSync(true, { ...active, status: "scheduled" }, null, false), "check");
+  assert.equal(nextMatchSync(true, null, null, false), "check");
+  // A stale live response must not revoke an already confirmed result.
+  for (const table of [null, active, null]) {
+    assert.equal(nextMatchSync(true, table, null, true), "refresh");
+  }
 });
 
 test("explicit all days survives serialization and reload, auto stays implicit", () => {

@@ -7,9 +7,16 @@ export function hasFinalResult(players: Pick<UmbMatchPlayer, "result">[]) {
     (a.result === "DRAW" && b.result === "DRAW")));
 }
 
-export function shouldCheckRecord(wasLive: boolean, table: UmbLiveTable | null, target: number | null) {
-  if (!table || !isLiveTableActive(table)) return wasLive;
-  return target !== null && table.players.some(p => p.score >= target);
+export function nextMatchSync(
+  wasLive: boolean,
+  table: UmbLiveTable | null,
+  target: number | null,
+  finalConfirmed: boolean,
+) {
+  // A still-mounted client means the previous server refresh has not switched to the scorecard.
+  if (finalConfirmed) return "refresh";
+  if (!table || !isLiveTableActive(table)) return wasLive ? "check" : "wait";
+  return target !== null && table.players.some(p => p.score >= target) ? "check" : "wait";
 }
 
 export function inferUmbStageTarget(stageName: string): number | null {

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { UmbLiveFeed, UmbLiveTable, UmbLiveStream, UmbMatchRecord } from "@/lib/umb/types";
 import { isLiveTableActive } from "./umb-format";
 import { findMatchStream, findMatchTable } from "./umb-match-identity";
-import { hasFinalResult, shouldCheckRecord, type LiveMatchProps } from "./umb-live-match-model";
+import { hasFinalResult, nextMatchSync, type LiveMatchProps } from "./umb-live-match-model";
 
 const POLL_INTERVAL_MS = 15_000;
 
@@ -28,25 +28,30 @@ export function useUmbLiveMatch({
     const { signal } = controller;
     setRefreshing(true);
     try {
-      const url = fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll";
-      const res = await fetch(url, { cache: "no-store", signal });
-      if (!res.ok || signal.aborted) return;
-      const data: Partial<UmbLiveFeed> = await res.json();
-      if (signal.aborted || data.reachable === false || !data.tables) return;
+      let matched: UmbLiveTable | null = null;
+      if (!finalizing) {
+        const url = fresh ? "/api/umb/live?mode=poll&fresh=1" : "/api/umb/live?mode=poll";
+        const res = await fetch(url, { cache: "no-store", signal });
+        if (!res.ok || signal.aborted) return;
+        const data: Partial<UmbLiveFeed> = await res.json();
+        if (signal.aborted || data.reachable === false || !data.tables) return;
 
-      const matched = findMatchTable(data.tables, matchNo, tableNo, initialPlayers);
-      if (matched && isLiveTableActive(matched)) wasLive.current = true;
-      if (matched) setTable(matched);
-      if (data.streams) {
-        setStream(findMatchStream(
-          data.streams, matchNo, matched?.tableNo ?? tableNo,
-          matched?.liveId || fallbackLiveId, matched?.broadNo || fallbackBroadNo,
-        ));
+        matched = findMatchTable(data.tables, matchNo, tableNo, initialPlayers);
+        if (matched && isLiveTableActive(matched)) wasLive.current = true;
+        if (matched) setTable(matched);
+        if (data.streams) {
+          setStream(findMatchStream(
+            data.streams, matchNo, matched?.tableNo ?? tableNo,
+            matched?.liveId || fallbackLiveId, matched?.broadNo || fallbackBroadNo,
+          ));
+        }
+        setElapsedSec(0);
       }
-      setElapsedSec(0);
 
-      // A refresh can still serve an earlier record. Retry until the server replaces this view.
-      if (shouldCheckRecord(wasLive.current, matched, stageTarget)) {
+      const action = nextMatchSync(wasLive.current, matched, stageTarget, finalizing);
+      if (action === "refresh") {
+        router.refresh();
+      } else if (action === "check") {
         const result = await fetch("/api/umb/match/" + matchNo + "?fresh=1", { cache: "no-store", signal });
         if (!result.ok || signal.aborted) return;
         const { record }: { record?: UmbMatchRecord | null } = await result.json();
@@ -60,7 +65,7 @@ export function useUmbLiveMatch({
     } finally {
       if (!signal.aborted) setRefreshing(false);
     }
-  }, [matchNo, tableNo, initialPlayers, stageTarget, fallbackLiveId, fallbackBroadNo, router]);
+  }, [matchNo, tableNo, initialPlayers, stageTarget, fallbackLiveId, fallbackBroadNo, finalizing, router]);
 
   useEffect(() => {
     setNowMs(Date.now());
