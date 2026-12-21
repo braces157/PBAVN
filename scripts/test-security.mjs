@@ -471,4 +471,77 @@ await routeCheck("UMB games require positive IDs, explicit FINISHED and throttle
   assert.match(cache(await get(request())), /s-maxage=120\b/);
 });
 
+await routeCheck("upcoming keeps complete boards on partial or rejected refreshes", async () => {
+  let now = 0;
+  let partialDay = "tomorrow";
+  let reads = 0;
+  const tasks = [];
+  const get = loadRoute("upcoming", {
+    "@/lib/format": { kstDay: () => "today", shiftIsoDay: () => "tomorrow" },
+    "@/lib/background": { keepAlive: (task) => tasks.push(task.catch(() => null)) },
+    "@/lib/pba/matches-on-day": {
+      async getDayBoard(day) {
+        reads++;
+        if (partialDay === "error") throw new Error("board unavailable");
+        const match = { state: "next", home: "A", away: "B", round: "Final" };
+        return { partial: day === partialDay, matches: day === partialDay ? [] : [match] };
+      },
+    },
+  }, { Date: { now: () => now } });
+  const cold = await get();
+  assert.equal(cache(cold), "no-store");
+  assert.equal((await cold.json()).matches.length, 1);
+  partialDay = null;
+  const [first, joined] = await Promise.all([get(), get()]);
+  assert.equal(reads, 4);
+  assert.match(cache(first), /s-maxage=120\b/);
+  const complete = await first.text();
+  assert.equal(JSON.parse(complete).matches.length, 2);
+  assert.equal(await joined.text(), complete);
+  now += 121_000;
+  for (partialDay of ["today", "tomorrow", "error", null]) {
+    assert.equal(await (await get()).text(), complete);
+    assert.equal(tasks.length, 1);
+    await tasks.pop();
+  }
+  assert.equal(await (await get()).text(), complete);
+  assert.equal(tasks.length, 0);
+});
+
+await routeCheck("upcoming never publishes a superseded generation or a prior KST day", async () => {
+  let day = "A";
+  const loads = [];
+  const get = loadRoute("upcoming", {
+    "@/lib/background": {},
+    "@/lib/format": { kstDay: () => day, shiftIsoDay: (today) => today + "1" },
+    "@/lib/pba/matches-on-day": {
+      getDayBoard(iso) {
+        if (iso.endsWith("1")) return { matches: [], partial: false };
+        const load = Promise.withResolvers();
+        loads.push((round) => load.resolve({ partial: false, matches: [{ state: "live", round }] }));
+        return load.promise;
+      },
+    },
+  });
+  const old = get();
+  day = "B";
+  const rollover = get();
+  day = "A";
+  const latest = get();
+  loads[2]("new");
+  const current = await (await latest).text();
+  loads[0]("old");
+  assert.equal(cache(await old), "no-store");
+  loads[1]("wrong day");
+  assert.equal(cache(await rollover), "no-store");
+  const hit = get();
+  assert.equal(loads.length, 3);
+  assert.equal(await (await hit).text(), current);
+  day = "C";
+  const midnight = get();
+  day = "D";
+  loads[3]("before midnight");
+  assert.equal(cache(await midnight), "no-store");
+});
+
 console.log(`\n${passed}/${passed} security & regression checks passed`);

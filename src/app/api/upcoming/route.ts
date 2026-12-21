@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { keepAlive } from "@/lib/background";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
 import { kstDay, shiftIsoDay } from "@/lib/format";
 
@@ -17,9 +18,10 @@ export interface UpcomingLite {
 }
 
 let cached: { dayKey: string; json: string; freshUntil: number; staleUntil: number } | null = null;
-let inFlight: { dayKey: string; promise: Promise<string> } | null = null;
+type Snapshot = { json: string; cacheable: boolean };
+let inFlight: { dayKey: string; promise: Promise<Snapshot> } | null = null;
 
-async function buildUpcomingJson(today: string): Promise<string> {
+async function buildUpcomingJson(today: string) {
   const tomorrow = shiftIsoDay(today, 1);
   const [todayBoard, tomorrowBoard] = await Promise.all([
     getDayBoard(today),
@@ -62,43 +64,50 @@ async function buildUpcomingJson(today: string): Promise<string> {
     ...toLite("today", today, todayBoard.matches),
     ...toLite("tomorrow", tomorrow, tomorrowBoard.matches),
   ];
-  const json = JSON.stringify({ today, tomorrow, matches });
-  const now = Date.now();
-  cached = { dayKey: today, json, freshUntil: now + 120_000, staleUntil: now + 3_600_000 };
-  return json;
+  return {
+    json: JSON.stringify({ today, tomorrow, matches }),
+    partial: todayBoard.partial || tomorrowBoard.partial,
+  };
+}
+
+function refresh(today: string): Promise<Snapshot> {
+  if (inFlight?.dayKey === today) return inFlight.promise;
+  const promise: Promise<Snapshot> = buildUpcomingJson(today)
+    .then(({ json, partial }) => {
+      // Promise identity distinguishes generations even if the clock moves back.
+      const cacheable = !partial && inFlight?.promise === promise && kstDay() === today;
+      if (cacheable) {
+        const now = Date.now();
+        cached = { dayKey: today, json, freshUntil: now + 120_000, staleUntil: now + 3_600_000 };
+      }
+      return { json, cacheable };
+    })
+    .finally(() => {
+      if (inFlight?.promise === promise) inFlight = null;
+    });
+  inFlight = { dayKey: today, promise };
+  return promise;
+}
+
+function respond(json: string, cacheable: boolean) {
+  return new NextResponse(json, {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": cacheable
+        ? "public, max-age=60, s-maxage=120, stale-while-revalidate=600"
+        : "no-store",
+    },
+  });
 }
 
 export async function GET() {
   const now = Date.now();
   const today = kstDay();
-
-  if (cached && cached.dayKey === today && cached.staleUntil > now) {
-    if (cached.freshUntil <= now && (!inFlight || inFlight.dayKey !== today)) {
-      const promise = buildUpcomingJson(today).finally(() => {
-        if (inFlight?.promise === promise) inFlight = null;
-      });
-      inFlight = { dayKey: today, promise };
-    }
-    return new NextResponse(cached.json, {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=600",
-      },
-    });
+  if (cached?.dayKey === today && cached.staleUntil > now) {
+    if (cached.freshUntil <= now && inFlight?.dayKey !== today) keepAlive(refresh(today));
+    return respond(cached.json, true);
   }
 
-  if (!inFlight || inFlight.dayKey !== today) {
-    const promise = buildUpcomingJson(today).finally(() => {
-      if (inFlight?.promise === promise) inFlight = null;
-    });
-    inFlight = { dayKey: today, promise };
-  }
-
-  const json = await inFlight.promise;
-  return new NextResponse(json, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=60, s-maxage=120, stale-while-revalidate=600",
-    },
-  });
+  const { json, cacheable } = await refresh(today);
+  return respond(json, cacheable);
 }
