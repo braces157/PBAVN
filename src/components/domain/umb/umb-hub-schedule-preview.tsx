@@ -45,7 +45,8 @@ export function UmbHubSchedulePreview({
   }, []);
 
   const zonedToday = useMemo(() => {
-    const ref = nowMs ? new Date(nowMs) : new Date();
+    if (nowMs === null) return { today: "", tomorrow: "", yesterday: "" };
+    const ref = new Date(nowMs);
     const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
     return {
       today,

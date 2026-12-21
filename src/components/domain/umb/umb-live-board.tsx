@@ -1,7 +1,9 @@
 "use client";
 
+import { useUmbLiveFeed } from "./use-umb-live-feed";
+import { alignPlayers, findMatchStream } from "./umb-match-identity";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -52,8 +54,6 @@ import {
   type UmbTzMode,
 } from "./umb-format";
 
-const POLL_INTERVAL_MS = 15_000;
-const SCHEDULE_SYNC_EVERY_N_POLLS = 4;
 const PINNED_COUNTRIES = ["VN", "KR"] as const;
 
 interface ResolvedWatchLink {
@@ -88,20 +88,7 @@ function resolveWatchLink(params: {
   }
 
   if (isLive && streams.length > 0) {
-    const matched =
-      (matchNo && matchNo > 0
-        ? streams.find((s) => s.matchNo === matchNo && s.official) ??
-          streams.find((s) => s.matchNo === matchNo)
-        : undefined) ??
-      (liveId
-        ? streams.find((s) => s.official && s.liveId.toLowerCase() === liveId.toLowerCase()) ??
-          streams.find((s) => s.liveId.toLowerCase() === liveId.toLowerCase())
-        : undefined) ??
-      (tableNo > 0
-        ? streams.find((s) => s.official && s.tableNo === tableNo) ??
-          streams.find((s) => s.official && s.liveId.toLowerCase() === `afbilliards${tableNo}`)
-        : undefined);
-
+    const matched = findMatchStream(streams, matchNo ?? 0, tableNo, liveId, broadNo);
     if (matched) {
       const href = soopStreamUrl(matched.liveId, matched.broadNo);
       if (href) {
@@ -444,184 +431,17 @@ export function UmbLiveBoard({
   initial: UmbLiveFeed;
   pbaCodeByPlayerKey: Record<string, string>;
 }) {
-  const [feed, setFeed] = useState<UmbLiveFeed>(initial);
-  const [refreshing, setRefreshing] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState<number>(0);
-  const [nowMs, setNowMs] = useState<number | null>(null);
+  const { feed, refreshing, elapsedSec, nowMs, fetchFeed } = useUmbLiveFeed(initial);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [countryFilter, setCountryFilter] = useState<string>("ALL");
   const [selectedDay, setSelectedDay] = useState<string>("auto");
   const [compactGrid, setCompactGrid] = useState<boolean>(true);
 
-  const pollCountRef = useRef<number>(0);
-  const consecutiveEmptyTablesRef = useRef<number>(0);
-  const lastSyncAtRef = useRef<number>(Date.parse(initial.fetchedAt || "") || 0);
-  const lastLiveSigRef = useRef<string>(
-    initial.tables
-      .filter(isLiveTableActive)
-      .map((t) => `${t.tableNo}:${t.matchNo ?? 0}`)
-      .sort()
-      .join(","),
-  );
   const lastZonedDayRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    setFeed(initial);
-    lastSyncAtRef.current = Date.parse(initial.fetchedAt || "") || Date.now();
-  }, [initial]);
 
   const activeTournament = feed.activeTournament;
   const venueTimeZone = activeTournament?.venueTimeZone ?? null;
   const { mode, setMode, hydrated, targetTimeZone } = useUmbTzMode(venueTimeZone);
-
-  const fetchFeed = useCallback(
-    async (opts?: { fresh?: boolean; includeSchedule?: boolean }) => {
-      const fresh = opts?.fresh === true;
-      const includeSchedule = opts?.includeSchedule ?? fresh;
-      setRefreshing(true);
-      try {
-        const params = new URLSearchParams();
-        if (!includeSchedule) params.set("mode", "poll");
-        if (fresh) params.set("fresh", "1");
-        const qs = params.toString();
-        const url = qs ? `/api/umb/live?${qs}` : "/api/umb/live";
-        const res = await fetch(url, { cache: "no-store" });
-        if (!res.ok) return;
-        const next = (await res.json()) as Partial<UmbLiveFeed>;
-
-        let shouldSyncSchedule = false;
-        setFeed((prev) => {
-          if (next.reachable === false && prev.tables.length > 0) {
-            return { ...prev, reachable: false };
-          }
-
-          let nextTables = Array.isArray(next.tables) ? next.tables : prev.tables;
-          const prevHadActive = prev.tables.some(isLiveTableActive);
-          const nextHasActive = nextTables.some(isLiveTableActive);
-          if (!fresh && !includeSchedule && prevHadActive && !nextHasActive) {
-            consecutiveEmptyTablesRef.current += 1;
-            if (consecutiveEmptyTablesRef.current < 2) {
-              nextTables = prev.tables;
-            }
-          } else {
-            consecutiveEmptyTablesRef.current = 0;
-          }
-
-          const nextSig = nextTables
-            .filter(isLiveTableActive)
-            .map((t) => `${t.tableNo}:${t.matchNo ?? 0}`)
-            .sort()
-            .join(",");
-          if (!includeSchedule && nextSig !== lastLiveSigRef.current) {
-            shouldSyncSchedule = true;
-          }
-          lastLiveSigRef.current = nextSig;
-
-          let nextStreams = Array.isArray(next.streams) ? next.streams : prev.streams;
-          if (!fresh && prev.streams.length > 0 && nextStreams.length === 0 && nextHasActive) {
-            nextStreams = prev.streams;
-          }
-
-          return {
-            ...prev,
-            reachable: next.reachable ?? prev.reachable,
-            fetchedAt: next.fetchedAt ?? prev.fetchedAt,
-            activeTournament:
-              next.activeTournament !== undefined ? next.activeTournament : prev.activeTournament,
-            tables: nextTables,
-            streams: nextStreams,
-            todayMatches:
-              Array.isArray(next.todayMatches) && next.todayMatches.length > 0
-                ? next.todayMatches
-                : prev.todayMatches,
-            scheduleMatches:
-              Array.isArray(next.scheduleMatches) && next.scheduleMatches.length > 0
-                ? next.scheduleMatches
-                : prev.scheduleMatches,
-          };
-        });
-        setElapsedSec(0);
-        lastSyncAtRef.current = Date.now();
-
-        if (shouldSyncSchedule) {
-          void fetch("/api/umb/live", { cache: "no-store" })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((full: Partial<UmbLiveFeed> | null) => {
-              if (!full || !Array.isArray(full.scheduleMatches) || full.scheduleMatches.length === 0) {
-                return;
-              }
-              setFeed((prev) => ({
-                ...prev,
-                fetchedAt: full.fetchedAt ?? prev.fetchedAt,
-                scheduleMatches: full.scheduleMatches!,
-                todayMatches:
-                  Array.isArray(full.todayMatches) && full.todayMatches.length > 0
-                    ? full.todayMatches
-                    : prev.todayMatches,
-              }));
-            })
-            .catch(() => {});
-        }
-      } catch {
-        setFeed((prev) => ({ ...prev, reachable: false }));
-      } finally {
-        setRefreshing(false);
-      }
-    },
-    [],
-  );
-
-  // Immediately hydrate fresh data if the initial payload is stale (e.g. bfcache / tab restore),
-  // refresh immediately whenever the user returns to the tab, and poll every 15s (full schedule every ~60s).
-  useEffect(() => {
-    const now = Date.now();
-    setNowMs(now);
-    const initialAgeMs = now - Date.parse(initial.fetchedAt || "");
-    if (!Number.isFinite(initialAgeMs) || initialAgeMs > 5_000) {
-      void fetchFeed({ fresh: true, includeSchedule: true });
-    }
-
-    const syncOnReturn = () => {
-      if (Date.now() - lastSyncAtRef.current < 5_000) return;
-      void fetchFeed({ fresh: true, includeSchedule: true });
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") syncOnReturn();
-    };
-    const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) void fetchFeed({ fresh: true, includeSchedule: true });
-    };
-    const onFocus = () => {
-      if (Date.now() - lastSyncAtRef.current > 10_000) {
-        void fetchFeed({ fresh: true, includeSchedule: true });
-      }
-    };
-
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("focus", onFocus);
-
-    const timer = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      pollCountRef.current += 1;
-      const includeSchedule = pollCountRef.current % SCHEDULE_SYNC_EVERY_N_POLLS === 0;
-      void fetchFeed({ includeSchedule });
-    }, POLL_INTERVAL_MS);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [fetchFeed, initial.fetchedAt]);
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-      setNowMs(Date.now());
-    }, 1000);
-    return () => clearInterval(tick);
-  }, [feed.fetchedAt]);
 
   const activeTables = useMemo(
     () => feed.tables.filter(isLiveTableActive),
@@ -678,16 +498,14 @@ export function UmbLiveBoard({
     return rawSchedulePool.map((m) => {
       const liveTable = activeTableByMatchNo.get(m.matchNo);
       if (liveTable) {
+        const aligned = alignPlayers(m.players, liveTable.players);
         return {
           ...m,
           status: isMatchFinished(m) ? m.status : "PLAYING",
           liveId: liveTable.liveId || m.liveId,
           broadNo: liveTable.broadNo && liveTable.broadNo > 0 ? liveTable.broadNo : m.broadNo,
           players: m.players.map((p, idx) => {
-            const tp =
-              (p.playerNo > 0
-                ? liveTable.players.find((x) => x.playerNo === p.playerNo)
-                : undefined) ?? liveTable.players[idx];
+            const tp = aligned[idx];
             if (!tp) return p;
             return {
               ...p,
@@ -711,14 +529,14 @@ export function UmbLiveBoard({
   }, [rawSchedulePool, activeTables.length, activeTableByMatchNo, activeTableByTableNo]);
 
   const zonedToday = useMemo(() => {
-    const ref = nowMs ? new Date(nowMs) : new Date();
+    const ref = new Date(nowMs ?? (Date.parse(initial.fetchedAt) || 0));
     const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
     return {
       today,
       tomorrow: shiftCalendarDay(today, 1),
       yesterday: shiftCalendarDay(today, -1),
     };
-  }, [nowMs, targetTimeZone]);
+  }, [nowMs, initial.fetchedAt, targetTimeZone]);
 
   // If the tab stays open across local midnight, refresh the full schedule automatically.
   useEffect(() => {
@@ -1065,13 +883,12 @@ export function UmbLiveBoard({
                 {dayTabs.length > 0 && (
                   <div
                     className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
-                    role="tablist"
+                    role="group"
                     aria-label="Filter schedule by day"
                   >
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={effectiveDay === "all"}
+                      aria-pressed={effectiveDay === "all"}
                       onClick={() => setSelectedDay("all")}
                       className={cn(
                         "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
@@ -1091,8 +908,7 @@ export function UmbLiveBoard({
                         <button
                           key={d.isoDay}
                           type="button"
-                          role="tab"
-                          aria-selected={active}
+                          aria-pressed={active}
                           onClick={() => setSelectedDay(d.isoDay)}
                           className={cn(
                             "inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px]",
