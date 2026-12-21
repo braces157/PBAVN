@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { cn } from "@/components/ui/primitives";
 
-const WIDTH = 600;
-const HEIGHT = 160;
-const PAD = { left: 8, right: 12, top: 14, bottom: 10 };
+import { HEIGHT, PAD, WIDTH, progressionModel, type ProgressionSeries, type InningShotDetail } from "./progression-model";
+import { useInningInspection } from "./use-inning-inspection";
+
+export type { ProgressionSeries } from "./progression-model";
 
 const STROKE_DASH: (string | undefined)[] = [undefined, "5 3", "2 3", "8 3 2 3"];
 
@@ -46,44 +47,7 @@ const SERIES_VISUALS: SeriesVisual[] = [
   },
 ];
 
-export interface ProgressionSeries {
-  name: string;
-  values: number[];
-  /** Optional points scored per inning (used for `+run` tooltip & high-run markers). */
-  runs?: number[];
-  /** Optional 1-point shots per inning (derived from `runs - 2 * twoPoints` when omitted). */
-  onePoints?: number[];
-  /** Optional 2-point bank shots per inning (used for `2P` badge & gold markers). */
-  twoPoints?: number[];
-  tone?: string;
-}
-
-interface InningShotDetail {
-  prev: number;
-  val: number;
-  run: number;
-  ones: number;
-  banks: number;
-  shots: Array<1 | 2>;
-}
-
 const MAX_SHOT_CHIPS = 10;
-
-function getInningShotDetail(line: ProgressionSeries, idx: number): InningShotDetail {
-  const val = line.values[idx] ?? line.values.at(-1) ?? 0;
-  const prev = idx > 0 ? (line.values[idx - 1] ?? 0) : 0;
-  const run = line.runs ? (line.runs[idx] ?? 0) : Math.max(0, val - prev);
-  const banks = Math.max(0, line.twoPoints?.[idx] ?? 0);
-  const ones =
-    line.onePoints !== undefined
-      ? Math.max(0, line.onePoints[idx] ?? 0)
-      : Math.max(0, run - banks * 2);
-  const shots: Array<1 | 2> = [
-    ...Array.from<1>({ length: ones }).fill(1),
-    ...Array.from<2>({ length: banks }).fill(2),
-  ];
-  return { prev, val, run, ones, banks, shots };
-}
 
 function ShotChips({
   detail,
@@ -162,108 +126,16 @@ export function ProgressionChart({
   target: number | null;
   innings: number;
 }) {
-  const [activeInning, setActiveInning] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
-
-  const values = useMemo(() => series.flatMap((line) => line.values), [series]);
-  const totalInnings = Math.max(innings, ...series.map((s) => s.values.length));
-
-  const ceiling = Math.max(target ?? 0, ...values, 1);
-  const innerWidth = WIDTH - PAD.left - PAD.right;
-  const innerHeight = HEIGHT - PAD.top - PAD.bottom;
-
-  const x = useCallback(
-    (inning: number) => PAD.left + (inning / Math.max(totalInnings, 1)) * innerWidth,
-    [innerWidth, totalInnings],
-  );
-  const y = useCallback(
-    (score: number) => PAD.top + innerHeight - (Math.min(Math.max(score, 0), ceiling) / ceiling) * innerHeight,
-    [ceiling, innerHeight],
-  );
-
-  // Step chart: stay flat until inning `i`, then step vertically to the cumulative score in inning `i`.
-  const stepPath = useCallback(
-    (line: number[]): string => {
-      if (line.length === 0) return "";
-      let d = `M ${x(0).toFixed(1)} ${y(0).toFixed(1)}`;
-      let prevY = y(0);
-      for (let index = 0; index < line.length; index += 1) {
-        const xi = x(index + 1);
-        const yi = y(line[index]);
-        d += ` L ${xi.toFixed(1)} ${prevY.toFixed(1)} L ${xi.toFixed(1)} ${yi.toFixed(1)}`;
-        prevY = yi;
-      }
-      return d;
-    },
-    [x, y],
-  );
-
-  const inningFromClientX = useCallback(
-    (clientX: number): number => {
-      const svg = svgRef.current;
-      if (!svg) return 1;
-      const rect = svg.getBoundingClientRect();
-      if (rect.width <= 0) return 1;
-      const relX = ((clientX - rect.left) / rect.width) * WIDTH;
-      const raw = Math.round(((relX - PAD.left) / innerWidth) * totalInnings);
-      return Math.max(1, Math.min(totalInnings, raw));
-    },
-    [innerWidth, totalInnings],
-  );
-
-  const handlePointer = useCallback(
-    (clientX: number) => {
-      setActiveInning(inningFromClientX(clientX));
-    },
-    [inningFromClientX],
-  );
-
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        setActiveInning((cur) => (cur === null ? 1 : Math.min(totalInnings, cur + 1)));
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        setActiveInning((cur) => (cur === null ? totalInnings : Math.max(1, cur - 1)));
-      } else if (event.key === "Home") {
-        event.preventDefault();
-        setActiveInning(1);
-      } else if (event.key === "End") {
-        event.preventDefault();
-        setActiveInning(totalInnings);
-      } else if (event.key === "Escape") {
-        setActiveInning(null);
-      }
-    },
-    [totalInnings],
-  );
-
-  if (totalInnings < 1 || values.length === 0) return null;
-
-  const ticks = [
-    ...new Set(
-      totalInnings <= 4
-        ? Array.from({ length: totalInnings }, (_, i) => i + 1)
-        : [1, Math.round(totalInnings / 3), Math.round((totalInnings * 2) / 3), totalInnings],
-    ),
-  ]
-    .filter((tick) => tick >= 1 && tick <= totalInnings)
-    .sort((a, b) => a - b);
-
-  const summary = series.map((line) => `${line.name} ${line.values.at(-1) ?? 0}`).join(", ");
-  const hasBankShots = series.some((s) => s.twoPoints?.some((n) => n > 0));
-  const midTick = Math.round(ceiling / 2);
-  const showDistinctTarget = target !== null && target > 0 && target !== ceiling;
-  const targetTopPct = target !== null ? (y(target) / HEIGHT) * 100 : 0;
-
-  const inspected = activeInning !== null ? activeInning : null;
-  const inspectedIdx = inspected !== null ? inspected - 1 : null;
-  const inspectedDetails =
-    inspectedIdx !== null ? series.map((line) => getInningShotDetail(line, inspectedIdx)) : null;
+  const model = useMemo(() => progressionModel(series, target, innings), [series, target, innings]);
+  const { inspected, inspectedIdx, inspectedDetails, svgRef, setActiveInning, handlePointer, handleKeyDown } =
+    useInningInspection(series, model?.totalInnings ?? 0, target);
+  if (!model) return null;
+  const {
+    totalInnings, ceiling, x, y, stepPath, ticks, summary, hasBankShots, midTick,
+    showDistinctTarget, targetTopPct, highlightBandWidth,
+  } = model;
   const inspectedXPct = inspected !== null ? (x(inspected) / WIDTH) * 100 : 0;
   const tooltipOnLeft = inspectedXPct > 55;
-  const highlightBandWidth = Math.max(14, Math.min(36, innerWidth / Math.max(totalInnings, 1)));
 
   return (
     <figure className="mt-1 rounded-lg border border-border bg-secondary/35 p-3">
