@@ -16,11 +16,11 @@ import {
   analyseSet,
   compareTotals,
   isSingleGamePointsMatch,
+  playerResult,
   progression,
   setsWon,
   summariseMatch,
 } from "../src/lib/match.ts";
-import * as matchModel from "../src/lib/match.ts";
 import { buildBracketTree, indexBracketPlayers } from "../src/lib/bracket-tree.ts";
 import { groupDaysByWeekAndMonth } from "../src/lib/format.ts";
 import {
@@ -186,12 +186,12 @@ check("68308 preserves both the SET score and the win/loss row", () => {
 
 check("mobile history requires a decided match before awarding a loss", () => {
   const sides = [{ memCode: "A", won: false }, { memCode: "B", won: false }];
-  assert.equal(matchModel.playerResult({ sides }, "A"), null);
+  assert.equal(playerResult({ sides }, "A"), null);
   sides[1].won = true;
-  assert.equal(matchModel.playerResult({ sides, live: true }, "A"), null);
-  assert.equal(matchModel.playerResult({ sides }, "A"), "loss");
-  assert.equal(matchModel.playerResult({ sides }, "B"), "win");
-  assert.equal(matchModel.playerResult({ sides }, "C"), null);
+  assert.equal(playerResult({ sides, live: true }, "A"), null);
+  assert.equal(playerResult({ sides }, "A"), "loss");
+  assert.equal(playerResult({ sides }, "B"), "win");
+  assert.equal(playerResult({ sides }, "C"), null);
 });
 
 check("published scoring format overrides bracket depth in both directions", () => {

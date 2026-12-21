@@ -1,3 +1,4 @@
+import { playerResult } from "../match.ts";
 import { getHeadToHead, getPlayerCareerRank, getPlayerChampionships, getPlayerSeasonRank, getPlayerSeasonStats, getPlayerTourStats } from "@/lib/pba/api";
 import type { RawHeadToHead } from "@/lib/pba/types";
 import { aggregateH2H } from "@/lib/pba/head-to-head";
@@ -34,12 +35,13 @@ export async function athlete(q: Params): Promise<Page> {
     const history = await getPlayerMatchHistory({ ...input, nameEn: raw.PlayerNameEN, nameEnShort: raw.PlayerNameENShort });
     const choices = [opt("all","All results"), opt("win","Wins"), opt("loss","Losses"), opt("so","Shootouts")];
     const result = pick(choices,q.result).value;
-    const sides = history.matches.map(m => m.sides.find(s => s.memCode === memCode));
-    const won = sides.filter(s => s?.won).length;
-    const lost = sides.filter(s => s && !s.won).length;
+    const outcomes = history.matches.map(m => playerResult(m, memCode));
+    const won = outcomes.filter(outcome => outcome === "win").length;
+    const lost = outcomes.filter(outcome => outcome === "loss").length;
     const rows = history.matches.filter((m,i) => {
-      if (result === "so") return m.sides.length === 2 && m.sides.every(s => s.sets === 2);
-      return result === "all" || (sides[i] && sides[i]?.won === (result === "win"));
+      if (result === "so") return outcomes[i] !== null &&
+        m.sides.length === 2 && m.sides.every(s => s.sets === 2);
+      return result === "all" || outcomes[i] === result;
     }).map(bracketRow);
     return {
       title: "Match history", subtitle: join(p.name, history.toursSearched + " events", record(won,lost)),
