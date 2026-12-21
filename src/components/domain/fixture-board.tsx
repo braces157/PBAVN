@@ -130,13 +130,12 @@ export function FixtureBoard({
           {datedDays.length > 1 ? (
             <div
               className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]"
-              role="tablist"
+              role="group"
               aria-label="Filter by matchday"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={selectedDay === "all"}
+                aria-pressed={selectedDay === "all"}
                 onClick={() => setSelectedDay("all")}
                 className={cn(
                   "inline-flex min-h-[38px] shrink-0 items-center rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:h-7 sm:min-h-0 sm:py-1",
@@ -154,8 +153,7 @@ export function FixtureBoard({
                   <button
                     key={g.key}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-pressed={isActive}
                     title={`Day ${g.dayNumber} · ${g.dateLabel} (${g.rows.length} matches)`}
                     onClick={() => setSelectedDay(g.key)}
                     className={cn(

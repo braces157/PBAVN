@@ -5,154 +5,13 @@ import { useMemo, useState } from "react";
 import { Radio, Search, X } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
-import { KickoffTime, TimeModeToggle } from "@/components/site/kickoff-time";
-import type { MatchState } from "@/lib/pba/matches-on-day";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import { circuitTone } from "@/lib/circuit-tone";
 import { flagClass } from "@/lib/flag";
 import { matchesPlayerQuery } from "@/lib/player-search";
 
-export interface TodayMatchEventSummary {
-  id: string;
-  title: string;
-  league: string;
-}
-
-export interface TodayMatchItem {
-  key: string;
-  state: MatchState;
-  home: string;
-  away: string;
-  homeAliases?: string[];
-  awayAliases?: string[];
-  homeMemCode: string | null;
-  awayMemCode: string | null;
-  homeNation?: string | null;
-  awayNation?: string | null;
-  homeSets: number | null;
-  awaySets: number | null;
-  homeWon: boolean;
-  awayWon: boolean;
-  homeAverage: number | null;
-  awayAverage: number | null;
-  homeHighRun: number | null;
-  awayHighRun: number | null;
-  clock: string | null;
-  round: string;
-  href: string | null;
-  isPointsFormat?: boolean;
-  eventId: string | null;
-}
-
-export interface TodayMatchesBoard {
-  day: string;
-  partial: boolean;
-  events: TodayMatchEventSummary[];
-  matches: TodayMatchItem[];
-}
-
-const ISO3_TO_ISO2: Record<string, string> = {
-  KOR: "KR",
-  VIE: "VN",
-  VNM: "VN",
-  ESP: "ES",
-  TUR: "TR",
-  BEL: "BE",
-  GRE: "GR",
-  GRC: "GR",
-  COL: "CO",
-  NED: "NL",
-  NLD: "NL",
-  JPN: "JP",
-  AUT: "AT",
-  FRA: "FR",
-  GER: "DE",
-  DEU: "DE",
-  USA: "US",
-  DEN: "DK",
-  DNK: "DK",
-  EGY: "EG",
-  ITA: "IT",
-  POR: "PT",
-  PRT: "PT",
-  SWE: "SE",
-  MEX: "MX",
-  CHN: "CN",
-  ECU: "EC",
-  PER: "PE",
-  CAM: "KH",
-  KHM: "KH",
-  GBR: "GB",
-  UK: "GB",
-  TPE: "TW",
-  TWN: "TW",
-  BRA: "BR",
-  ARG: "AR",
-  SUI: "CH",
-  CHE: "CH",
-  POL: "PL",
-  CZE: "CZ",
-  ROU: "RO",
-  HUN: "HU",
-  THA: "TH",
-  MAS: "MY",
-  MYS: "MY",
-  PHI: "PH",
-  PHL: "PH",
-  AUS: "AU",
-  CAN: "CA",
-};
-
-const COUNTRY_NAME: Record<string, string> = {
-  VN: "Vietnam",
-  KR: "Korea",
-  ES: "Spain",
-  TR: "Turkey",
-  BE: "Belgium",
-  NL: "Netherlands",
-  JP: "Japan",
-  CO: "Colombia",
-  GR: "Greece",
-  KH: "Cambodia",
-  FR: "France",
-  DE: "Germany",
-  IT: "Italy",
-  EG: "Egypt",
-  AT: "Austria",
-  PT: "Portugal",
-  US: "USA",
-  DK: "Denmark",
-  SE: "Sweden",
-  MX: "Mexico",
-  CN: "China",
-  EC: "Ecuador",
-  PE: "Peru",
-  GB: "Great Britain",
-  TW: "Chinese Taipei",
-  BR: "Brazil",
-  AR: "Argentina",
-  CH: "Switzerland",
-  PL: "Poland",
-  CZ: "Czechia",
-  RO: "Romania",
-  HU: "Hungary",
-  TH: "Thailand",
-  MY: "Malaysia",
-  PH: "Philippines",
-  AU: "Australia",
-  CA: "Canada",
-};
-
-function toIso2(code: string | null | undefined): string | null {
-  const upper = (code ?? "").trim().toUpperCase();
-  if (!upper || upper === "—" || upper === "-") return null;
-  if (ISO3_TO_ISO2[upper]) return ISO3_TO_ISO2[upper];
-  if (/^[A-Z]{2}$/.test(upper)) return upper;
-  return null;
-}
-
-function countryLabel(iso2: string): string {
-  return COUNTRY_NAME[iso2] ?? iso2;
-}
+import { countryCounts as countCountries, countryLabel, groupTodayMatches, toIso2, type TodayMatchItem, type TodayMatchesBoard } from "./today-match-model";
+export type { TodayMatchEventSummary, TodayMatchItem, TodayMatchesBoard } from "./today-match-model";
 
 function shortCircuitTag(code: string | null | undefined): string {
   const upper = (code ?? "").trim().toUpperCase();
@@ -167,40 +26,14 @@ function shortCircuitTag(code: string | null | undefined): string {
 export function TodayMatches({
   board,
   className,
-  showTimeToggle = false,
 }: {
   board: TodayMatchesBoard;
   className?: string;
-  showTimeToggle?: boolean;
 }) {
   const [selectedCountry, setSelectedCountry] = useState<string>("ALL");
   const [query, setQuery] = useState("");
 
-  const countryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const match of board.matches) {
-      const seen = new Set<string>();
-      const h = toIso2(match.homeNation);
-      const a = toIso2(match.awayNation);
-      if (h) seen.add(h);
-      if (a) seen.add(a);
-      for (const code of seen) {
-        counts.set(code, (counts.get(code) ?? 0) + 1);
-      }
-    }
-    const pinned = ["VN", "KR"];
-    return [...counts.entries()].sort(([codeA, countA], [codeB, countB]) => {
-      const pinA = pinned.indexOf(codeA);
-      const pinB = pinned.indexOf(codeB);
-      if (pinA !== -1 || pinB !== -1) {
-        if (pinA === -1) return 1;
-        if (pinB === -1) return -1;
-        return pinA - pinB;
-      }
-      if (countB !== countA) return countB - countA;
-      return codeA.localeCompare(codeB);
-    });
-  }, [board.matches]);
+  const countryCounts = useMemo(() => countCountries(board.matches), [board.matches]);
 
   const activeCountry =
     selectedCountry !== "ALL" && countryCounts.some(([code]) => code === selectedCountry)
@@ -258,18 +91,7 @@ export function TodayMatches({
     );
   }
 
-  const groups: {
-    key: string;
-    event: TodayMatchEventSummary | null;
-    matches: TodayMatchItem[];
-  }[] = [];
-
-  for (const match of filteredMatches) {
-    const key = match.eventId ?? "other";
-    const bucket = groups.find((g) => g.key === key);
-    if (bucket) bucket.matches.push(match);
-    else groups.push({ key, event: board.events.find(event => event.id === key) ?? null, matches: [match] });
-  }
+  const groups = groupTodayMatches(filteredMatches, board.events);
 
   const hasFilters = activeCountry !== "ALL" || query.trim().length > 0;
 
@@ -301,7 +123,6 @@ export function TodayMatches({
               </button>
             )}
           </div>
-          {showTimeToggle && <TimeModeToggle compact />}
           {hasFilters && (
             <button
               type="button"
