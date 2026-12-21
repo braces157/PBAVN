@@ -3,7 +3,16 @@ import { Button } from "@/components/ui/button";
 import type { HomeDaySlice } from "./home-types";
 import { type CircuitFilter } from "./home-fixture-model";
 
-export function FixtureEmptyState({ activeDay, alternateDays, circuit, effectiveNation, liveOnly, deduplicatedHeroCount, selectDay, resetFilters }: {
+export function FixtureEmptyState({
+  activeDay,
+  alternateDays,
+  circuit,
+  effectiveNation,
+  liveOnly,
+  deduplicatedHeroCount,
+  selectDay,
+  resetFilters,
+}: {
   activeDay?: HomeDaySlice;
   alternateDays: HomeDaySlice[];
   circuit: CircuitFilter;

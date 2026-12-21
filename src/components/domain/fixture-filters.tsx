@@ -4,7 +4,18 @@ import { useLocale, useTimeMode } from "@/lib/prefs";
 import { Button } from "@/components/ui/button";
 import { type CircuitFilter } from "./home-fixture-model";
 
-export function FixtureFilters({ circuit, circuitCounts, hasFollowing, activeNations, effectiveNation, liveOnly, liveTotal, onCircuitChange, onNationChange, onToggleLive }: {
+export function FixtureFilters({
+  circuit,
+  circuitCounts,
+  hasFollowing,
+  activeNations,
+  effectiveNation,
+  liveOnly,
+  liveTotal,
+  onCircuitChange,
+  onNationChange,
+  onToggleLive,
+}: {
   circuit: CircuitFilter;
   circuitCounts: Record<Exclude<CircuitFilter, "ALL">, number>;
   hasFollowing: boolean;

@@ -3,7 +3,15 @@ import { cn } from "@/components/ui/primitives";
 import { flagClass } from "@/lib/flag";
 import { countryLabel } from "./today-match-model";
 
-export function TodayMatchFilters({ query, setQuery, activeCountry, setSelectedCountry, countryCounts, total, visible }: {
+export function TodayMatchFilters({
+  query,
+  setQuery,
+  activeCountry,
+  setSelectedCountry,
+  countryCounts,
+  total,
+  visible,
+}: {
   query: string;
   setQuery: (query: string) => void;
   activeCountry: string;
