@@ -1,7 +1,8 @@
 import { keepAlive } from "../background";
 import { getCachedTournamentSync, getUmbTournaments } from "./catalog";
 import { fetchUmbJson, isUmbOffline, runWithPersistentCache, SOOP_ORIGIN } from "./http";
-import { parseSoopMatches, parseSoopMatchRecord, soopMatchList, sortUmbMatchesChronologically } from "./soop-parse";
+import { soopMatchList } from "./json-parse";
+import { parseSoopMatches, parseSoopMatchRecord, sortUmbMatchesChronologically } from "./soop-parse";
 import type { UmbMatch, UmbMatchRecord, UmbTournament } from "./types";
 
 const FINISHED_MATCHES_TTL_SEC = 86_400; // 24 hours

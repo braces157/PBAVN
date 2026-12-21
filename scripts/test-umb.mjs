@@ -3,7 +3,7 @@
 //   - Cuesco live webtables + liveScore iframe + Redis snapshot parsers & merger
 //   - UMB WorldPlayers ranking HTML parser
 //   - Cross-tour PBA <-> UMB player identity bridge
-//   - UMB transport allowlist & pure-parser boundary invariants
+//   - UMB transport, cache lifetimes and concurrent service requests
 //
 // Run via:
 //   node --experimental-strip-types scripts/test-umb.mjs
@@ -672,7 +672,7 @@ check("normalizeCountryToIso2 maps IOC/ISO-3, ISO-2, and English country names c
 });
 
 // ---------------------------------------------------------------------------
-// 6. Security & architecture invariants on src/lib/umb/*
+// 6. Local player directory
 // ---------------------------------------------------------------------------
 check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB players with verified HTTPS PFPs", () => {
   const all = getUmbPlayerIndex();
@@ -707,6 +707,7 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
   assert.equal(findUmbPlayerInIndex({ nameKo: "프레드릭 쿠드롱" })?.playerNo, 1461);
 });
 
+// 7. Polling and overview refresh contracts
 check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supports ?mode=poll", () => {
   const sampleMatch = parseSoopMatches([
     {
@@ -1233,7 +1234,7 @@ const game = (game_no, game_status) => ({ game_no, game_status, csc_no: 215 });
 const matchList = (game_no, match_no) => [{ game_no, match_no, player_list: [{ player_no: 299 }] }];
 const schedule = gameNo => service.getUmbScheduleData(gameNo, { includeLiveTables: false });
 const archived = gameNo => [...persisted.values()].some(feed =>
-  Array.isArray(feed.value) && feed.value.some(match => match.gameNo === gameNo));
+  Array.isArray(feed.value) && feed.value.some(match => match.gameNo === gameNo && match.matchNo > 0));
 
 await checkAsync("cold player details cannot archive uncatalogued or playing events", async () => {
   persisted.clear();
@@ -1331,6 +1332,22 @@ await checkAsync("a delayed catalog cannot restore FINISHED after a fresh PLAYIN
   assert.equal(fresh.tournaments[0].status, "PLAYING");
   assert.equal((await schedule(id)).selectedTournament.status, "PLAYING");
   assert.equal(archived(id), false);
+});
+
+await checkAsync("an invalid catalog degrades the schedule without caching an empty tournament list", async () => {
+  now += 3600000;
+  persisted.clear();
+  respond = () => ({ error: "unavailable" });
+  assert.equal((await schedule(826)).reachable, false);
+  assert.equal(persisted.size, 0);
+  respond = path => path === "/api/games" ? [game(826, "PLAYING")] : [];
+  assert.equal((await schedule(826)).selectedTournament.gameNo, 826);
+  respond = () => null;
+  const fallback = await service.getUmbTournaments({ fresh: true });
+  assert.equal(fallback.reachable, false);
+  assert.equal(fallback.tournaments[0].gameNo, 826);
+  now += 1800000;
+  assert.deepEqual((await service.getUmbTournaments({ fresh: true })).tournaments, []);
 });
 
 Date.now = realNow;

@@ -1,5 +1,5 @@
 import type { UmbInningTurn, UmbMatch, UmbMatchPlayer, UmbMatchRecord } from "./types";
-import { isRecord, toInt, toStr } from "./json-parse.ts";
+import { isRecord, soopMatchList, toInt, toStr } from "./json-parse.ts";
 import { sanitizeHttpsUrl } from "./soop-catalog-parse.ts";
 import { resolveStreamTitle } from "./soop-streams-parse.ts";
 
@@ -174,13 +174,6 @@ export function parseSoopMatchPlayer(raw: unknown): UmbMatchPlayer {
     brokeFirst: firstAttackNo > 0 && playerNo > 0 && firstAttackNo === playerNo,
     ...(isTbd ? { isTbd: true } : {}),
   };
-}
-
-export function soopMatchList(payload: unknown): unknown[] | null {
-  if (Array.isArray(payload)) return payload;
-  if (!isRecord(payload)) return null;
-  if (Array.isArray(payload.match_list)) return payload.match_list;
-  return Array.isArray(payload.list) ? payload.list : null;
 }
 
 export function parseSoopMatches(payload: unknown): UmbMatch[] {

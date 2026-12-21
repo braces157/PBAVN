@@ -1,6 +1,8 @@
 import { keepAlive } from "../background";
-import { fetchUmbJson, isUmbOffline, SOOP_ORIGIN } from "./http";
+import { isUmbOffline, runWithPersistentCache, SOOP_ORIGIN } from "./http";
+import { soopGameList } from "./json-parse";
 import { parseSoopGames } from "./soop-parse";
+import { readUmbResponse } from "./transport";
 import type { UmbTournament } from "./types";
 
 const TOURNAMENTS_FRESH_MS = 120_000;
@@ -16,18 +18,24 @@ interface TournamentsCacheEntry {
 
 let nextGeneration = 0;
 let tournamentsCache: TournamentsCacheEntry | null = null;
-let tournamentsInFlight: Promise<{ reachable: boolean; tournaments: UmbTournament[] }> | null =
-  null;
-let tournamentsRefreshInFlight: Promise<void> | null = null;
+type Catalog = { reachable: boolean; tournaments: UmbTournament[] };
+const inFlight = new Map<boolean, Promise<Catalog>>();
 
-function storeTournamentsCache(tournaments: UmbTournament[], generation: number): void {
-  const now = Date.now();
+function readCatalog(fresh: boolean): Promise<Catalog> {
+  const pending = inFlight.get(fresh);
+  if (pending) return pending;
+  const result = loadTournamentsFromUpstream(fresh).finally(() => inFlight.delete(fresh));
+  inFlight.set(fresh, result);
+  return result;
+}
+
+function storeTournamentsCache(tournaments: UmbTournament[], generation: number, fetchedAt: number): void {
   tournamentsCache = {
     generation,
     tournaments,
     byGameNo: new Map(tournaments.map((t) => [t.gameNo, t])),
-    freshUntil: now + TOURNAMENTS_FRESH_MS,
-    staleUntil: now + TOURNAMENTS_STALE_MS,
+    freshUntil: fetchedAt + TOURNAMENTS_FRESH_MS,
+    staleUntil: fetchedAt + TOURNAMENTS_STALE_MS,
   };
 }
 
@@ -42,25 +50,31 @@ export function getCachedActiveTournament(): UmbTournament | null {
   return tournamentsCache.tournaments.find(t => t.status.toUpperCase() === "PLAYING") ?? null;
 }
 
-async function loadTournamentsFromUpstream(fresh: boolean): Promise<{
-  reachable: boolean;
-  tournaments: UmbTournament[];
-}> {
+async function loadTournamentsFromUpstream(fresh: boolean): Promise<Catalog> {
   const generation = ++nextGeneration;
-  const raw = await fetchUmbJson(`${SOOP_ORIGIN}/api/games`, {
-    revalidate: fresh ? 0 : 300,
-    staleGraceSeconds: 0,
-    timeoutMs: 8_000,
-  });
-  if (tournamentsCache && tournamentsCache.generation > generation && Date.now() < tournamentsCache.staleUntil) {
-    return { reachable: true, tournaments: tournamentsCache.tournaments };
+  const load = async () => {
+    const text = await readUmbResponse(`${SOOP_ORIGIN}/api/games`, { timeoutMs: 8_000 });
+    const rows = soopGameList(JSON.parse(text));
+    if (!rows) throw new Error("UMB_CATALOG_INVALID");
+    if (tournamentsCache && tournamentsCache.generation > generation) {
+      throw new Error("UMB_CATALOG_SUPERSEDED");
+    }
+    return parseSoopGames(rows);
+  };
+  const direct = async () => ({ value: await load(), fetchedAt: Date.now() });
+  try {
+    let feed = fresh ? await direct() : await runWithPersistentCache(["umb-catalog-v1"], 300, load);
+    if (feed.fetchedAt + TOURNAMENTS_STALE_MS <= Date.now()) feed = await direct();
+    if (!tournamentsCache || tournamentsCache.generation < generation) {
+      storeTournamentsCache(feed.value, generation, feed.fetchedAt);
+    }
+  } catch {
+    if (!tournamentsCache || Date.now() >= tournamentsCache.staleUntil) {
+      return { reachable: false, tournaments: [] };
+    }
+    return { reachable: tournamentsCache.generation > generation, tournaments: tournamentsCache.tournaments };
   }
-  if (raw === null) {
-    return { reachable: false, tournaments: [] };
-  }
-  const tournaments = parseSoopGames(raw);
-  storeTournamentsCache(tournaments, generation);
-  return { reachable: true, tournaments };
+  return { reachable: true, tournaments: tournamentsCache?.tournaments ?? [] };
 }
 
 export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<{
@@ -74,31 +88,10 @@ export async function getUmbTournaments(opts?: { fresh?: boolean }): Promise<{
   const fresh = opts?.fresh === true;
   if (!fresh && tournamentsCache) {
     const now = Date.now();
-    if (now < tournamentsCache.freshUntil) {
-      return { reachable: true, tournaments: tournamentsCache.tournaments };
-    }
     if (now < tournamentsCache.staleUntil) {
-      if (!tournamentsRefreshInFlight) {
-        tournamentsRefreshInFlight = loadTournamentsFromUpstream(true)
-          .then(() => undefined)
-          .catch(() => undefined)
-          .finally(() => {
-            tournamentsRefreshInFlight = null;
-          });
-        keepAlive(tournamentsRefreshInFlight);
-      }
+      if (now >= tournamentsCache.freshUntil) keepAlive(readCatalog(true));
       return { reachable: true, tournaments: tournamentsCache.tournaments };
     }
   }
-
-  if (fresh) {
-    return loadTournamentsFromUpstream(true);
-  }
-
-  if (!tournamentsInFlight) {
-    tournamentsInFlight = loadTournamentsFromUpstream(false).finally(() => {
-      tournamentsInFlight = null;
-    });
-  }
-  return tournamentsInFlight;
+  return readCatalog(fresh);
 }

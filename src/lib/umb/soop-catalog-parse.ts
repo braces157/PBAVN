@@ -1,5 +1,5 @@
 import type { UmbTournament } from "./types";
-import { isRecord, toInt, toStr } from "./json-parse.ts";
+import { isRecord, soopGameList, toInt, toStr } from "./json-parse.ts";
 
 const VENUE_TZ_BY_CITY: Record<string, string> = {
   "LAS VEGAS": "America/Los_Angeles",
@@ -139,12 +139,7 @@ function extractIsoDate(datetime: unknown): string {
 }
 
 export function parseSoopGames(payload: unknown): UmbTournament[] {
-  const rawList = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.list)
-      ? payload.list
-      : [];
-
+  const rawList = soopGameList(payload) ?? [];
   const out: UmbTournament[] = [];
   for (const item of rawList) {
     if (!isRecord(item)) continue;

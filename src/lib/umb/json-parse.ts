@@ -20,3 +20,14 @@ export function toInt(value: unknown): number {
   }
   return 0;
 }
+
+// A missing list indicates a failed feed. An explicit empty list is valid.
+export function soopGameList(payload: unknown): unknown[] | null {
+  if (Array.isArray(payload)) return payload;
+  return isRecord(payload) && Array.isArray(payload.list) ? payload.list : null;
+}
+
+export function soopMatchList(payload: unknown): unknown[] | null {
+  if (isRecord(payload) && Array.isArray(payload.match_list)) return payload.match_list;
+  return soopGameList(payload);
+}
