@@ -1,5 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import https from "node:https";
+import { createRequire } from "node:module";
+import { compileFunction } from "node:vm";
+import ts from "typescript";
 import { neonConfig } from "@neondatabase/serverless";
 import { completeHistory, playerStore } from "../src/lib/pba/player-store.ts";
 import { sportsRows } from "../src/lib/pba/sports-store.ts";
@@ -281,4 +287,68 @@ test("each live failure publishes the same unreachable snapshot to cache and sub
   }
   await client.fetchSharedLiveFeed({ force: true });
   assert.deepEqual(client.getCachedLiveFeed(), liveFeed(30));
+});
+
+// The app uses Next's extensionless TypeScript imports. Compile just the local
+// graph in memory so each case has isolated caches and mock transport boundaries.
+function loadPba(name, mocks = {}) {
+  const modules = new Map();
+  function load(url) {
+    if (modules.has(url.href)) return modules.get(url.href);
+    const exports = {};
+    modules.set(url.href, exports);
+    const require = createRequire(url);
+    const { outputText } = ts.transpileModule(readFileSync(url, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    });
+    compileFunction(outputText, ["exports", "require"], { filename: url.pathname })(exports, spec => {
+      if (Object.hasOwn(mocks, spec)) return mocks[spec];
+      if (!spec.startsWith(".") || spec.endsWith(".json")) return require(spec);
+      return load(new URL(spec.endsWith(".ts") ? spec : spec + ".ts", url));
+    });
+    return exports;
+  }
+  return load(new URL(`../src/lib/pba/${name}.ts`, import.meta.url));
+}
+
+function fakeTransport(replies) {
+  return loadPba("http", {
+    "node:https": {
+      ...https,
+      request(_options, respond) {
+        const req = new EventEmitter();
+        req.end = async () => {
+          const value = await replies.shift();
+          const res = Object.assign(new EventEmitter(), { complete: true, statusCode: 200, headers: {} });
+          respond(res);
+          res.emit("data", Buffer.from(value));
+          res.emit("end");
+        };
+        return req;
+      },
+    },
+  });
+}
+
+test("ordinary, fresh, ordinary reads share the newest validated score", async () => {
+  const replies = ["1", "2", "broken", "3"];
+  const { fetchJson } = fakeTransport(replies);
+  const read = revalidate => fetchJson("/score", { revalidate });
+  assert.equal(await read(8), 1);
+  assert.equal(await read(0), 2);
+  assert.equal(await read(8), 2);
+  assert.equal(await read(0), null);
+  assert.equal(await read(8), 2);
+  assert.deepEqual(replies, ["3"]);
+});
+
+test("a late ordinary transport response cannot rewind a fresh score", async () => {
+  const slow = Promise.withResolvers();
+  const { fetchJson } = fakeTransport([slow.promise, "2", "3"]);
+  const pending = fetchJson("/score", { revalidate: 8 });
+  const fresh = await fetchJson("/score", { revalidate: 0 });
+  slow.resolve("1");
+  assert.equal(fresh, 2);
+  assert.equal(await pending, 2);
+  assert.equal(await fetchJson("/score", { revalidate: 8 }), 2);
 });

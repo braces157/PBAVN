@@ -326,7 +326,10 @@ function requestPlain(
   return sendRequest("http", url, options);
 }
 
+let nextGeneration = 0;
+
 interface TextCacheEntry {
+  generation: number;
   storedAt: number;
   value: string;
   parsed?: unknown;
@@ -394,26 +397,29 @@ function readTextCache(key: string, ttl: number): { entry: TextCacheEntry; stale
 
 function storeTextCache(
   key: string,
+  generation: number,
   value: string,
   ttlSeconds: number,
   parsed?: unknown,
   fetchedAt = Date.now(),
 ): TextCacheEntry {
+  const current = textCache.get(key);
+  if (current && (current.generation > generation || current.storedAt > fetchedAt)) return current;
   const now = Date.now();
   const freshMs = Math.max(ttlSeconds, 0) * 1000;
   // Live feeds (<=15s) never serve stale past TTL; slower feeds allow SWR grace.
   const staleGraceMs = staleGrace(ttlSeconds);
   const entry: TextCacheEntry = {
+    generation,
     storedAt: fetchedAt,
     value,
     ...(parsed !== undefined ? { parsed } : {}),
     freshUntil: fetchedAt + freshMs,
     staleUntil: fetchedAt + freshMs + staleGraceMs,
   };
-  if (ttlSeconds > 0) {
-    evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
-    if ((textCache.get(key)?.storedAt ?? 0) <= fetchedAt) textCache.set(key, entry);
-  }
+  textCache.delete(key);
+  evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
+  textCache.set(key, entry);
   return entry;
 }
 
@@ -442,6 +448,7 @@ async function cachedEntry(
 
   const flightKey = options.revalidate <= 0 ? "fresh\0" + cacheKey : cacheKey;
   const shared = useNeonFeed(options.revalidate);
+  const generation = ++nextGeneration;
   const readUpstream = async (
     target: string,
     cacheMethod: "GET" | "POST",
@@ -465,9 +472,9 @@ async function cachedEntry(
       shared ? "pba" : null, cacheKey, options.revalidate, options.expectJson ? "json" : "text",
       () => readUpstream(target, method, body), defer,
     );
-    if (options.revalidate > 0) {
-      storeTextCache(flightKey, text, options.revalidate, parsed, fetchedAt);
-    }
+    // Fresh reads bypass lookup only. Ordinary callers still enforce their own TTL.
+    const ttl = options.revalidate > 0 ? options.revalidate : 300;
+    storeTextCache(cacheKey, generation, text, ttl, parsed, fetchedAt);
     return { text, fetchedAt };
   };
 
@@ -505,19 +512,19 @@ async function cachedEntry(
       )
     : null;
 
-  let pending = inFlight.get(flightKey);
+  let pending = inFlight.get("fresh\0" + cacheKey) ?? inFlight.get(flightKey);
   if (!pending) {
     pending = (async () => {
       const { text, fetchedAt } = request
         ? await request(url, options.method, options.body, modeSig, hdrSig)
         : await fetchUpstreamText(url, options.method, options.body);
-      const existing = textCache.get(flightKey);
-      if (existing && existing.storedAt >= fetchedAt) return existing;
+      const existing = textCache.get(cacheKey);
+      if (existing && (existing.generation > generation || existing.storedAt >= fetchedAt)) return existing;
       const parsed = options.expectJson ? JSON.parse(text) : undefined;
       // Warm RAM cache on persistent-cache hits with a short fresh TTL so repeated
       // requests avoid disk deserialization and redundant JSON.parse().
       const ramTtl = options.revalidate > 0 ? Math.min(options.revalidate, 300) : 0;
-      return storeTextCache(flightKey, text, ramTtl, parsed, fetchedAt);
+      return storeTextCache(cacheKey, generation, text, ramTtl, parsed, fetchedAt);
     })().finally(() => {
       inFlight.delete(flightKey);
     });
