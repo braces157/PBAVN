@@ -22,7 +22,7 @@ import {
   summariseMatch,
 } from "../src/lib/match.ts";
 import { buildBracketTree, indexBracketPlayers } from "../src/lib/bracket-tree.ts";
-import { groupDaysByWeekAndMonth } from "../src/lib/format.ts";
+import { groupDaysByWeekAndMonth, kstDay } from "../src/lib/format.ts";
 import {
   dedupeLeadingBodyHeadline,
   dedupeSummaryHeadline,
@@ -368,6 +368,11 @@ check("player search matches full names, initials, hyphens, accents, and Korean 
   assert.ok(scorePlayerMatch("Jina Kim", { en: "Jin-a KIM", ko: "김진아" }) > 0);
   assert.ok(scorePlayerMatch("Park Jung-hyun", { en: "Jeong-hyeon PARK", ko: "박정현" }) > 0);
   assert.equal(scorePlayerMatch("zzzznotaplayer", { en: "Semih SAYGINER" }), 0);
+});
+
+check("Korea's calendar day changes at 15:00 UTC", () => {
+  assert.equal(kstDay(new Date("2026-12-31T14:59:59Z")), "2026-12-31");
+  assert.equal(kstDay(new Date("2026-12-31T15:00:00Z")), "2027-01-01");
 });
 
 check("date rail splits cross-month weeks at the real month boundary (PBA-10)", () => {
