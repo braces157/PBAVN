@@ -62,7 +62,16 @@ export async function getRoundFixtures(
   roundNumber: number,
   revalidate = ARCHIVE,
 ): Promise<TeamFixture[]> {
-  if (!/^\d+$/.test(roundCode) || !Number.isFinite(roundNumber)) return [];
+  return (await readRoundFixtures(roundCode, roundNumber, revalidate)) ?? [];
+}
+
+/** A missing response cannot certify an empty round for a historical board. */
+export async function readRoundFixtures(
+  roundCode: string,
+  roundNumber: number,
+  revalidate = ARCHIVE,
+): Promise<TeamFixture[] | null> {
+  if (!/^\d+$/.test(roundCode) || !Number.isFinite(roundNumber)) return null;
 
   const body = formBody([
     ["RoundCode", roundCode],
@@ -75,7 +84,7 @@ export async function getRoundFixtures(
     revalidate,
     timeoutMs: 20_000,
   });
-  return parseRoundFixtures(html);
+  return html === null ? null : parseRoundFixtures(html);
 }
 
 export async function getFixtureBouts(

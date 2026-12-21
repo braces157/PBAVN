@@ -59,6 +59,8 @@ const CACHE = {
   live: 30,
 } as const;
 
+export const TOURNAMENT_TTL = CACHE.schedule;
+
 let latestTourSeason = 0;
 let latestTeamSeason = 0;
 

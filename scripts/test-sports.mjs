@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { compileFunction } from "node:vm";
 import ts from "typescript";
 import { neonConfig } from "@neondatabase/serverless";
+import * as neon from "../src/lib/neon.ts";
 import { completeHistory, playerStore } from "../src/lib/pba/player-store.ts";
 import { sportsRows } from "../src/lib/pba/sports-store.ts";
 
@@ -428,4 +429,64 @@ test("event and day boards include both languages through page 13 of a 512-playe
   assert.deepEqual([event.length, board.matches.length], [256, 256]);
   assert.equal(board.partial, false);
   assert.equal(board.matches.find(m => m.pstCode === "256").home, "Home 256");
+});
+
+// Exercise the real sports store, including its display fallback on write failure.
+async function runSync(failure) {
+  const published = new Set();
+  const key = (query, scope) => query.match(/public\.pbavn_\w+/)[0] + JSON.stringify(scope, Object.keys(scope).sort());
+  const field = (name, value) => ({ rows: [[String(value)]], fields: [{ name, dataTypeID: 23 }] });
+  const empty = { rows: [], fields: [] };
+  let failedWrite = false;
+  neonConfig.fetchFunction = async (_, opts) => {
+    const { query, queries } = JSON.parse(opts.body);
+    if (query?.includes("pbavn_sports_sync")) return Response.json(field("id", 1));
+    if (!queries) return Response.json(empty);
+    if (queries[0].query.includes("pg_advisory_xact_lock")) {
+      const insert = queries[2];
+      if (failure === "ranking write" && insert.query.includes("pbavn_rankings")) {
+        failedWrite = true;
+        throw Error("publication failed");
+      }
+      published.add(key(insert.query, JSON.parse(insert.params[0])));
+      return Response.json({ results: [empty, empty, field("position", 1)] });
+    }
+    return Response.json({ results: queries.map(({ query, params }) => {
+      const scopes = JSON.parse(params[0]);
+      return field("total", scopes.filter(scope => published.has(key(query, scope))).length);
+    }) });
+  };
+  const { syncSports } = loadPba("sports-sync", {
+    "../neon": neon, "../neon.ts": neon, "./neon.ts": neon,
+    "./calendar": {
+      previousActiveDay: () => historicalDay,
+      calendarEvents: () => [{ ...historicalEvent, league: "TLG" }],
+    },
+    "./http": {
+      qs: () => "",
+      fetchTeamFragment: async () => failure === "terminal" ? null : "no fixtures",
+      fetchJson: async path => {
+        if (path.endsWith("/detail")) return failure === "partial day" ? null : { data: { MATCH_CODE: "2" } };
+        if (path === "/teamLeague/ajax/season") return { list: [{ 시즌코드: "2024", 리그코드: 1 }] };
+        if (path.endsWith("/gameList")) return { list: [{ 라운드코드: 2, 라운드: 2 }] };
+        if (path.endsWith("/seasonTeam")) return { list: [{ 팀코드: "T1" }] };
+        if (path.endsWith("/season")) return { list: [{ SeasonCode: "2024" }] };
+        if (path.includes("/ranking_")) return { list: [{ MemCode: "M1" }] };
+        return { list: [{ SEQ: "21" }] };
+      },
+    },
+  });
+  const result = await syncSports();
+  assert.equal(failedWrite, failure === "ranking write");
+  return result.status;
+}
+
+for (const failure of ["terminal", "partial day", "ranking write"]) {
+  test(`sports sync requests retry after a failed ${failure}`, async () => {
+    assert.equal(await runSync(failure), "retry");
+  });
+}
+
+test("sports sync accepts a reachable empty fixture list and published rankings", async () => {
+  assert.equal(await runSync(), "completed");
 });

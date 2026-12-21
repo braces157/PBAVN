@@ -3,7 +3,7 @@ import { keepAlive } from "../background";
 import { cleanDisplayText } from "../format";
 import { normalizeTeam } from "../normalize";
 import { getTeamLeagueRounds, getTeamLeagueSeasons, getTeamPlayerStats, getTeamStandings } from "./api";
-import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "./team-matches";
+import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, readRoundFixtures } from "./team-matches";
 
 /** The most recently finished team-league season, which is the one people care about. */
 export const getActiveTeamSeason = cache(async () => {
@@ -39,10 +39,12 @@ export async function getEventTeamRound(matchCode: string, seasonCode: string, f
   if (!round) return null;
 
   const ttl = round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL;
+  const readFixtures = () => readRoundFixtures(matchCode, round.라운드, fresh ? 0 : ttl);
   return {
     season,
     round,
-    loadFixtures: () => getRoundFixtures(matchCode, round.라운드, fresh ? 0 : ttl),
+    readFixtures,
+    loadFixtures: async () => (await readFixtures()) ?? [],
   };
 }
 

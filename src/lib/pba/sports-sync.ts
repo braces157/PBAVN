@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { useNeonFeed } from "../feed-cache";
 import { database } from "../neon";
 import { kstDay } from "../format";
-import { getRanking, getTeamStandings, getTournaments } from "./api";
+import { getRanking, getTeamStandings, getTournaments, seasonTtl, TOURNAMENT_TTL } from "./api";
 import { previousActiveDay } from "./calendar";
 import { getDayBoard } from "./matches-on-day";
 import { getActiveTeamSeason, getCurrentSeason, getPlayerMatchHistory } from "./service";
@@ -10,23 +10,60 @@ import { completeHistory } from "./player-store";
 import { getPlayerProfile } from "./profile";
 import { claimSportsRefresh } from "./sports-store";
 
-async function syncStandings() {
-  const active = await getActiveTeamSeason();
-  if (!active) return;
-  const seasonCode = active.season.시즌코드;
-  const leagueCode = String(active.season.리그코드);
-  const rounds = new Set(["0", String(active.liveRound?.라운드코드 ?? "0")]);
-  await Promise.all([...rounds].map(roundCode => getTeamStandings({ seasonCode, leagueCode, roundCode })));
+interface Publication {
+  table: "pbavn_tournaments" | "pbavn_rankings" | "pbavn_team_stats" | "pbavn_matches";
+  scopes: Record<string, string>[];
+  seconds: number;
 }
 
-async function syncTour() {
+// Display reads may return feed rows when storage failed. Check all requested
+// slices in one database round trip. Each slice is replaced atomically, so
+// position one proves a nonempty publication without reading every player.
+async function published(slices: Publication[]): Promise<boolean> {
+  const sql = database(2000);
+  const counts = await sql.transaction(slices.map(({ table, scopes, seconds }) => sql`
+    SELECT count(*)::int AS total FROM ${sql.unsafe("public." + table)}
+    WHERE scope IN (SELECT value FROM jsonb_array_elements(${JSON.stringify(scopes)}::jsonb))
+      AND position = 1 AND fetched_at > now() - ${seconds} * interval '1 second'
+  `));
+  return slices.every(({ scopes }, i) => counts[i][0]?.total === scopes.length);
+}
+
+async function syncStandings(): Promise<Publication[] | null> {
+  const active = await getActiveTeamSeason();
+  if (!active || !active.rounds.length) return null;
+  const season = active.season.시즌코드;
+  const league = String(active.season.리그코드);
+  const rounds = new Set(["0", String(active.liveRound?.라운드코드 ?? "0")]);
+  const scopes = [...rounds].map(round => ({ season, league, round }));
+  const rows = await Promise.all(scopes.map(({ round }) =>
+    getTeamStandings({ seasonCode: season, leagueCode: league, roundCode: round })));
+  if (rows.some(list => !list.length)) return null;
+  return [{ table: "pbavn_team_stats", scopes, seconds: seasonTtl(season, true) }];
+}
+
+async function syncTour(): Promise<Publication[] | null> {
   const { SeasonCode: season } = await getCurrentSeason();
-  await Promise.all([
+  const rankings = ["PBA1", "LPBA1", "PBA2"].flatMap(league =>
+    (["prize", "point"] as const).map(metric => ({ season, league, metric })));
+  const rows = await Promise.all([
     getTournaments({ season }),
-    ...["PBA1", "LPBA1", "PBA2"].flatMap(leagueCode =>
-      (["prize", "point"] as const).map(kind => getRanking({ leagueCode, season, kind })),
-    ),
+    ...rankings.map(({ league, metric }) => getRanking({ leagueCode: league, season, kind: metric })),
   ]);
+  if (rows.some(list => !list.length)) return null;
+  return [
+    { table: "pbavn_tournaments", scopes: [{ season }], seconds: TOURNAMENT_TTL },
+    { table: "pbavn_rankings", scopes: rankings, seconds: seasonTtl(season) },
+  ];
+}
+
+async function syncDay(day: string | null): Promise<Publication[] | null> {
+  if (!day) return [];
+  const board = await getDayBoard(day);
+  if (board.partial || board.matches.some(match => match.state !== "final")) return null;
+  const events = new Set(board.matches.map(match => match.event?.id));
+  const scopes = [...events].flatMap(event => event ? [{ day, event }] : []);
+  return scopes.length ? [{ table: "pbavn_matches", scopes, seconds: 86_400 }] : [];
 }
 
 // Prioritize missing snapshots, then rotate through recent players and both leaderboards.
@@ -75,10 +112,15 @@ export async function syncSports() {
   if (!useNeonFeed(900)) throw new Error("Sports database unavailable");
   if (!await claimSportsRefresh()) return { status: "skipped" };
   const day = previousActiveDay(kstDay());
-  const results = await Promise.allSettled([syncTour(), syncStandings(), day && getDayBoard(day)]);
+  const results = await Promise.allSettled([syncTour(), syncStandings(), syncDay(day)]);
   const profiles = await syncProfiles(day);
-  const failed = results.some(result => result.status === "rejected") || profiles.failed > 0;
-  return { status: failed ? "retry" : "completed", ...profiles };
+  const slices: Publication[] = [];
+  for (const result of results) {
+    if (result.status === "rejected" || !result.value) return { status: "retry", ...profiles };
+    slices.push(...result.value);
+  }
+  const complete = profiles.failed === 0 && await published(slices).catch(() => false);
+  return { status: complete ? "completed" : "retry", ...profiles };
 }
 
 let nextCheck = 0;

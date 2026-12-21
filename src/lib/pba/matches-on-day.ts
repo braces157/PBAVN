@@ -169,7 +169,8 @@ async function teamLeagueMatches(
   const teamEvent = await getEventTeamRound(roundCode, event.season, fresh);
   if (!teamEvent) return { matches: [], failed: true };
 
-  const fixtures = await teamEvent.loadFixtures();
+  const fixtures = await teamEvent.readFixtures();
+  if (fixtures === null) return { matches: [], failed: true };
   const matches = fixtures
     .filter((fixture) => stampDay(fixture.playedAt) === day)
     .map((fixture) => fixtureToDayMatch(fixture, event, roundCode, day, now));
