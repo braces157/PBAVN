@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { unstable_cache } from "next/cache";
 import { excerpt, stripTags } from "./format";
-import { normalizeNewsPlayerNames } from "./news";
+import { normalizeNewsPlayerNames } from "./news.ts";
+import { decodeHtmlEntities, escapeHtmlText, tokenizeHtml } from "./translation/html.ts";
 import type { Article } from "./normalize";
 
 const HANGUL_RE = /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/;
@@ -664,71 +665,6 @@ async function translateManyKoToEn(
   return [...results];
 }
 
-function safeFromCodePoint(raw: string, radix: number, fallback: string): string {
-  const code = Number.parseInt(raw, radix);
-  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return fallback;
-  return String.fromCodePoint(code);
-}
-
-function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (m, digits: string) => safeFromCodePoint(digits, 10, m))
-    .replace(/&#x([0-9a-f]+);/gi, (m, hex: string) => safeFromCodePoint(hex, 16, m));
-}
-
-function escapeHtmlText(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-/**
- * Split HTML into raw tags and text nodes while respecting single- and
- * double-quoted attribute values so `>` inside attributes is never treated as a
- * tag terminator.
- */
-function tokenizeHtml(html: string): { isTag: boolean; value: string }[] {
-  const tokens: { isTag: boolean; value: string }[] = [];
-  let i = 0;
-  let textStart = 0;
-
-  while (i < html.length) {
-    if (html[i] === "<") {
-      if (i > textStart) {
-        tokens.push({ isTag: false, value: html.slice(textStart, i) });
-      }
-      let j = i + 1;
-      let quote: string | null = null;
-      while (j < html.length) {
-        const ch = html[j];
-        if (quote) {
-          if (ch === quote) quote = null;
-        } else if (ch === '"' || ch === "'") {
-          quote = ch;
-        } else if (ch === ">") {
-          j += 1;
-          break;
-        }
-        j += 1;
-      }
-      tokens.push({ isTag: true, value: html.slice(i, j) });
-      i = j;
-      textStart = j;
-    } else {
-      i += 1;
-    }
-  }
-
-  if (textStart < html.length) {
-    tokens.push({ isTag: false, value: html.slice(textStart) });
-  }
-  return tokens;
-}
-
 const cachedTranslateHtml = unstable_cache(
   async (html: string) => {
     const tokens = tokenizeHtml(html);
@@ -821,17 +757,6 @@ export function extractArticleLead(html: string | null | undefined, title: strin
   return prose.length <= max ? prose : `${prose.slice(0, max - 1).trimEnd()}…`;
 }
 
-function polishPbaEnglish(text: string): string {
-  return normalizeNewsPlayerNames(
-    text
-      .replace(/\b(?:Srong|Thong|Slong)\s+Piavib?\b/gi, "Sruong Pheavy")
-      .replace(/\b(?:Srong|Slong)\b/g, "Sruong Pheavy")
-      .replace(/\bHwons\b/gi, "Huons")
-      .replace(/\bHanacard\b/gi, "Hana Card")
-      .replace(/\bCrown\s*Haitai\b/gi, "Crown Haitai"),
-  );
-}
-
 export async function translateArticleSummaries(
   articles: Article[],
   excerptChars = 160,
@@ -841,8 +766,8 @@ export async function translateArticleSummaries(
   const combined = await translateManyKoToEn([...titles, ...leads]);
   return articles.map((article, i) => ({
     ...article,
-    title: polishPbaEnglish(combined[i]),
-    summary: polishPbaEnglish(combined[articles.length + i]),
+    title: normalizeNewsPlayerNames(combined[i]),
+    summary: normalizeNewsPlayerNames(combined[articles.length + i]),
   }));
 }
 
@@ -858,12 +783,12 @@ export async function translateArticleFull(
     translateHtmlKoToEn(sanitizedBody),
   ]);
   return {
-    article: { ...article, title: polishPbaEnglish(title) },
-    body: polishPbaEnglish(body),
+    article: { ...article, title: normalizeNewsPlayerNames(title) },
+    body: normalizeNewsPlayerNames(body),
   };
 }
 
 export async function translatePlainTitles(titles: string[]): Promise<string[]> {
   const translated = await translateManyKoToEn(titles.map((title) => stripTags(title)));
-  return translated.map(polishPbaEnglish);
+  return translated.map(normalizeNewsPlayerNames);
 }

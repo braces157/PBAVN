@@ -242,7 +242,6 @@ test("paid provider path stops once SINGLE_BUDGET_MS is exhausted", async (t) =>
   assert.equal(clock.now - start, 12000);
 });
 
-
 test("article cleanup is idempotent and changes only text nodes", async () => {
   const tag = '<img alt="a > Srong Pheavy" src="https://example.org/Hwons.jpg">';
   const article = { title: "Srong Pheavy" };
