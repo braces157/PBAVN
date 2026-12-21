@@ -1,4 +1,4 @@
-import type { UmbLiveTable, UmbMatchPlayer } from "@/lib/umb/types";
+import type { UmbLiveStream, UmbLiveTable, UmbMatchPlayer } from "@/lib/umb/types";
 import { isLiveTableActive } from "./umb-format.ts";
 
 export function hasFinalResult(players: Pick<UmbMatchPlayer, "result">[]) {
@@ -58,4 +58,23 @@ export function overlayPlayer(
     brokeFirst: Boolean(side.brokeFirst || player.brokeFirst),
     photoUrl: player.photoUrl ?? side.photoUrl ?? null,
   };
+}
+
+export interface LiveMatchProps {
+  matchNo: number;
+  gameNo: number | null;
+  gameTitle: string;
+  stageLabel: string;
+  groupName: string;
+  tableNo: number;
+  kickoffIso: string | null;
+  datetime: string;
+  venueTimeZone: string | null;
+  initialPlayers: [UmbMatchPlayer, UmbMatchPlayer];
+  pbaCodes: [string | null, string | null];
+  initialTable: UmbLiveTable | null;
+  initialStream: UmbLiveStream | null;
+  fallbackLiveId: string;
+  fallbackBroadNo: number;
+  isInitiallyLive: boolean;
 }

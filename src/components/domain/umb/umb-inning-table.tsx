@@ -1,17 +1,7 @@
-import { setProgress } from "./umb-match-presentation";
+import { setProgress, BALL_DOTS, PLAYER_TONES } from "./umb-match-presentation";
 import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
 import { cn } from "@/components/ui/primitives";
 import { formatAvg, formatUmbPlayerName } from "./umb-format";
-
-const BALL_DOTS = [
-  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
-  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
-];
-
-const PLAYER_TONES = [
-  "text-zinc-900 dark:text-zinc-100",
-  "text-red-700 dark:text-red-400",
-];
 
 export function UmbInningTable({
   players,

@@ -1,4 +1,5 @@
-import type { UmbInningTurn } from "@/lib/umb/types";
+import { formatAvg } from "./umb-format.ts";
+import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
 
 export function setProgress(innings: UmbInningTurn[], side: number) {
   const values: number[] = [];
@@ -18,4 +19,51 @@ export function setProgress(innings: UmbInningTurn[], side: number) {
     runs.push(slot?.addScore ?? 0);
   }
   return { values, runs, score, highRun, average: turns ? score / turns : null };
+}
+
+export const BALL_DOTS = [
+  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
+  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
+];
+
+export const PLAYER_TONES = [
+  "text-zinc-900 dark:text-zinc-100",
+  "text-red-700 dark:text-red-400",
+];
+
+export interface StatCompareRow {
+  label: string;
+  left: string;
+  right: string;
+  leftVal: number;
+  rightVal: number;
+  better: "left" | "right" | "none";
+}
+
+export function compareStat(
+  label: string, leftVal: number, rightVal: number,
+  left = String(leftVal), right = String(rightVal), rank = true,
+): StatCompareRow {
+  const better = !rank || leftVal === rightVal ? "none" : leftVal > rightVal ? "left" : "right";
+  return { label, left, right, leftVal, rightVal, better };
+}
+
+export function playerComparison(p1: UmbMatchPlayer, p2: UmbMatchPlayer, liveInning?: number) {
+  const live = liveInning !== undefined;
+  const innings1 = liveInning ?? p1.innings;
+  const innings2 = liveInning ?? p2.innings;
+  const rows = [
+    compareStat(live ? "Points" : "Total Points", p1.score, p2.score),
+    compareStat("Innings", innings1, innings2,
+      live && !innings1 ? "—" : String(innings1),
+      live && !innings2 ? "—" : String(innings2), false),
+    compareStat("Average", p1.average ?? 0, p2.average ?? 0, formatAvg(p1.average), formatAvg(p2.average)),
+    compareStat("High Run 1", p1.highRun1, p2.highRun1),
+  ];
+  if (p1.highRun2 > 0 || p2.highRun2 > 0) {
+    rows.push(compareStat("High Run 2", p1.highRun2, p2.highRun2,
+      p1.highRun2 > 0 ? String(p1.highRun2) : "—",
+      p2.highRun2 > 0 ? String(p2.highRun2) : "—"));
+  }
+  return rows;
 }

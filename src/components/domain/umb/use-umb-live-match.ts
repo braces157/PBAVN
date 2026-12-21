@@ -1,26 +1,16 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { UmbLiveFeed, UmbLiveTable, UmbLiveStream, UmbMatchRecord, UmbMatchPlayer } from "@/lib/umb/types";
+import type { UmbLiveFeed, UmbLiveTable, UmbLiveStream, UmbMatchRecord } from "@/lib/umb/types";
 import { isLiveTableActive } from "./umb-format";
 import { findMatchStream, findMatchTable } from "./umb-match-identity";
-import { hasFinalResult, shouldCheckRecord } from "./umb-live-match-model";
+import { hasFinalResult, shouldCheckRecord, type LiveMatchProps } from "./umb-live-match-model";
 
 const POLL_INTERVAL_MS = 15_000;
 
 export function useUmbLiveMatch({
   matchNo, tableNo, initialPlayers, initialTable, initialStream, isInitiallyLive,
   fallbackBroadNo, fallbackLiveId, stageTarget,
-}: {
-  matchNo: number;
-  tableNo: number;
-  initialPlayers: UmbMatchPlayer[];
-  initialTable: UmbLiveTable | null;
-  initialStream: UmbLiveStream | null;
-  isInitiallyLive: boolean;
-  fallbackBroadNo: number;
-  fallbackLiveId: string;
-  stageTarget: number | null;
-}) {
+}: LiveMatchProps & { stageTarget: number | null }) {
   const router = useRouter();
   const [table, setTable] = useState<UmbLiveTable | null>(initialTable);
   const [stream, setStream] = useState<UmbLiveStream | null>(initialStream);
@@ -68,7 +58,7 @@ export function useUmbLiveMatch({
     } catch {
       // Keep the last good data on a transient failure or superseded request.
     } finally {
-      if (request.current === controller) setRefreshing(false);
+      if (!signal.aborted) setRefreshing(false);
     }
   }, [matchNo, tableNo, initialPlayers, stageTarget, fallbackLiveId, fallbackBroadNo, router]);
 
