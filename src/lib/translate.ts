@@ -804,20 +804,6 @@ export async function translateHtmlKoToEn(html: string): Promise<string> {
   }
 }
 
-export async function translateArticleTitles(
-  articles: Article[],
-  options: { budgetMs?: number } = {},
-): Promise<Article[]> {
-  const translated = await translateManyKoToEn(
-    articles.map((article) => article.title),
-    options,
-  );
-  return articles.map((article, i) => ({
-    ...article,
-    title: polishPbaEnglish(translated[i]),
-  }));
-}
-
 export function extractArticleLead(html: string | null | undefined, title: string, max = 180): string {
   if (!html) return "";
   const bareTitle = stripTags(title).replace(/^\[[^\]]+\]\s*/, "").replace(/\s+/g, " ").trim();

@@ -81,8 +81,6 @@ export function daysUntil(value: DateLike, now = new Date()): number | null {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const WEEKDAYS_MON = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
 /** The first day of the week containing `value`, Monday. */
 export function startOfWeek(value: DateLike): Date | null {
   const date = toDate(value);
@@ -129,13 +127,6 @@ export function weekIndex(value: DateLike): number {
   const date = toDate(value);
   if (!date) return 0;
   return (date.getDay() + 6) % 7;
-}
-
-/** "Mon" … "Sun", Monday first, for a day key. */
-export function weekdayMon(value: DateLike): string {
-  const date = toDate(value);
-  if (!date) return "—";
-  return WEEKDAYS_MON[weekIndex(date)];
 }
 
 /** `2026-10-20`, in local time, as the rail's stable key. */
@@ -200,7 +191,7 @@ export function dateParts(value: DateLike): { day: string; month: string; weekda
   return {
     day: String(date.getDate()).padStart(2, "0"),
     month: MONTHS[date.getMonth()].toUpperCase(),
-    weekday: WEEKDAYS_MON[weekIndex(date)],
+    weekday: WEEKDAYS[date.getDay()],
   };
 }
 
@@ -302,18 +293,6 @@ export function won(value: number | string | null | undefined): string {
   const n = toNumber(value);
   if (!n) return "—";
   return `₩${Math.round(n).toLocaleString("en-US")}`;
-}
-
-/** Compact Korean prize wording: ₩2.16억 / ₩1,150만. */
-export function wonKorean(value: number | string | null | undefined): string {
-  const n = toNumber(value);
-  if (!n) return "—";
-  if (n >= 100_000_000) {
-    const eok = n / 100_000_000;
-    return `₩${eok % 1 === 0 ? eok.toFixed(0) : eok.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}억`;
-  }
-  if (n >= 10_000) return `₩${Math.round(n / 10_000).toLocaleString("en-US")}만`;
-  return `₩${n.toLocaleString("en-US")}`;
 }
 
 export function grouped(value: number | string | null | undefined): string {

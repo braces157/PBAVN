@@ -1,4 +1,4 @@
-import { cleanDisplayText, fmtRange, num, toNumber } from "@/lib/format";
+import { cleanDisplayText, num, toNumber } from "@/lib/format";
 import { leagueName } from "@/lib/normalize";
 import { calendarSeasons, seasonTitle } from "@/lib/pba/calendar";
 import { getCurrentSeason } from "@/lib/pba/service";
@@ -74,4 +74,3 @@ export function kst(value?: string | null) {
     match[3] + "T" + match[4].padStart(2, "0") + ":" + match[5] + ":00+09:00");
   return Number.isFinite(stamp) ? new Date(stamp).toISOString() : null;
 }
-export const range = (start: string | Date | null, end: string | Date | null) => fmtRange(start, end);
