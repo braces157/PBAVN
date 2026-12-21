@@ -261,6 +261,15 @@ check("live board binds each broadcast to its own table, including missing links
   ]);
 });
 
+check("two live tables can publish adjacent broadcast and scorecard links without wrappers", () => {
+  const first = '<a href="https://youtu.be/one">watch</a><a onclick="setview(91)">set</a>';
+  const second = '<a href="https://youtu.be/two">watch</a><a onclick="setview(92)">set</a>';
+  assert.deepEqual(parseLiveBoard(first + second), [
+    { pstCode: "91", watchUrl: "https://youtu.be/one" },
+    { pstCode: "92", watchUrl: "https://youtu.be/two" },
+  ]);
+});
+
 check("live board finds a match whichever way the code is carried", () => {
   for (const fragment of [
     `<a href="/mob/contest_new/admin_en/live_info_setview.asp?PSTCode=4101">sheet</a>`,

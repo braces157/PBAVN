@@ -236,10 +236,14 @@ export function parseLiveBoard(html: string | null): LiveMatchRef[] {
     for (const match of card.matchAll(/setview\(\s*(\d+)\s*\)|live_info_setview\.asp\?PSTCode=(\d+)|PSTCode\D{0,3}(\d{4,7})/gi)) {
       codes.add(match[1] ?? match[2] ?? match[3]);
     }
-    const url = card.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/i)?.[0];
+    const urls = card.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/gi) ?? [];
+    // Some fragments contain only adjacent links. Match these in document
+    // order only when each distinct scorecard has its own broadcast.
+    const paired = codes.size === 1 || codes.size === urls.length;
+    let index = 0;
     for (const code of codes) {
-      // Without an unambiguous link, keep the scorecard alone.
-      found.set(code, found.get(code) ?? (codes.size === 1 ? url ?? null : null));
+      const url = paired ? urls[index++] : null;
+      found.set(code, found.get(code) ?? url ?? null);
     }
   }
   return Array.from(found, ([pstCode, watchUrl]) => ({ pstCode, watchUrl }));
