@@ -4,23 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { scorePlayerMatch, squeezeSearchText } from "@/lib/player-search";
-
-interface IndexRow {
-  c: string;
-  e: string;
-  k: string;
-  l: string;
-  r?: number;
-  n?: string;
-}
-
-const TIER_BONUS: Record<string, number> = {
-  PBA1: 28,
-  LPBA1: 26,
-  PBA2: 10,
-  PBA3: 4,
-};
+import { squeezeSearchText } from "@/lib/player-search";
+import { loadSearchIndex, searchPlayers, type IndexRow } from "@/components/ui/search-index-client";
 
 const CIRCUIT_LABELS: Record<string, string> = {
   PBA1: "PBA",
@@ -33,25 +18,6 @@ const CIRCUIT_LABELS: Record<string, string> = {
 
 function circuitLabel(code: string): string {
   return CIRCUIT_LABELS[code] ?? code;
-}
-
-function rankMatches(rows: IndexRow[], query: string): IndexRow[] {
-  const needle = squeezeSearchText(query);
-  const isHangul = /[가-힣]/.test(needle);
-  if (needle.length < (isHangul ? 1 : 2)) return [];
-  const scored: { row: IndexRow; score: number }[] = [];
-  for (const row of rows) {
-    const score = scorePlayerMatch(query, { en: row.e, ko: row.k, code: row.c });
-    if (score > 0) {
-      const tier = TIER_BONUS[row.l] ?? 0;
-      const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
-      scored.push({ row, score: score + tier + rankBoost - Math.min(row.e.length, 40) * 0.05 });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || (a.row.r || 9999) - (b.row.r || 9999) || a.row.e.localeCompare(b.row.e))
-    .slice(0, 8)
-    .map((x) => x.row);
 }
 
 interface PickerValue {
@@ -84,10 +50,9 @@ function PlayerAutocomplete({
 }) {
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(0);
-  const wrapRef = useRef<HTMLDivElement>(null);
 
   const matches = useMemo(
-    () => (rows ? rankMatches(rows, value.label) : []),
+    () => (rows ? searchPlayers(rows, value.label) : []),
     [rows, value.label],
   );
 
@@ -100,16 +65,6 @@ function PlayerAutocomplete({
     setCursor(firstEnabledIdx);
   }, [value.label, firstEnabledIdx]);
 
-  useEffect(() => {
-    const onOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onOutside);
-    return () => document.removeEventListener("mousedown", onOutside);
-  }, []);
-
   const showDropdown =
     open && (/[가-힣]/.test(value.label) ? value.label.trim().length >= 1 : value.label.trim().length >= 2);
   const listboxId = `${id}-listbox`;
@@ -119,8 +74,17 @@ function PlayerAutocomplete({
       ? `${id}-option-${matches[cursor].c}`
       : undefined;
 
+  useEffect(() => {
+    if (activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
+  }, [activeOptionId]);
+
   return (
-    <div ref={wrapRef} className="relative">
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <div className="relative flex items-center">
         <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" aria-hidden="true" />
         <input
@@ -145,7 +109,7 @@ function PlayerAutocomplete({
             onChange({ code: "", label: e.target.value });
           }}
           onKeyDown={(e) => {
-            if (!showDropdown) return;
+            if (!showDropdown || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             if (e.key === "Escape") {
               setOpen(false);
               return;
@@ -293,11 +257,8 @@ export function ComparePicker({
     inFlightRef.current = true;
     setLoading(true);
     try {
-      const res = await fetch("/api/search-index");
-      if (res.ok) {
-        const data = (await res.json()) as { rows?: IndexRow[] };
-        if (Array.isArray(data.rows)) setRows(data.rows);
-      }
+      const index = await loadSearchIndex();
+      setRows(index.rows);
     } catch {
       // ignore transient error
     } finally {
@@ -311,9 +272,9 @@ export function ComparePicker({
       const params = new URLSearchParams();
       if (seasonParam) params.set("season", seasonParam);
       const code1 =
-        next1.code || (rows && next1.label.trim() ? rankMatches(rows, next1.label)[0]?.c ?? "" : "");
+        next1.code || (rows && next1.label.trim() ? searchPlayers(rows, next1.label)[0]?.c ?? "" : "");
       const code2 =
-        next2.code || (rows && next2.label.trim() ? rankMatches(rows, next2.label)[0]?.c ?? "" : "");
+        next2.code || (rows && next2.label.trim() ? searchPlayers(rows, next2.label)[0]?.c ?? "" : "");
       if (
         (code1 && code2 && code1 === code2) ||
         (!code1 && !code2 && next1.label.trim() && squeezeSearchText(next1.label) === squeezeSearchText(next2.label))
