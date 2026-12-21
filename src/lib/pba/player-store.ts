@@ -46,7 +46,7 @@ export function playerStore<T>(kind: keyof typeof tables) {
     if (force) return renew();
     const hot = memory.get(key);
     if (hot && hot.until > Date.now()) return hot.value;
-    if (Date.now() < retryAt) return load(false);
+    if (Date.now() < retryAt) return readFallback(false);
     const pending = reads.get(key);
     if (pending) return pending;
 
@@ -82,6 +82,15 @@ export function playerStore<T>(kind: keyof typeof tables) {
       return value;
     }
 
+    async function readFallback(refresh: boolean) {
+      const initial = await load(false);
+      // Each publication replaces the entry, even when both reads started in the same millisecond.
+      const published = memory.get(key);
+      if (published && published !== hot) return published.value;
+      if (refresh && complete(initial)) scheduleRefresh();
+      return initial;
+    }
+
     async function readSnapshot() {
       let row;
       try {
@@ -93,16 +102,14 @@ export function playerStore<T>(kind: keyof typeof tables) {
       } catch {
         retryAt = Date.now() + 30_000;
         console.warn(`Neon player ${kind} read unavailable`);
-        return load(false);
+        return readFallback(false);
       }
 
       const latest = memory.get(key);
       if (latest && latest.until > Date.now() && (!row || latest.fetched >= new Date(row.fetched_at).getTime())) return latest.value;
       if (!row || !complete(row.data)) {
         // Transport caches may contain older data. Show it now, but only timestamp a fresh read.
-        const initial = await load(false);
-        if (complete(initial)) scheduleRefresh();
-        return initial;
+        return readFallback(true);
       }
       const fetched = new Date(row.fetched_at).getTime();
       if (Date.now() < fetched + FRESH * 1000) return remember(key, row.data, fetched);

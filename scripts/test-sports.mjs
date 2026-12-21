@@ -209,3 +209,24 @@ test("forced warming rejects incomplete and unpublished snapshots", async () => 
   await assert.rejects(run(false), /Incomplete/);
   await assert.rejects(run(true));
 });
+
+test("a delayed cache-miss load yields to a forced player publication", async () => {
+  const store = playerStore("profile");
+  const started = Promise.withResolvers();
+  const delayed = Promise.withResolvers();
+  neonConfig.fetchFunction = async (_, opts) => Response.json(JSON.parse(opts.body).query.includes("INSERT")
+    ? { rows: [["M1"]], fields: [{ name: "code", dataTypeID: 25 }] }
+    : { rows: [], fields: [] });
+  const read = force => store("M1", "latest", async fresh => {
+    if (fresh) return { v: 2 };
+    started.resolve();
+    return delayed.promise;
+  }, () => true, assert.fail, force);
+
+  const slow = read(false);
+  await started.promise;
+  assert.deepEqual(await read(true), { v: 2 });
+  delayed.resolve({ v: 1 });
+  assert.deepEqual(await slow, { v: 2 });
+  assert.deepEqual(await read(false), { v: 2 });
+});
