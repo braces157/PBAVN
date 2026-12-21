@@ -12,49 +12,7 @@ import { Button } from "@/components/ui/button";
 import { HomeEditorialHero } from "./home-editorial-hero";
 import type { HomeFixtureRow, HomeLeadStory, HomeLiveCard } from "./home-types";
 
-function kstMinutesNow(): number | null {
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Seoul",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(new Date());
-    const h = Number(parts.find((p) => p.type === "hour")?.value);
-    const m = Number(parts.find((p) => p.type === "minute")?.value);
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
-    return h * 60 + m;
-  } catch {
-    return null;
-  }
-}
-
-function formatCountdown(clock: string): string | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
-  if (!match) return null;
-  const nowMin = kstMinutesNow();
-  if (nowMin === null) return null;
-  const diff = Number(match[1]) * 60 + Number(match[2]) - nowMin;
-  if (diff <= 0 && diff > -15) return "Starting now";
-  if (diff <= 0) return "Delayed";
-  if (diff < 60) return `Starts in ${diff}m`;
-  const hrs = Math.floor(diff / 60);
-  const mins = diff % 60;
-  return mins > 0 ? `Starts in ${hrs}h ${mins}m` : `Starts in ${hrs}h`;
-}
-
-function compactStageLabel(label: string): string {
-  const lower = label.trim().toLowerCase();
-  if (lower === "quarter-final" || lower === "quarterfinal") return "QF";
-  if (lower === "semi-final" || lower === "semifinal") return "SF";
-  if (lower === "round of 16") return "R16";
-  if (lower === "round of 32") return "R32";
-  if (lower === "round of 64") return "R64";
-  if (lower === "round of 128") return "R128";
-  if (lower === "round of 256") return "R256";
-  if (lower === "team league") return "TLG";
-  return label;
-}
+import { compactStageLabel, formatCountdown } from "./featured-model";
 
 function StageAvatar({
   name,
@@ -616,7 +574,7 @@ export function HomeFeaturedLive({
             <div
               ref={railRef}
               className="no-scrollbar mask-fade-r flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-8"
-              role="tablist"
+              role="group"
               aria-label="Live tables"
             >
               {liveCards.map((m, idx) => {
@@ -629,8 +587,7 @@ export function HomeFeaturedLive({
                   <button
                     key={m.key}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     onClick={() => onSelectKey(m.key)}
                     className={`mono inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1 ${
                       active

@@ -37,41 +37,59 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LiveArenaAnalytics } from "./live-arena-analytics";
 
-export interface LiveArenaUpcomingItem {
-  key: string;
-  clock: string;
-  round: string;
-  circuit: string;
-  eventTitle: string;
-  home: string;
-  away: string;
-  href: string;
+import { stillUpcoming, upcomingQueue, type LiveArenaUpcomingItem } from "./arena-model";
+import { kstDay } from "@/lib/format";
+import type { UpcomingLite } from "@/app/api/upcoming/route";
+export type { LiveArenaUpcomingItem } from "./arena-model";
+
+function useUpcoming(initial: LiveArenaUpcomingItem[], matches: LiveMatch[]) {
+  const [day, setDay] = useState(() => kstDay());
+  const [queue, setQueue] = useState(() => stillUpcoming(initial, matches));
+  const history = useRef({ day, seen: new Map<string, LiveMatch>() });
+  const membership = JSON.stringify(matches.map(m => m.pstCode || m.key).sort());
+
+  useEffect(() => {
+    const timer = setInterval(() => setDay(kstDay()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (history.current.day !== day) {
+      history.current = { day, seen: new Map() };
+      setQueue([]);
+    }
+    for (const match of matches) history.current.seen.set(match.pstCode || match.key, match);
+  }, [day, matches]);
+
+  useEffect(() => {
+    // The day board can lag behind the terminal, even after the table disappears.
+    const seen = [...history.current.seen.values()];
+    setQueue(current => stillUpcoming(current, seen));
+    const controller = new AbortController();
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/upcoming", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const data: { today: string; matches: UpcomingLite[] } = await response.json();
+        if (!controller.signal.aborted && data.today === day && Array.isArray(data.matches)) {
+          setQueue(upcomingQueue(data.matches, day, seen));
+        }
+      } catch {
+        // Keep the filtered queue until the next schedule refresh.
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 120_000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [day, membership]);
+
+  return queue;
 }
 
-function kstCountdown(clock: string): string | null {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
-  if (!m) return null;
-  try {
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Seoul",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(new Date());
-    const h = Number(parts.find((p) => p.type === "hour")?.value);
-    const min = Number(parts.find((p) => p.type === "minute")?.value);
-    if (!Number.isFinite(h) || !Number.isFinite(min)) return null;
-    const diff = Number(m[1]) * 60 + Number(m[2]) - (h * 60 + min);
-    if (diff <= 0 && diff > -15) return "Starting now";
-    if (diff <= 0) return "Delayed";
-    if (diff < 60) return `Starts in ${diff}m`;
-    const hrs = Math.floor(diff / 60);
-    const rem = diff % 60;
-    return rem > 0 ? `Starts in ${hrs}h ${rem}m` : `Starts in ${hrs}h`;
-  } catch {
-    return null;
-  }
-}
+import { formatCountdown } from "./featured-model";
 
 function displaySideName(name: string | null | undefined, isTeam: boolean, fallback: string): string {
   const raw = (name ?? "").trim();
@@ -142,7 +160,7 @@ function CurrentInningBadge({
 
 export function LiveArena({
   initial,
-  upcoming = [],
+  upcoming: initialUpcoming = [],
   completedTodayCount = 0,
   eventTitle,
   broadcastLabel,
@@ -174,9 +192,14 @@ export function LiveArena({
   const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
   const { t } = useLocale();
 
-  const refresh = useCallback(async (fresh = false) => {
-    if (fresh) setManualRefreshTick((n) => n + 1);
-    await fetchSharedLiveFeed({ force: true, fresh });
+  const manualPending = useRef(false);
+  const refresh = useCallback(async () => {
+    manualPending.current = true;
+    await fetchSharedLiveFeed({ force: true, fresh: true });
+    if (manualPending.current) {
+      manualPending.current = false;
+      setManualRefreshTick(n => n + 1);
+    }
   }, []);
 
   useEffect(() => {
@@ -197,6 +220,11 @@ export function LiveArena({
     }
 
     const unsubFeed = subscribeLiveFeed((next) => {
+      // Publish both changes together so the feed timestamp cannot cancel a fresh detail request.
+      if (manualPending.current) {
+        manualPending.current = false;
+        setManualRefreshTick(n => n + 1);
+      }
       setFeed((prev) => {
         if (next.reachable === false && prev.matches.length > 0) {
           return { ...prev, reachable: false };
@@ -268,6 +296,7 @@ export function LiveArena({
     prevScoresRef.current = nextMap;
   }, [matches, soundOn]);
 
+  const upcoming = useUpcoming(initialUpcoming, allMatches);
   const nextClock = upcoming[0]?.clock ?? "";
 
   useEffect(() => {
@@ -275,7 +304,7 @@ export function LiveArena({
       setCountdown(null);
       return;
     }
-    const tick = () => setCountdown(kstCountdown(nextClock));
+    const tick = () => setCountdown(formatCountdown(nextClock));
     tick();
     const timer = setInterval(tick, 30_000);
     return () => clearInterval(timer);
@@ -414,6 +443,7 @@ export function LiveArena({
                   type="button"
                   variant={followingOnly ? "default" : "outline"}
                   size="sm"
+                  aria-pressed={followingOnly}
                   onClick={() => setFollowingOnly((v) => !v)}
                   className={
                     followingOnly
@@ -468,7 +498,7 @@ export function LiveArena({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => void refresh(true)}
+                onClick={() => void refresh()}
                 disabled={refreshing}
                 className="h-auto min-h-[38px] border-zinc-700 bg-zinc-900 text-zinc-100 hover:bg-zinc-800 hover:text-white sm:min-h-[32px]"
               >
@@ -510,7 +540,7 @@ export function LiveArena({
               </span>
               <button
                 type="button"
-                onClick={() => void refresh(true)}
+                onClick={() => void refresh()}
                 disabled={refreshing}
                 className="min-h-[38px] cursor-pointer rounded bg-amber-400/20 px-3 py-1 font-semibold text-amber-100 transition-colors hover:bg-amber-400/30 disabled:opacity-50 sm:min-h-[28px] sm:px-2 sm:py-0.5"
               >
@@ -522,7 +552,7 @@ export function LiveArena({
           {matches.length > 1 && viewMode !== "grid" ? (
             <div
               className="no-scrollbar mask-fade-r mt-5 flex flex-nowrap gap-2.5 overflow-x-auto pr-6 pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-2 sm:overflow-visible sm:pr-0 sm:pb-0 sm:[mask-image:none] lg:grid-cols-4"
-              role="tablist"
+              role="group"
               aria-label="Active tables"
             >
               {matches.map((m, idx) => {
@@ -539,8 +569,7 @@ export function LiveArena({
                   <button
                     key={m.key}
                     type="button"
-                    role="tab"
-                    aria-selected={isSelected}
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedKey(m.key)}
                     className={`w-[236px] shrink-0 snap-start cursor-pointer rounded-xl border p-3.5 text-left transition-colors sm:w-auto sm:shrink ${
                       isSelected

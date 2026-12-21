@@ -5,6 +5,7 @@ import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { MatchSet, SetInnings } from "@/lib/pba/scoreboard-parse";
 import { totalLabel, type ComparisonRow } from "@/lib/match";
 import { Button } from "@/components/ui/button";
+import { needsFreshDetail } from "./arena-model";
 import { ProgressionChart, type ProgressionSeries } from "./match/progression-chart";
 
 interface LiveDetailPayload {
@@ -39,7 +40,7 @@ export function LiveArenaAnalytics({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
-  const lastFreshTickRef = useRef(freshTick);
+  const consumedTicks = useRef({ freshTick, retryTick });
 
   // Immediately clear stale Table-1 data whenever the selected match switches.
   useEffect(() => {
@@ -58,8 +59,9 @@ export function LiveArenaAnalytics({
     const controller = new AbortController();
     setLoading(true);
     setError(false);
-    const isFresh = freshTick !== lastFreshTickRef.current || retryTick > 0;
-    lastFreshTickRef.current = freshTick;
+    const ticks = { freshTick, retryTick };
+    const isFresh = needsFreshDetail(consumedTicks.current, ticks);
+    consumedTicks.current = ticks;
     const setQuery = selectedSet !== null ? `&set=${selectedSet}` : "";
     const freshQuery = isFresh ? "&fresh=1" : "";
     fetch(`/api/live/detail?pstCode=${encodeURIComponent(pstCode)}${setQuery}${freshQuery}`, {
@@ -189,6 +191,7 @@ export function LiveArenaAnalytics({
                   <button
                     key={s.setNo}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSelectedSet(s.setNo)}
                     className={`mono inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded px-2.5 py-1 text-xs font-medium transition-colors sm:min-h-[28px] sm:min-w-[28px] sm:px-2 sm:py-0.5 sm:text-[11px] ${
                       active
@@ -311,7 +314,7 @@ export function LiveArenaAnalytics({
           </p>
         ) : tab === "race" ? (
           <div className={loading ? "opacity-65 transition-opacity" : undefined}>
-            <ProgressionChart series={series} target={target} innings={rows.length} />
+            <ProgressionChart key={`${pstCode}:${shownSetNo}`} series={series} target={target} innings={rows.length} />
           </div>
         ) : tab === "stats" ? (
           <StatCompareBars rows={rows} p1={p1} p2={p2} />
