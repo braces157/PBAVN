@@ -1,4 +1,4 @@
-import { fmtDate, fmtRange } from "@/lib/format";
+import { fmtRange } from "../../../lib/format/dates.ts";
 import type { UmbLiveTable, UmbMatch, UmbMatchPlayer, UmbTournament } from "@/lib/umb/types";
 
 export type UmbTzMode = "local" | "kst" | "venue";
@@ -186,20 +186,6 @@ export function formatUmbDateRange(startDate: string, endDate: string): string {
 export function extractYear(dateStr: string | null | undefined): string {
   const match = /^(\d{4})/.exec((dateStr ?? "").trim());
   return match ? match[1] : "";
-}
-
-export function formatMatchDatetime(datetime: string | null | undefined): {
-  dateLabel: string;
-  timeLabel: string;
-} {
-  const trimmed = (datetime ?? "").trim();
-  if (!trimmed) return { dateLabel: "", timeLabel: "" };
-  const datePart = extractDateOnly(trimmed);
-  const timeMatch = /\b(\d{2}:\d{2})/.exec(trimmed);
-  return {
-    dateLabel: datePart ? fmtDate(datePart, false) : "",
-    timeLabel: timeMatch ? timeMatch[1] : "",
-  };
 }
 
 /**

@@ -1,14 +1,16 @@
-import { defer, keepAlive } from "../background";
+import { cachedBinary, type BinaryFetchResult } from "./binary-cache";
+import { decodeBody } from "./response-codec";
+import { readText, type TextCacheEntry, type TextOptions } from "./text-cache";
 import { readFileSync } from "node:fs";
 import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import tls from "node:tls";
 import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
-import { promisify } from "node:util";
-import { brotliDecompress, gunzip, inflate } from "node:zlib";
-import { unstable_cache } from "next/cache";
-import { loadTextFeed, useNeonFeed } from "../feed-cache";
 import { recordFailure } from "./failures";
 import { GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM } from "./certs";
+
+export { ASSET_ORIGIN, asset, isRealAsset } from "./assets";
+export { peekBinaryCache, type BinaryAsset, type BinaryFetchResult } from "./binary-cache";
+export { warmInBackground } from "./text-cache";
 
 /**
  * Transport for the pbatour.org data API.
@@ -45,8 +47,6 @@ export const SITE_ORIGIN = "https://www.pbatour.org";
 export const APP_ORIGIN = "https://app.pbatour.org";
 /** The team-league terminal: plain HTTP, POST form bodies, no TLS. */
 export const TEAM_ORIGIN = "http://team.pbatour.org";
-/** Player photos, team logos, sponsor artwork and tournament logos live here. */
-export const ASSET_ORIGIN = "https://pbatour.org/resources/upload";
 
 /** The upstream serves identical data on `/en` and `/ko`; we always prefer `_EN` fields. */
 const LANG = "en";
@@ -137,28 +137,6 @@ const httpAgent = new HttpAgent({
   maxSockets: 32,
   maxFreeSockets: 16,
 });
-
-const gunzipAsync = promisify(gunzip);
-const inflateAsync = promisify(inflate);
-const brotliAsync = promisify(brotliDecompress);
-
-async function decodeBody(
-  body: Buffer,
-  encoding: string | undefined,
-  maxBytes: number,
-): Promise<Buffer> {
-  if (body.length === 0 || !encoding) return body;
-  const enc = encoding.toLowerCase();
-  let decoded: Buffer;
-  if (enc.includes("gzip")) decoded = await gunzipAsync(body, { maxOutputLength: maxBytes });
-  else if (enc.includes("br")) decoded = await brotliAsync(body, { maxOutputLength: maxBytes });
-  else if (enc.includes("deflate")) decoded = await inflateAsync(body, { maxOutputLength: maxBytes });
-  else decoded = body;
-  if (decoded.length > maxBytes) {
-    throw new Error("PBA_UPSTREAM_TOO_LARGE");
-  }
-  return decoded;
-}
 
 /** PEM blocks from a `NODE_EXTRA_CA_CERTS` file, or none when it is absent. */
 function extraCaRoots(): string[] {
@@ -299,157 +277,9 @@ function sendRequest(
   });
 }
 
-function requestUpstream(
-  url: string,
-  options: {
-    method: string;
-    headers: Record<string, string>;
-    body?: string;
-    timeoutMs: number;
-    maxBytes?: number;
-  },
-): Promise<RawResponse> {
-  return sendRequest("https", url, options);
-}
-
-/** Same shape as `requestUpstream`, for the team host that never had TLS. */
-function requestPlain(
-  url: string,
-  options: {
-    method: string;
-    headers: Record<string, string>;
-    body?: string;
-    timeoutMs: number;
-    maxBytes?: number;
-  },
-): Promise<RawResponse> {
-  return sendRequest("http", url, options);
-}
-
-interface TextCacheEntry {
-  storedAt: number;
-  value: string;
-  parsed?: unknown;
-  freshUntil: number;
-  staleUntil: number;
-}
-
-const inFlight = new Map<string, Promise<TextCacheEntry>>();
-const refreshInFlight = new Map<string, Promise<void>>();
-const textCache = new Map<string, TextCacheEntry>();
-const warmCooldown = new Map<string, number>();
-const TEXT_CACHE_LIMIT = 1000;
-
-/**
- * Fire-and-forget deduplicated background cache warmer. Keeps adjacent seasons
- * and All-Time aggregates hot in RAM without delaying the current response.
- */
-export function warmInBackground(
-  key: string,
-  task: () => Promise<unknown>,
-  cooldownMs = 10 * 60 * 1000,
-): void {
-  if (FORCED_OFFLINE) return;
-  const now = Date.now();
-  const until = warmCooldown.get(key);
-  if (until && until > now) return;
-  evictLru(warmCooldown, 500, (exp) => exp <= now);
-  warmCooldown.set(key, now + cooldownMs);
-  keepAlive(Promise.resolve()
-    .then(task)
-    .catch(() => {
-      warmCooldown.delete(key);
-    }));
-}
-
-function evictLru<T>(cache: Map<string, T>, limit: number, isExpired: (v: T) => boolean): void {
-  for (const [k, v] of cache) {
-    if (isExpired(v)) cache.delete(k);
-  }
-  while (cache.size >= limit) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-}
-
-function staleGrace(ttl: number) {
-  return ttl > 15 ? Math.min(Math.max(ttl * 6, 3600), 86_400) * 1000 : 0;
-}
-
-function readTextCache(key: string, ttl: number): { entry: TextCacheEntry; stale: boolean } | undefined {
-  const hit = textCache.get(key);
-  if (!hit) return undefined;
-  const now = Date.now();
-  const deadline = hit.storedAt + ttl * 1000;
-  if (now >= deadline + staleGrace(ttl)) return;
-  if (hit.staleUntil <= now) {
-    textCache.delete(key);
-    return undefined;
-  }
-  textCache.delete(key);
-  textCache.set(key, hit);
-  return { entry: hit, stale: Math.min(hit.freshUntil, deadline) <= now };
-}
-
-function storeTextCache(
-  key: string,
-  value: string,
-  ttlSeconds: number,
-  parsed?: unknown,
-  fetchedAt = Date.now(),
-): TextCacheEntry {
-  const now = Date.now();
-  const freshMs = Math.max(ttlSeconds, 0) * 1000;
-  // Live feeds (<=15s) never serve stale past TTL; slower feeds allow SWR grace.
-  const staleGraceMs = staleGrace(ttlSeconds);
-  const entry: TextCacheEntry = {
-    storedAt: fetchedAt,
-    value,
-    ...(parsed !== undefined ? { parsed } : {}),
-    freshUntil: fetchedAt + freshMs,
-    staleUntil: fetchedAt + freshMs + staleGraceMs,
-  };
-  if (ttlSeconds > 0) {
-    evictLru(textCache, TEXT_CACHE_LIMIT, (v) => v.staleUntil <= now);
-    if ((textCache.get(key)?.storedAt ?? 0) <= fetchedAt) textCache.set(key, entry);
-  }
-  return entry;
-}
-
-function headerFingerprint(headers: Record<string, string>): string {
-  return Object.keys(headers)
-    .sort()
-    .map((k) => `${k.toLowerCase()}:${headers[k]}`)
-    .join("|");
-}
-
-async function cachedEntry(
-  url: string,
-  options: {
-    method: "GET" | "POST";
-    headers: Record<string, string>;
-    body?: string;
-    timeoutMs: number;
-    allowEmpty: boolean;
-    expectJson?: boolean;
-    revalidate: number;
-  },
-): Promise<TextCacheEntry | null> {
-  const hdrSig = headerFingerprint(options.headers);
-  const modeSig = `${options.allowEmpty ? "e1" : "e0"}-${options.expectJson ? "j1" : "j0"}`;
-  const cacheKey = `${modeSig}\0${options.method}\0${url}\0${options.body ?? ""}\0${hdrSig}`;
-
-  const flightKey = options.revalidate <= 0 ? "fresh\0" + cacheKey : cacheKey;
-  const shared = useNeonFeed(options.revalidate);
-  const readUpstream = async (
-    target: string,
-    cacheMethod: "GET" | "POST",
-    cacheBody: string | undefined,
-  ): Promise<string> => {
-    const result = target.startsWith("http://")
-      ? await requestPlain(target, { ...options, method: cacheMethod, body: cacheBody })
-      : await requestUpstream(target, { ...options, method: cacheMethod, body: cacheBody });
+function cachedEntry(url: string, options: TextOptions) {
+  return readText(url, options, async () => {
+    const result = await sendRequest(url.startsWith("http://") ? "http" : "https", url, options);
     if (
       result.status < 200 ||
       result.status >= 300 ||
@@ -458,99 +288,7 @@ async function cachedEntry(
       throw new Error(`PBA_UPSTREAM_STATUS_${result.status}`);
     }
     return result.body.toString("utf8");
-  };
-
-  const fetchUpstreamText = async (target: string, method: "GET" | "POST", body?: string) => {
-    const { value: text, parsed, fetchedAt } = await loadTextFeed(
-      shared ? "pba" : null, cacheKey, options.revalidate, options.expectJson ? "json" : "text",
-      () => readUpstream(target, method, body), defer,
-    );
-    if (options.revalidate > 0) {
-      storeTextCache(flightKey, text, options.revalidate, parsed, fetchedAt);
-    }
-    return { text, fetchedAt };
-  };
-
-  if (options.revalidate > 0) {
-    const hot = readTextCache(cacheKey, options.revalidate);
-    if (hot) {
-      if (hot.stale && !refreshInFlight.has(flightKey)) {
-        const bg = fetchUpstreamText(url, options.method, options.body)
-          .then(() => undefined)
-          .catch(() => undefined)
-          .finally(() => {
-            refreshInFlight.delete(flightKey);
-          });
-        refreshInFlight.set(flightKey, bg);
-        keepAlive(bg);
-      }
-      return hot.entry;
-    }
-  }
-
-  // Short live TTLs (<=15s) and explicit fresh reads (<=0) bypass `unstable_cache`
-  // so stale-while-revalidate cannot return an expired live score on the next poll.
-  const usePersistentCache = !shared && options.revalidate > 15;
-  const request = usePersistentCache
-    ? unstable_cache(
-        async (
-          target: string,
-          cacheMethod: "GET" | "POST",
-          cacheBody: string | undefined,
-          _mode: string,
-          _hdr: string,
-        ) => fetchUpstreamText(target, cacheMethod, cacheBody),
-        ["pba-upstream-v2", modeSig],
-        { revalidate: options.revalidate },
-      )
-    : null;
-
-  let pending = inFlight.get(flightKey);
-  if (!pending) {
-    pending = (async () => {
-      const { text, fetchedAt } = request
-        ? await request(url, options.method, options.body, modeSig, hdrSig)
-        : await fetchUpstreamText(url, options.method, options.body);
-      const existing = textCache.get(flightKey);
-      if (existing && existing.storedAt >= fetchedAt) return existing;
-      const parsed = options.expectJson ? JSON.parse(text) : undefined;
-      // Warm RAM cache on persistent-cache hits with a short fresh TTL so repeated
-      // requests avoid disk deserialization and redundant JSON.parse().
-      const ramTtl = options.revalidate > 0 ? Math.min(options.revalidate, 300) : 0;
-      return storeTextCache(flightKey, text, ramTtl, parsed, fetchedAt);
-    })().finally(() => {
-      inFlight.delete(flightKey);
-    });
-    inFlight.set(flightKey, pending);
-  }
-
-  try {
-    const entry = await pending;
-    // A shared read with a longer TTL may have returned an older stored value.
-    if (options.revalidate > 0 && entry.storedAt + options.revalidate * 1000 <= Date.now()) {
-      return cachedEntry(url, { ...options, revalidate: 0 });
-    }
-    return entry;
-  } catch {
-    recordFailure(url);
-    return null;
-  }
-}
-
-async function cachedText(
-  url: string,
-  options: {
-    method: "GET" | "POST";
-    headers: Record<string, string>;
-    body?: string;
-    timeoutMs: number;
-    allowEmpty: boolean;
-    expectJson?: boolean;
-    revalidate: number;
-  },
-): Promise<string | null> {
-  const entry = await cachedEntry(url, options);
-  return entry ? entry.value : null;
+  });
 }
 
 /** Join a query object into a search string, dropping empty values. */
@@ -612,61 +350,6 @@ async function getText(
   return entry ? entry.value : null;
 }
 
-export interface BinaryAsset {
-  body: Buffer;
-  contentType: string;
-}
-
-export type BinaryFetchResult =
-  | { status: "ok"; asset: BinaryAsset }
-  | { status: "missing" }
-  | { status: "transient" };
-
-interface BinaryEntry {
-  expires: number;
-  asset: BinaryAsset;
-}
-
-const binaryCache = new Map<string, BinaryEntry>();
-const binaryInFlight = new Map<string, Promise<BinaryFetchResult>>();
-const BINARY_CACHE_LIMIT = 600;
-
-/** Sniff magic bytes to confirm the payload is a real raster image (never HTML/SVG). */
-function detectRasterMime(buf: Buffer): string | null {
-  if (buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return "image/png";
-  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return "image/gif";
-  if (
-    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
-    buf.subarray(8, 12).toString("ascii") === "WEBP"
-  ) {
-    return "image/webp";
-  }
-  return null;
-}
-
-/**
- * Expired entries leave first, then the least recently used ones pay for the
- * newcomer. Evicting one at a time keeps hot photos resident; the old wholesale
- * `clear()` re-fetched every image a page was showing the moment the cache
- * filled. Map iteration is insertion order, and reads re-insert, so the oldest
- * key is the least recently used.
- */
-function storeBinary(url: string, asset: BinaryAsset, ttlSeconds: number): void {
-  const now = Date.now();
-  evictLru(binaryCache, BINARY_CACHE_LIMIT, (v) => v.expires <= now);
-  binaryCache.set(url, { expires: now + ttlSeconds * 1000, asset });
-}
-
-export function peekBinaryCache(url: string): BinaryAsset | null {
-  const cached = binaryCache.get(url);
-  if (!cached || cached.expires <= Date.now()) return null;
-  binaryCache.delete(url);
-  binaryCache.set(url, cached);
-  return cached.asset;
-}
-
 /**
  * Fetch an image from the asset host.
  *
@@ -680,59 +363,18 @@ export async function fetchBinaryResult(
 ): Promise<BinaryFetchResult> {
   if (FORCED_OFFLINE) return { status: "transient" };
 
-  const cached = binaryCache.get(url);
-  if (cached && cached.expires > Date.now()) {
-    binaryCache.delete(url);
-    binaryCache.set(url, cached);
-    return { status: "ok", asset: cached.asset };
-  }
-
-  let pending = binaryInFlight.get(url);
-  if (!pending) {
-    pending = (async (): Promise<BinaryFetchResult> => {
-      try {
-        const result = await requestUpstream(url, {
-          method: "GET",
-          headers: {
-            "User-Agent": BASE_HEADERS["User-Agent"],
-            Accept: "image/avif,image/webp,image/jpeg,image/png,*/*",
-            Referer: `${SITE_ORIGIN}/`,
-          },
-          timeoutMs: options.timeoutMs ?? 15_000,
-          maxBytes: MAX_BINARY_BYTES,
-        });
-        if (result.status === 404 || result.status === 410 || result.status === 400 || result.status === 403) {
-          return { status: "missing" };
-        }
-        if (result.status < 200 || result.status >= 300) {
-          return { status: "transient" };
-        }
-        if (result.body.length === 0) return { status: "missing" };
-
-        const detectedMime = detectRasterMime(result.body);
-        if (!detectedMime) return { status: "missing" };
-
-        const asset: BinaryAsset = { body: result.body, contentType: detectedMime };
-        storeBinary(url, asset, options.ttlSeconds ?? 21_600);
-        return { status: "ok", asset };
-      } catch {
-        return { status: "transient" };
-      }
-    })().finally(() => {
-      binaryInFlight.delete(url);
-    });
-    binaryInFlight.set(url, pending);
-  }
-
-  return pending;
-}
-
-export async function fetchBinary(
-  url: string,
-  options: { timeoutMs?: number; ttlSeconds?: number } = {},
-): Promise<BinaryAsset | null> {
-  const result = await fetchBinaryResult(url, options);
-  return result.status === "ok" ? result.asset : null;
+  return cachedBinary(url, options.ttlSeconds ?? 21_600, () =>
+    sendRequest("https", url, {
+      method: "GET",
+      headers: {
+        "User-Agent": BASE_HEADERS["User-Agent"],
+        Accept: "image/avif,image/webp,image/jpeg,image/png,*/*",
+        Referer: `${SITE_ORIGIN}/`,
+      },
+      timeoutMs: options.timeoutMs ?? 15_000,
+      maxBytes: MAX_BINARY_BYTES,
+    }),
+  );
 }
 
 /** Call the JSON API. Returns `null` on any transport or parse failure. */
@@ -804,7 +446,7 @@ export async function fetchDatedHtmlFragment(
  * Fragment transport for the team-league terminal at `team.pbatour.org`.
  *
  * That host is plain HTTP and answers form posts, so Next's fetch cache never
- * sees a reusable response; `cachedText` stores these reads in the same
+ * sees a reusable response; `cachedEntry` stores these reads in the same
  * persistent store as everything else, POSTs included, keyed by method, URL
  * and body because the same endpoint means something different for every form
  * posting. Failure recording, the offline flag and the timeout policy are the
@@ -844,7 +486,7 @@ export async function fetchTeamFragment(
     ...(body ? { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" } : {}),
   };
 
-  return cachedText(url, {
+  const entry = await cachedEntry(url, {
     method,
     headers: teamHeaders,
     body,
@@ -852,23 +494,5 @@ export async function fetchTeamFragment(
     allowEmpty,
     revalidate,
   });
-}
-
-/** Prefix an upstream relative asset path with the asset CDN origin. */
-export function asset(path: string | null | undefined): string | null {
-  if (!path) return null;
-  if (path.startsWith("http")) return path;
-  const trimmed = path.replace(/^\/+/, "");
-  if (trimmed.startsWith("resources/upload/")) {
-    return `https://pbatour.org/${trimmed}`;
-  }
-  return `${ASSET_ORIGIN}/${trimmed}`;
-}
-
-/** Upstream flags a fair number of assets as literal placeholder strings. */
-export function isRealAsset(path: string | null | undefined): boolean {
-  if (!path) return false;
-  const trimmed = path.trim();
-  if (!trimmed) return false;
-  return !/^(tbd|tba|n\/a|none|null|undefined|-|미정|없음)$/i.test(trimmed);
+  return entry?.value ?? null;
 }

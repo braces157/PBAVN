@@ -1,16 +1,7 @@
+import { setProgress, BALL_DOTS, PLAYER_TONES } from "./umb-match-presentation";
 import type { UmbInningTurn, UmbMatchPlayer } from "@/lib/umb/types";
 import { cn } from "@/components/ui/primitives";
 import { formatAvg, formatUmbPlayerName } from "./umb-format";
-
-const BALL_DOTS = [
-  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
-  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
-];
-
-const PLAYER_TONES = [
-  "text-zinc-900 dark:text-zinc-100",
-  "text-red-700 dark:text-red-400",
-];
 
 export function UmbInningTable({
   players,
@@ -27,8 +18,10 @@ export function UmbInningTable({
   const firstName = formatUmbPlayerName(first);
   const secondName = formatUmbPlayerName(second);
 
-  const maxRun0 = Math.max(0, ...innings.map((turn) => turn.players[0]?.addScore ?? 0));
-  const maxRun1 = Math.max(0, ...innings.map((turn) => turn.players[1]?.addScore ?? 0));
+  const firstSet = setProgress(innings, 0);
+  const secondSet = setProgress(innings, 1);
+  const maxRun0 = firstSet.highRun;
+  const maxRun1 = secondSet.highRun;
 
   return (
     <div className="relative overflow-x-auto">
@@ -89,8 +82,8 @@ export function UmbInningTable({
 
         <tbody className="font-mono tabular-nums">
           {innings.map((turn, idx) => {
-            const p0 = turn.players[0];
-            const p1 = turn.players[1];
+            const p0 = firstSet.cells[idx];
+            const p1 = secondSet.cells[idx];
             const r0 = p0?.addScore ?? 0;
             const r1 = p1?.addScore ?? 0;
             const blank = r0 === 0 && r1 === 0;
@@ -194,16 +187,16 @@ export function UmbInningTable({
               Total
             </th>
             <td className="px-3 py-2 text-right text-muted-foreground">
-              HR {first.highRun1 || maxRun0}
+              HR {maxRun0}
             </td>
             <td className={cn("px-3 py-2 text-right font-bold", PLAYER_TONES[0])}>
-              {first.score} <span className="font-normal text-muted-foreground">({formatAvg(first.average)})</span>
+              {firstSet.score} <span className="font-normal text-muted-foreground">({formatAvg(firstSet.average)})</span>
             </td>
             <td className="border-l border-border px-3 py-2 text-right text-muted-foreground">
-              HR {second.highRun1 || maxRun1}
+              HR {maxRun1}
             </td>
             <td className={cn("px-3 py-2 text-right font-bold", PLAYER_TONES[1])}>
-              {second.score} <span className="font-normal text-muted-foreground">({formatAvg(second.average)})</span>
+              {secondSet.score} <span className="font-normal text-muted-foreground">({formatAvg(secondSet.average)})</span>
             </td>
           </tr>
         </tfoot>

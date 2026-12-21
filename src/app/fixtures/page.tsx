@@ -1,3 +1,5 @@
+import { isValidMemCode } from "@/lib/security";
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Calendar, Clock, GitCompareArrows, Trophy } from "lucide-react";
@@ -12,20 +14,7 @@ import { PlayerAvatar } from "@/components/ui/avatar";
 import { NationPlate } from "@/components/ui/media";
 
 interface PageProps {
-  searchParams: Promise<{
-    seq?: string;
-    event?: string;
-    round?: string;
-    match?: string;
-    at?: string;
-    day?: string;
-    clock?: string;
-    home?: string;
-    away?: string;
-    a?: string;
-    b?: string;
-    table?: string;
-  }>;
+  searchParams: SearchParams<"seq" | "event" | "round" | "match" | "at" | "day" | "clock" | "home" | "away" | "a" | "b" | "table">;
 }
 
 const SAFE_CODE = /^[A-Za-z0-9_-]{1,36}$/;
@@ -35,7 +24,7 @@ function cleanText(value: string | undefined, maxLen = 120): string {
 }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-  const sp = await searchParams;
+  const sp = await readQuery(searchParams);
   const home = cleanText(sp.home, 60) || "TBD";
   const away = cleanText(sp.away, 60) || "TBD";
   const round = cleanText(sp.round, 40);
@@ -73,7 +62,7 @@ function parseFixtureKickoff(
 }
 
 export default async function FixturePage({ searchParams }: PageProps) {
-  const sp = await searchParams;
+  const sp = await readQuery(searchParams);
   const seq = sp.seq && SAFE_CODE.test(sp.seq) ? sp.seq : null;
   const entry = seq ? calendarEvent(seq) : null;
   const eventTitle = entry?.title || cleanText(sp.event, 120) || "Scheduled Tour Match";
@@ -84,8 +73,8 @@ export default async function FixturePage({ searchParams }: PageProps) {
   const at = cleanText(sp.at, 32) || null;
   const { isoDay, clock } = parseFixtureKickoff(at, cleanText(sp.day, 12), cleanText(sp.clock, 12));
 
-  const codeA = sp.a && SAFE_CODE.test(sp.a) ? sp.a : null;
-  const codeB = sp.b && SAFE_CODE.test(sp.b) ? sp.b : null;
+  const codeA = isValidMemCode(sp.a) ? sp.a : null;
+  const codeB = isValidMemCode(sp.b) ? sp.b : null;
 
   const [rawA, rawB] = await Promise.all([
     codeA ? getPlayerCached(codeA).catch(() => null) : Promise.resolve(null),

@@ -1,3 +1,5 @@
+import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,7 +20,7 @@ import {
   resolveKoreanName,
   resolveOfficialTeamPlayer,
 } from "@/lib/pba/service";
-import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures, type TeamFixture } from "@/lib/pba/team-matches";
+import { FIXTURES_ARCHIVE_TTL, FIXTURES_IN_PLAY_TTL, getRoundFixtures } from "@/lib/pba/team-matches";
 import {
   matchMatrix,
   normalizeTeam,
@@ -38,7 +40,7 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ season?: string; round?: string }>;
+  searchParams: SearchParams<"season" | "round">;
 }
 
 const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?: string) => {
@@ -50,19 +52,12 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
   }
 
   const seasons = await getTeamLeagueSeasons();
-  const season = seasons.find((s) => s.시즌코드 === seasonParam) ?? seasons[0] ?? null;
+  const season = resolveTeamSeason(seasons, seasonParam);
   if (!season) return null;
 
   const rounds = await getTeamLeagueRounds(season.리그코드);
   const sortedRounds = [...rounds].sort((a, b) => a.라운드 - b.라운드);
-  const isOverall = roundParam === "0";
-  const round = isOverall
-    ? null
-    : rounds.find((r) => String(r.라운드코드) === roundParam) ??
-      rounds.find((r) => r.진행상황 === "진행중") ??
-      rounds[0] ??
-      null;
-  const roundCode = round ? String(round.라운드코드) : "0";
+  const { round, isOverall, roundCode } = resolveTeamSelection(rounds, roundParam, "standings");
   const defaultFixtureRound =
     rounds.find((r) => r.진행상황 === "진행중") ??
     sortedRounds[sortedRounds.length - 1] ??
@@ -81,7 +76,7 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
               round.라운드,
               round.진행상황 === "진행중" ? FIXTURES_IN_PLAY_TTL : FIXTURES_ARCHIVE_TTL,
             )
-          : Promise.resolve([] as TeamFixture[]),
+          : Promise.resolve([]),
       ]);
       return {
         rosterRaw,
@@ -198,7 +193,7 @@ const resolveTeam = cache(async (code: string, seasonParam?: string, roundParam?
 });
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const [{ code }, search] = await Promise.all([params, searchParams]);
+  const [{ code }, search] = await Promise.all([params, readQuery(searchParams)]);
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) return { title: "Team not found" };
   const title = `${resolved.profile.name} — Roster & Stats`;
@@ -214,7 +209,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 
 export default async function TeamDetailPage({ params, searchParams }: PageProps) {
   const { code } = await params;
-  const search = await searchParams;
+  const search = await readQuery(searchParams);
   const resolved = await resolveTeam(code, search.season, search.round);
   if (!resolved) notFound();
 
@@ -327,22 +322,16 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
               paramKey="season"
               active={season.시즌코드}
               params={{}}
-              options={seasons.map((s) => ({ value: s.시즌코드, label: s.시즌명 }))}
+              options={seasonOptions(seasons)}
             />
             {rounds.length > 0 && (
               <FilterRow
                 label="Round"
                 basePath={clubBasePath}
                 paramKey="round"
-                active={isOverall ? "0" : round ? String(round.라운드코드) : "0"}
+                active={roundCode}
                 params={{ season: season.시즌코드 }}
-                options={[
-                  { value: "0", label: "Overall" },
-                  ...rounds.map((r) => ({
-                    value: String(r.라운드코드),
-                    label: `${r.포스트여부 === "Y" ? "PO " : ""}R${r.라운드}`,
-                  })),
-                ]}
+                options={roundOptions(rounds, "standings")}
               />
             )}
           </div>

@@ -1,3 +1,5 @@
+import { shortPrize } from "@/app/_lib/prize";
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -42,11 +44,11 @@ export const metadata: Metadata = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; league?: string; day?: string }>;
+  searchParams: SearchParams<"season" | "league" | "day">;
 }
 
 export default async function SchedulePage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const { season, failures } = await trackFailures(async () => {
     const season = await getCurrentSeason();
     return { season, failures: getRequestFailures() };
@@ -380,7 +382,7 @@ export default async function SchedulePage({ searchParams }: PageProps) {
 async function ActiveUmbBannerSection() {
   const umbCatalog = await getUmbTournaments().catch(() => ({
     reachable: false,
-    tournaments: [] as UmbTournament[],
+    tournaments: [],
   }));
   const activeUmbEvents = umbCatalog.tournaments.filter(
     (tournament) => tournament.status.toUpperCase() === "PLAYING",
@@ -629,33 +631,4 @@ function daysBetween(from: string, to: string): string[] {
     cursor = shiftIsoDay(cursor, 1);
   }
   return days;
-}
-
-function shortPrize(value: string): string {
-  const text = value.trim();
-  if (!text || text === "—") return "—";
-  const prefix = /^final\s+winner\s*:/i.test(text) ? "1st " : "";
-  const million = /(\d+(?:\.\d+)?)\s*million/i.exec(text);
-  if (million) {
-    const n = Number(million[1]);
-    if (Number.isFinite(n)) {
-      const formatted = n >= 1000 ? `₩${+(n / 1000).toFixed(1)}B` : `₩${n}M`;
-      return `${prefix}${formatted}`;
-    }
-  }
-  const billion = /(\d+(?:\.\d+)?)\s*billion/i.exec(text);
-  if (billion) {
-    const n = Number(billion[1]);
-    if (Number.isFinite(n)) return `${prefix}₩${n}B`;
-  }
-  const eok = /(\d+(?:\.\d+)?)\s*억/.exec(text);
-  if (eok) {
-    const n = Number(eok[1]);
-    if (Number.isFinite(n)) {
-      const m = n * 100;
-      const formatted = m >= 1000 ? `₩${+(m / 1000).toFixed(1)}B` : `₩${m}M`;
-      return `${prefix}${formatted}`;
-    }
-  }
-  return text.length > 20 ? `${text.slice(0, 18)}…` : text;
 }

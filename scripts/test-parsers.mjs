@@ -1,12 +1,3 @@
-// Parser tests for the scoring-terminal boundary.
-//
-//   npm run test:parsers
-//
-// Runs the TypeScript parsers directly (node strips the types) against real
-// upstream HTML saved under research/fixtures. The fixtures are the contract:
-// if the association changes its markup, this fails before a page renders a
-// wrong score.
-
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -30,7 +21,7 @@ import {
 import { normaliseStamp, parseDatedBracketRows, roundName } from "../src/lib/pba/bracket-dated-parse.ts";
 import { parseLiveTourCards, parseUpcomingTourCards } from "../src/lib/pba/day-cards-parse.ts";
 import { parseLiveTeamFixtures } from "../src/lib/pba/team-live-parse.ts";
-import { parseSearchRows } from "../src/lib/pba/search-parse.ts";
+import { parseSearchHtml, parseSearchRows } from "../src/lib/pba/search-parse.ts";
 import {
   parseFixtureBouts,
   parseInnings,
@@ -245,6 +236,29 @@ check("live board attaches a broadcast link to the match", () => {
   const [match] = parseLiveBoard(fragment);
   assert.equal(match.pstCode, "41");
   assert.equal(match.watchUrl, "https://www.youtube.com/watch?v=abc123XYZ_");
+});
+
+check("live board binds each broadcast to its own table, including missing links", () => {
+  const html = `
+    <div class="set_game"><a onclick="setview(4101)">set</a>
+      <a href="https://youtu.be/first">watch</a></div>
+    <div class="set_game"><a href="?PSTCode=4102">set</a></div>
+    <div class="set_game"><a href="https://www.youtube.com/watch?v=third">watch</a>
+      <a onclick="setview(4103)">set</a></div>`;
+  assert.deepEqual(parseLiveBoard(html), [
+    { pstCode: "4101", watchUrl: "https://youtu.be/first" },
+    { pstCode: "4102", watchUrl: null },
+    { pstCode: "4103", watchUrl: "https://www.youtube.com/watch?v=third" },
+  ]);
+});
+
+check("two live tables can publish adjacent broadcast and scorecard links without wrappers", () => {
+  const first = '<a href="https://youtu.be/one">watch</a><a onclick="setview(91)">set</a>';
+  const second = '<a href="https://youtu.be/two">watch</a><a onclick="setview(92)">set</a>';
+  assert.deepEqual(parseLiveBoard(first + second), [
+    { pstCode: "91", watchUrl: "https://youtu.be/one" },
+    { pstCode: "92", watchUrl: "https://youtu.be/two" },
+  ]);
 });
 
 check("live board finds a match whichever way the code is carried", () => {
@@ -597,6 +611,24 @@ check("a detail page without TPT variables yields nothing", () => {
   assert.equal(parseTptCodes("<html><body>no sheet here</body></html>"), null);
 });
 
+check("team innings ignore non-object envelopes", () => {
+  for (const json of ["null", "42", "true", "[]", '"text"']) {
+    assert.deepEqual(parseInnings(json), { maxInnings: 0, rows: [] });
+  }
+});
+
+check("team innings accept numeric scores, including zero, and skip invalid sides", () => {
+  const parsed = parseInnings(JSON.stringify({
+    MaxInn: 2,
+    InnInfo1: [{ InnScore: 0, TotalScore: 0 }, { InnScore: 3, OnePoint: 1, TwoPoint: 1, TotalScore: 3 }],
+    InnInfo2: [null, { InnScore: {}, TotalScore: 1 }],
+  }));
+  assert.deepEqual(parsed, { maxInnings: 2, rows: [
+    { inning: 1, sides: [{ score: 0, onePoint: 0, twoPoint: 0, total: 0 }, null] },
+    { inning: 2, sides: [{ score: 3, onePoint: 1, twoPoint: 1, total: 3 }, null] },
+  ] });
+});
+
 const boutInnings = parseInnings(fixture("team-innings-12657.json"));
 
 check("the innings JSON rows to the longer side", () => {
@@ -635,12 +667,8 @@ check("an unparseable innings answer yields an empty chain", () => {
   assert.deepEqual(parseInnings("{}"), { maxInnings: 0, rows: [] });
 });
 
-// A player profile falls back to an older season when the current one is empty.
-// That fallback must not fire on an outage, or an unreachable feed is quoted as
-// the previous season's figures. The two cases differ upstream: an empty season
-// is an envelope with an empty list, an outage is no envelope at all. This test
-// reads the profile loader, because the consequence lives in that branch — a local
-// re-statement of the rule would pass even after the guard was deleted.
+// An empty season has an envelope with an empty list. An outage has no envelope
+// and must never trigger a fallback to the previous season.
 check("the season fallback is gated on the feed answering, not just on emptiness", () => {
   const page = readFileSync(
     join(root, "src/lib/pba/profile.ts"),
@@ -656,9 +684,7 @@ check("the season fallback is gated on the feed answering, not just on emptiness
     /seasonUnavailable/,
     "an unanswered current season must render the partial-data notice",
   );
-  // The probes fan out together, so there is no walk to stop: the guard now
-  // lives in the pick — an unanswered probe can never be chosen as the
-  // fallback season, which is the same rule with the same consequence.
+  // A failed probe cannot supply a fallback season.
   assert.match(
     page,
     /probe\.answered && hasStatData/,
@@ -715,7 +741,6 @@ check("the English response publishes a clock but no date, so it cannot place a 
     assert.equal(row.day, null);
     assert.equal(row.sides.length, 2);
   }
-  // The English rows are what supply the Latin names, so they must parse too.
   assert.equal(parseBracketRows(undatedHtml, 4).length, 2);
 });
 
@@ -1033,7 +1058,6 @@ check("groupFixturesByMatchday orders scrambled pairing-matrix fixtures chronolo
   assert.deepEqual(fixtureLeaguePoints(scrambled[1]), { homePts: 2, awayPts: 1, isFullDistance: true });
   assert.deepEqual(fixtureLeaguePoints(scrambled[2]), { homePts: 0, awayPts: 3, isFullDistance: false });
 
-  // Preview and same-day sibling selection
   const sameDay = selectSameDayFixtures(scrambled, "2", 6);
   assert.equal(sameDay.dayNumber, 1);
   assert.deepEqual(sameDay.fixtures.map((r) => r.gameNo), ["4", "3"]);
@@ -1083,6 +1107,11 @@ check("LPBA qualifying (iBLCode=256) points-format rows parse with Qualifying ro
   assert.equal(en[0].round, "Qualifying");
   assert.equal(en[0].isPointsFormat, true);
   assert.deepEqual(en[0].sides.map((s) => s.name), ["R.Kobayashi", "HB Jung"]);
+
+  const [history] = parseSearchRows(enHtml);
+  assert.deepEqual(history?.sides, en[0].sides);
+  assert.equal(history.isPointsFormat, true);
+  assert.deepEqual(parseSearchHtml(enHtml), [history]);
 
   assert.equal(roundName(256), "Round of 256");
   assert.equal(roundName(512), "Round of 512");
@@ -1168,7 +1197,6 @@ check("parseScheduledBracketRows parses PBA & LPBA contest_schedule.asp draws wi
   assert.equal(rows[1].matchNo, "41");
   assert.deepEqual(rows[1].sides.map((s) => s.memCode), ["M0017224", "M0024076"]);
 
-  // Block 3 switches to Round 64.
   assert.equal(rows[2].bracketSize, 64);
   assert.equal(rows[2].round, "Round of 64");
   assert.equal(rows[2].matchNo, "65");
@@ -1302,6 +1330,66 @@ check("day-cards-parse and bracket-dated-parse extract ISO-2 country codes from 
   assert.equal(dated.length, 1);
   assert.equal(dated[0].sides[0].nation, "KH");
   assert.equal(dated[0].sides[1].nation, "KR");
+});
+
+check("missing player score never shifts member codes and explicit t_set sets isPointsFormat=false", () => {
+  const missingFirstScore = `
+    <div class="set_box">
+      <div class="tit_round"><strong>Round of 256</strong></div>
+      <span class="no_order t15">No 1</span>
+      <a href="#" onclick="javascript:matchlayer('M0017207','M0099999');">H2H</a>
+      <a href="#" onclick="javascript:setview(99673);">set</a>
+      <ul class="win_lost_block01_set">
+        <li class="player_end"><span class="t_name">Player One</span><span>—</span><span class="t_avg">0.500</span><span class="t_high">2</span></li>
+        <li class="player_end"><span class="t_order"><span class="icon_win">W</span></span><span class="t_name">Player Two</span><span>25/20</span><span class="t_avg">1.250</span><span class="t_high">6</span></li>
+      </ul>
+    </div>`;
+  assert.deepEqual(parseSearchRows(missingFirstScore), []);
+  assert.deepEqual(parseBracketRows(missingFirstScore, 256), []);
+
+  const explicitSetRow = `
+    <div class="set_box">
+      <span class="no_order t15">No 2</span>
+      <a href="#" onclick="javascript:matchlayer('M001','M002');">H2H</a>
+      <a href="#" onclick="javascript:setview(99674);">set</a>
+      <ul class="win_lost_block01_set">
+        <li class="player_end"><span class="t_order"><span class="icon_win">W</span></span><span class="t_name">Player A</span><span class="t_set">3</span><span class="t_avg">1.500</span><span class="t_high">7</span></li>
+        <li class="player_end"><span class="t_name">Player B</span><span class="t_set">1</span><span class="t_avg">1.100</span><span class="t_high">4</span></li>
+      </ul>
+    </div>`;
+  const [setMatch] = parseBracketRows(explicitSetRow, 256);
+  assert.equal(setMatch.isPointsFormat, false);
+});
+
+check("mergeDatedBracketRows ignores conflicting member codes and mergeEventBracketMatches keeps qualifying stages distinct", () => {
+  const english = [{
+    pstCode: "10", matchNo: "1", table: null, scheduledAt: null, round: "Round of 128", bracketSize: 128,
+    sides: [
+      { name: "A", memCode: "M1", sets: 2, average: 1, highRun: 3, won: false },
+      { name: "B", memCode: "M2", sets: 3, average: 1.2, highRun: 4, won: false },
+    ],
+  }];
+  const datedConflict = [{
+    pstCode: "10", at: "2026-12-22 10:00", table: "T1",
+    sides: [{ memCode: "M2", won: true }, { memCode: "M9", won: false }],
+  }];
+  const merged = mergeDatedBracketRows(english, datedConflict);
+  assert.equal(merged[0].sides[0].won, false);
+  assert.equal(merged[0].sides[1].won, true);
+
+  const stageMatch = (round, pstCode, pair) => ({
+    pstCode, matchNo: "1", table: null, scheduledAt: null, round, bracketSize: 256,
+    sides: [
+      { name: pair[0], memCode: pair[0], sets: 25, average: 1, highRun: 4, won: true },
+      { name: pair[1], memCode: pair[1], sets: 12, average: 0.7, highRun: 2, won: false },
+    ],
+  });
+  const qualMerged = mergeEventBracketMatches([
+    stageMatch("Pre-Qualifying", "1", ["A", "B"]),
+    stageMatch("Prelim Qualifying", "2", ["C", "D"]),
+    stageMatch("Qualifying", "3", ["E", "F"]),
+  ], [], []);
+  assert.equal(qualMerged.length, 3);
 });
 
 console.log(`\n${passed}/${passed + failures.length} parser checks passed`);

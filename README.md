@@ -25,12 +25,14 @@ cache, expiry index, directory and sports tables and is safe to repeat. Set the 
 the deployment host before redeploying. Keep credentials out of Git and client code.
 
 On a memory miss, PBAVN checks Neon for public PBA and UMB feeds with refresh
-intervals of at least five minutes, including the parsed UMB rankings and completed
-matches. A miss loads the source and stores a compressed snapshot. Writes prune
-expired entries. Live scores, explicit fresh reads and photos bypass Neon.
-Without the variable, and during static builds, the original Next.js caches apply.
-Database errors fall back to the source and temporarily disable Neon reads.
-`PBA_OFFLINE=1` skips both Neon and upstream requests.
+intervals of at least five minutes, including parsed UMB rankings and completed
+matches. A miss loads the source and stores a compressed snapshot; expired
+entries are pruned separately by the scheduled cleanup job in
+[docs/media-and-sync.md](docs/media-and-sync.md). Live scores, explicit fresh
+reads and photos bypass Neon. Without `NEON_LINK`, and during static builds,
+the original Next.js caches apply. Database errors fall back to the source and
+temporarily disable Neon reads. `PBA_OFFLINE=1` skips both Neon and upstream
+requests.
 
 ## Player directory and page caching
 
@@ -48,26 +50,17 @@ directory is unavailable or over a day old, the server can load the public feed.
 
 ## Sports data and rendered pages
 
-The homepage and default schedule revalidate after a minute. The live widget
-requests `/api/live` on mount and polls separately. The player directory and
-rankings reuse rendered HTML for five minutes for the default view, PBA,
-LPBA and Dream Tour. The circuit point tables also have cached views. Search,
-pagination, alternate seasons and specific events render on demand. Keep the
-rewrite conditions in `next.config.ts` aligned with new server-side filters.
+Public overview routes reuse rendered HTML via the rewrite rules in
+`next.config.ts`; keep those rewrite conditions aligned whenever adding new
+server-side query filters. Search, pagination, alternate seasons and specific
+events render on demand, while live widgets poll `/api/live` and `/api/umb/live`
+separately.
 
-Homepage regeneration and the search index trigger background updates. A
-database check limits the work across instances to once per five minutes.
-Each job reads the current season's tournaments, full-season prize and point
-rankings, team standings and the most recent prior match day. Older seasons,
-rounds and dates populate on demand. The daily search-index cron also runs
-when traffic is quiet.
-
-Use `pbavn_tournaments`, `pbavn_rankings`, `pbavn_team_stats` and `pbavn_matches`
-for SQL queries. Each row has indexed or generated fields and the original
-data needed for rendering. Rows for the same season, league and metric, team
-round, or event and date are replaced in one transaction. A completed match
-day is reusable for 24 hours. Incomplete or still-live boards skip that cache.
-Today's schedule uses the Korea date and a 60-second refresh interval.
+SQL consumers can query `pbavn_tournaments`, `pbavn_rankings`, `pbavn_team_stats`
+and `pbavn_matches`. Rows for a given scope (season/league/metric, team round, or
+event/date) are replaced atomically in one transaction. See
+[docs/media-and-sync.md](docs/media-and-sync.md) for scheduled refresh cadence,
+replay/image publishing, and cleanup behavior.
 
 ## Mobile reader
 

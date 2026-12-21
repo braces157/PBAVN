@@ -44,14 +44,12 @@ export function FixtureBoard({
     return known ?? { name: fallback, shortName: fallback, logo: null };
   };
 
-  // Canonical list of all matchdays in the round (for the Day 1..9 quick-jump bar).
   const allMatchdays = useMemo(
     () => groupFixturesByMatchday(fixtures, { order: "asc", today }),
     [fixtures, today],
   );
   const datedDays = useMemo(() => allMatchdays.filter((g) => g.key !== "tbd"), [allMatchdays]);
 
-  // Available clubs sorted alphabetically for the club filter dropdown.
   const clubOptions = useMemo(() => {
     const seen = new Map<string, string>();
     for (const f of fixtures) {
@@ -86,7 +84,6 @@ export function FixtureBoard({
     return grouped.filter((g) => g.key === selectedDay);
   }, [clubFiltered, fixtures, order, selectedDay, today]);
 
-  // Club record summary strip when a single club is selected.
   const clubSummary = useMemo(() => {
     if (!selectedClub) return null;
     const info = clubInfo(selectedClub, selectedClub);
@@ -124,19 +121,17 @@ export function FixtureBoard({
 
   return (
     <div>
-      {/* Matchday & Club control bar */}
       <div className="border-b border-border/70 bg-secondary/25 px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {datedDays.length > 1 ? (
             <div
               className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none]"
-              role="tablist"
+              role="group"
               aria-label="Filter by matchday"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={selectedDay === "all"}
+                aria-pressed={selectedDay === "all"}
                 onClick={() => setSelectedDay("all")}
                 className={cn(
                   "inline-flex min-h-[38px] shrink-0 items-center rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors sm:h-7 sm:min-h-0 sm:py-1",
@@ -154,8 +149,7 @@ export function FixtureBoard({
                   <button
                     key={g.key}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-pressed={isActive}
                     title={`Day ${g.dayNumber} · ${g.dateLabel} (${g.rows.length} matches)`}
                     onClick={() => setSelectedDay(g.key)}
                     className={cn(
@@ -185,7 +179,6 @@ export function FixtureBoard({
             </span>
           )}
 
-          {/* Right controls: club selector, sort order, timezone */}
           <div className="flex flex-wrap items-center gap-1.5">
             {!hideClubFilter && clubOptions.length > 1 && (
               <label className="relative inline-flex items-center">
@@ -229,7 +222,6 @@ export function FixtureBoard({
           </div>
         </div>
 
-        {/* Active club record bar */}
         {clubSummary && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2 text-xs">
             <div className="flex min-w-0 items-center gap-2">
@@ -276,7 +268,6 @@ export function FixtureBoard({
         )}
       </div>
 
-      {/* Matchday sections */}
       {groups.length === 0 ? (
         <EmptyState className="border-0" title={emptyTitle} description={emptyDescription} />
       ) : (
@@ -297,7 +288,6 @@ export function FixtureBoard({
         </div>
       )}
 
-      {/* Subtle footer legend for scoring */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-secondary/15 px-4 py-2 text-[11px] text-muted-foreground">
         <span>
           7-set team matches · 4–0/4–1/4–2 = 3–0 pts · 4–3 = 2–1 pts · Click any match for set-by-set bouts

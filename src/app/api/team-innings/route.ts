@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getBoutInnings } from "@/lib/pba/team-matches";
+import { hasSafeQueryShape } from "@/lib/security";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const tgCode = searchParams.get("tgCode") ?? "";
 
-  if (!/^\d{1,12}$/.test(tgCode)) {
+  if (!hasSafeQueryShape(searchParams, { maxEntries: 1, maxKeyLength: 6, maxValueLength: 12 }) ||
+      !/^\d{1,12}$/.test(tgCode)) {
     return NextResponse.json({ error: "Invalid tgCode" }, { status: 400 });
   }
 

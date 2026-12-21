@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAwards, getPeriodStats, getSeasonLeaders, getTourHistory, getWelcomeTopRanking, trackFailures } from "@/lib/pba/api";
@@ -68,11 +69,11 @@ const CIRCUITS = [
 ];
 
 interface PageProps {
-  searchParams: Promise<{ season?: string; circuit?: string; stat?: string }>;
+  searchParams: SearchParams<"season" | "circuit" | "stat">;
 }
 
 export default async function RecordsPage({ searchParams }: PageProps) {
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const seasons = await getSeasonList();
   const current = await getCurrentSeason();
 
@@ -105,7 +106,6 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     return { leaders, tours, period, window, welcomeTop, perfectQ, failures: getRequestFailures() };
   });
 
-  // Warm the previous season's stats & leaders in RAM so switching seasons is instant.
   const altSeason = seasons.find((s) => s.SeasonCode !== seasonCode)?.SeasonCode;
   if (altSeason) {
     const altWindow = tourSeasonWindow(tours, altSeason) ?? seasonWindow(altSeason);
@@ -156,7 +156,6 @@ export default async function RecordsPage({ searchParams }: PageProps) {
     rollOfHonour.map((tour) => ({ title: tour.투어명, champion: tour.우승자, code: tour.투어코드 })),
   );
 
-  // Group Roll of Honour by season so multi-season champions read cleanly.
   const honourBySeason: {
     season: string;
     rows: { tour: (typeof rollOfHonour)[number]; label: (typeof honourLabels)[number] }[];
@@ -487,7 +486,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                           {seasonLabels[index]?.championCode ? (
                             <Link
                               prefetch={false}
-                              href={`/players/${encodeURIComponent(seasonLabels[index].championCode!)}`}
+                              href={`/players/${encodeURIComponent(seasonLabels[index].championCode)}`}
                               className="-my-2 inline-flex min-h-10 items-center text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                             >
                               {seasonLabels[index]?.champion || "—"}

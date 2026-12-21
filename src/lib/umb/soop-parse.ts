@@ -1,135 +1,10 @@
-/**
- * Pure parsers for SOOP Billiards (`https://billiards.sooplive.com`) JSON responses.
- * Zero runtime/Node/Next/transport imports.
- */
+import type { UmbInningTurn, UmbMatch, UmbMatchPlayer, UmbMatchRecord } from "./types";
+import { isRecord, soopMatchList, toInt, toStr } from "./json-parse.ts";
+import { sanitizeHttpsUrl } from "./soop-catalog-parse.ts";
+import { resolveStreamTitle } from "./soop-streams-parse.ts";
 
-import type {
-  UmbInningTurn,
-  UmbLiveFeed,
-  UmbLiveStream,
-  UmbMatch,
-  UmbMatchPlayer,
-  UmbMatchRecord,
-  UmbTournament,
-} from "./types";
-
-type JsonRecord = Record<string, unknown>;
-
-const VENUE_TZ_BY_CITY: Record<string, string> = {
-  "LAS VEGAS": "America/Los_Angeles",
-  "LOS ANGELES": "America/Los_Angeles",
-  "NEW YORK": "America/New_York",
-  MIAMI: "America/New_York",
-  CHICAGO: "America/Chicago",
-  HURGHADA: "Africa/Cairo",
-  "SHARM EL SHEIKH": "Africa/Cairo",
-  CAIRO: "Africa/Cairo",
-  "HO CHI MINH": "Asia/Ho_Chi_Minh",
-  "HO CHI MINH CITY": "Asia/Ho_Chi_Minh",
-  HANOI: "Asia/Ho_Chi_Minh",
-  BOGOTA: "America/Bogota",
-};
-
-const VENUE_TZ_BY_COUNTRY: Record<string, string> = {
-  EGY: "Africa/Cairo",
-  EG: "Africa/Cairo",
-  KOR: "Asia/Seoul",
-  KR: "Asia/Seoul",
-  VIE: "Asia/Ho_Chi_Minh",
-  VNM: "Asia/Ho_Chi_Minh",
-  VN: "Asia/Ho_Chi_Minh",
-  FRA: "Europe/Paris",
-  FR: "Europe/Paris",
-  BEL: "Europe/Brussels",
-  BE: "Europe/Brussels",
-  NED: "Europe/Amsterdam",
-  NLD: "Europe/Amsterdam",
-  NL: "Europe/Amsterdam",
-  TUR: "Europe/Istanbul",
-  TR: "Europe/Istanbul",
-  ESP: "Europe/Madrid",
-  ES: "Europe/Madrid",
-  POR: "Europe/Lisbon",
-  PRT: "Europe/Lisbon",
-  PT: "Europe/Lisbon",
-  COL: "America/Bogota",
-  CO: "America/Bogota",
-  USA: "America/New_York",
-  US: "America/New_York",
-  GER: "Europe/Berlin",
-  DEU: "Europe/Berlin",
-  DE: "Europe/Berlin",
-  AUT: "Europe/Vienna",
-  AT: "Europe/Vienna",
-  ITA: "Europe/Rome",
-  IT: "Europe/Rome",
-  JPN: "Asia/Tokyo",
-  JP: "Asia/Tokyo",
-  GRE: "Europe/Athens",
-  GRC: "Europe/Athens",
-  GR: "Europe/Athens",
-  DEN: "Europe/Copenhagen",
-  DNK: "Europe/Copenhagen",
-  DK: "Europe/Copenhagen",
-  SWE: "Europe/Stockholm",
-  SE: "Europe/Stockholm",
-  SUI: "Europe/Zurich",
-  CHE: "Europe/Zurich",
-  CH: "Europe/Zurich",
-  CZE: "Europe/Prague",
-  CZ: "Europe/Prague",
-  LUX: "Europe/Luxembourg",
-  LU: "Europe/Luxembourg",
-  PER: "America/Lima",
-  PE: "America/Lima",
-  MEX: "America/Mexico_City",
-  MX: "America/Mexico_City",
-  ARG: "America/Argentina/Buenos_Aires",
-  AR: "America/Argentina/Buenos_Aires",
-  BRA: "America/Sao_Paulo",
-  BR: "America/Sao_Paulo",
-  CHN: "Asia/Shanghai",
-  CN: "Asia/Shanghai",
-  TPE: "Asia/Taipei",
-  TW: "Asia/Taipei",
-  JOR: "Asia/Amman",
-  JO: "Asia/Amman",
-  LBN: "Asia/Beirut",
-  LIB: "Asia/Beirut",
-  LB: "Asia/Beirut",
-  MAR: "Africa/Casablanca",
-  MA: "Africa/Casablanca",
-  GBR: "Europe/London",
-  UK: "Europe/London",
-  GB: "Europe/London",
-};
-
-function isRecord(value: unknown): value is JsonRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function toStr(value: unknown): string {
-  if (typeof value === "string") return value.trim();
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  return "";
-}
-
-function toInt(value: unknown): number {
-  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return 0;
-    const n = Number.parseInt(trimmed, 10);
-    return Number.isFinite(n) ? n : 0;
-  }
-  return 0;
-}
-
-function toNullableInt(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const n = typeof value === "number" ? value : Number.parseInt(String(value).trim(), 10);
-  return Number.isFinite(n) ? Math.trunc(n) : null;
-}
+export { parseSoopGames, resolveVenueTimeZone, sanitizeHttpsUrl } from "./soop-catalog-parse.ts";
+export { mergeStreamsWithLiveMatches, parseSoopLiveStreams } from "./soop-streams-parse.ts";
 
 function toFloat(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -138,24 +13,6 @@ function toFloat(value: unknown): number | null {
     if (!trimmed) return null;
     const n = Number.parseFloat(trimmed);
     return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
-
-/**
- * Resolves the tournament host's IANA timezone from country code and optional English city name.
- */
-export function resolveVenueTimeZone(
-  countryCode: string | null | undefined,
-  cityEn?: string | null,
-): string | null {
-  const cityKey = (cityEn ?? "").trim().toUpperCase();
-  if (cityKey && VENUE_TZ_BY_CITY[cityKey]) {
-    return VENUE_TZ_BY_CITY[cityKey];
-  }
-  const code = (countryCode ?? "").trim().toUpperCase();
-  if (code && VENUE_TZ_BY_COUNTRY[code]) {
-    return VENUE_TZ_BY_COUNTRY[code];
   }
   return null;
 }
@@ -172,12 +29,6 @@ export function soopKstToUtcIso(datetime: string | null | undefined): string | n
     /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?(?:Z|[+-]\d{2}:?\d{2})?$/,
   );
   if (!match) return null;
-
-  // If the string already carries an explicit offset/Z, preserve it directly.
-  if (/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
-    const parsed = new Date(raw.replace(" ", "T"));
-    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-  }
 
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -211,6 +62,12 @@ export function soopKstToUtcIso(datetime: string | null | undefined): string | n
     return null;
   }
 
+  // If the string already carries an explicit offset/Z, preserve it directly.
+  if (/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    const parsed = new Date(raw.replace(" ", "T"));
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
   // SOOP timestamps are KST (UTC+9), so UTC = KST - 9 hours.
   return new Date(Date.UTC(year, month - 1, day, hour - 9, minute, second)).toISOString();
 }
@@ -235,24 +92,6 @@ export function sortUmbMatchesChronologically(matches: UmbMatch[]): UmbMatch[] {
     if (a.tableNo !== b.tableNo) return a.tableNo - b.tableNo;
     return a.matchNo - b.matchNo;
   });
-}
-
-/**
- * Only returns validated `https://` image/asset URLs.
- * Strips `http://`, `javascript:`, `data:`, and malformed URLs to comply with
- * CSP `img-src 'self' data: https:`.
- */
-export function sanitizeHttpsUrl(raw: unknown): string | null {
-  const s = toStr(raw);
-  if (!s) return null;
-  if (!/^https:\/\//i.test(s)) return null;
-  try {
-    const parsed = new URL(s);
-    if (parsed.protocol !== "https:" || !parsed.hostname) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -288,32 +127,6 @@ export function normalizeUmbPhotoUrl(raw: string | null | undefined): string | n
   }
 }
 
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => {
-      const cp = Number.parseInt(hex, 16);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&#(\d+);/g, (_, dec: string) => {
-      const cp = Number.parseInt(dec, 10);
-      return Number.isFinite(cp) ? (cp === 0xa0 ? " " : String.fromCodePoint(cp)) : "";
-    })
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function extractIsoDate(datetime: unknown): string {
-  const s = toStr(datetime);
-  const match = s.match(/^(\d{4}-\d{2}-\d{2})/);
-  return match ? match[1] : s;
-}
-
 function normalizeMatchResult(value: unknown): UmbMatchPlayer["result"] {
   const upper = toStr(value).toUpperCase();
   if (upper === "WIN" || upper === "LOSE" || upper === "DRAW") return upper;
@@ -329,45 +142,6 @@ function parseAverage(rawAvg: unknown, score: number, innings: number): number |
   }
   if (parsed !== null) return parsed;
   return Number((score / innings).toFixed(3));
-}
-
-export function parseSoopGames(payload: unknown): UmbTournament[] {
-  const rawList = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.list)
-      ? payload.list
-      : [];
-
-  const out: UmbTournament[] = [];
-  for (const item of rawList) {
-    if (!isRecord(item)) continue;
-    const cscNo = toNullableInt(item.csc_no);
-    const gameNo = toInt(item.game_no);
-    if (cscNo === null || cscNo <= 0 || gameNo <= 0) continue;
-
-    const titleEn = toStr(item.title_en);
-    const titleKo = toStr(item.title_ko);
-    const cityEn = toStr(item.location_city_en);
-    const countryCode = toStr(item.country_code).toUpperCase();
-
-    out.push({
-      gameNo,
-      cscNo,
-      status: toStr(item.game_status) || "FINISHED",
-      eventCode: toStr(item.event_code),
-      titleEn: titleEn || titleKo,
-      titleKo: titleKo || titleEn,
-      cityEn,
-      cityKo: toStr(item.location_city_ko),
-      countryCode,
-      venueTimeZone: resolveVenueTimeZone(countryCode, cityEn),
-      startDate: extractIsoDate(item.match_min_datetime),
-      endDate: extractIsoDate(item.match_max_datetime),
-      logoUrl: sanitizeHttpsUrl(item.logo_url),
-    });
-  }
-
-  return out;
 }
 
 export function parseSoopMatchPlayer(raw: unknown): UmbMatchPlayer {
@@ -403,14 +177,7 @@ export function parseSoopMatchPlayer(raw: unknown): UmbMatchPlayer {
 }
 
 export function parseSoopMatches(payload: unknown): UmbMatch[] {
-  const rawList = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.match_list)
-      ? payload.match_list
-      : isRecord(payload) && Array.isArray(payload.list)
-        ? payload.list
-        : [];
-
+  const rawList = soopMatchList(payload) ?? [];
   const out: UmbMatch[] = [];
   for (const item of rawList) {
     if (!isRecord(item)) continue;
@@ -498,55 +265,6 @@ export function parseSoopMatchRecord(payload: unknown, matchNo: number): UmbMatc
   };
 }
 
-function resolveStreamTitle(raw: JsonRecord): string {
-  const direct = decodeHtmlEntities(toStr(raw.broad_title));
-  if (direct) return direct;
-  const translation = toStr(raw.translation_broad_title);
-  if (translation) {
-    try {
-      const parsed = JSON.parse(translation) as Record<string, unknown>;
-      const fallback = toStr(parsed.en_US) || toStr(parsed.origin) || toStr(parsed.ko_KR);
-      if (fallback) return decodeHtmlEntities(fallback);
-    } catch {
-      // ignore malformed translation JSON
-    }
-  }
-  return "";
-}
-
-export function parseSoopLiveStreams(payload: unknown): UmbLiveFeed["streams"] {
-  if (!isRecord(payload)) return [];
-
-  const byBroadNo = new Map<number, UmbLiveStream>();
-  const ingest = (items: unknown, official: boolean) => {
-    if (!Array.isArray(items)) return;
-    for (const raw of items) {
-      if (!isRecord(raw)) continue;
-      const broadNo = toInt(raw.broad_no);
-      if (broadNo <= 0) continue;
-      if (byBroadNo.has(broadNo)) continue;
-      const liveId = toStr(raw.live_id) || toStr(raw.user_id);
-      const matchNo = toInt(raw.match_no);
-      const tableNo = toInt(raw.match_table_no);
-      const entry: UmbLiveStream = {
-        broadNo,
-        title: resolveStreamTitle(raw),
-        viewers: toInt(raw.current_viewer),
-        liveId,
-        official,
-      };
-      if (matchNo > 0) entry.matchNo = matchNo;
-      if (tableNo > 0) entry.tableNo = tableNo;
-      byBroadNo.set(broadNo, entry);
-    }
-  };
-
-  ingest(payload.official_live_list, true);
-  ingest(payload.billiard_live_list, false);
-
-  return [...byBroadNo.values()];
-}
-
 /**
  * Extracts official live matches directly from `/api/match/live`'s `official_live_list`
  * so live tables and schedule rows stay fresh even if `/api/game/{id}/matches` is cached.
@@ -554,41 +272,4 @@ export function parseSoopLiveStreams(payload: unknown): UmbLiveFeed["streams"] {
 export function parseSoopOfficialLiveMatches(payload: unknown): UmbMatch[] {
   if (!isRecord(payload) || !Array.isArray(payload.official_live_list)) return [];
   return parseSoopMatches(payload.official_live_list);
-}
-
-/**
- * Merges live streams from `/api/match/live` with any active official broadcasts attached
- * directly to `PLAYING` tournament matches (fallback if `/api/match/live` blips or lags).
- */
-export function mergeStreamsWithLiveMatches(
-  streams: UmbLiveStream[],
-  matches: UmbMatch[],
-): UmbLiveStream[] {
-  const byBroadNo = new Map<number, UmbLiveStream>();
-  for (const s of streams) {
-    if (s.broadNo > 0 && !byBroadNo.has(s.broadNo)) {
-      byBroadNo.set(s.broadNo, s);
-    }
-  }
-  for (const m of matches) {
-    if (m.broadNo <= 0 || !m.liveId) continue;
-    const status = m.status.toUpperCase();
-    if (status !== "PLAYING" && status !== "LIVE" && status !== "IN_PLAY") continue;
-    if (byBroadNo.has(m.broadNo)) continue;
-    const p1 = m.players[0]?.nick || m.players[0]?.nameEn || "";
-    const p2 = m.players[1]?.nick || m.players[1]?.nameEn || "";
-    const fallbackTitle =
-      m.streamTitle ||
-      (p1 && p2 ? `${p1} vs ${p2}${m.tableNo > 0 ? ` (T${m.tableNo})` : ""}` : `UMB Table ${m.tableNo || ""}`.trim());
-    byBroadNo.set(m.broadNo, {
-      broadNo: m.broadNo,
-      title: fallbackTitle,
-      viewers: m.viewers ?? 0,
-      liveId: m.liveId,
-      official: true,
-      ...(m.matchNo > 0 ? { matchNo: m.matchNo } : {}),
-      ...(m.tableNo > 0 ? { tableNo: m.tableNo } : {}),
-    });
-  }
-  return [...byBroadNo.values()];
 }

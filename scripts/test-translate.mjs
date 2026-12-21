@@ -59,7 +59,7 @@ function makeResponse(status, body) {
   return res;
 }
 
-const { translateKoToEn } = await import("../src/lib/translate.ts");
+const { translateKoToEn, translateArticleFull, translateHtmlKoToEn, translatePlainTitles } = await import("../src/lib/translate.ts");
 
 function withFakeClock(t) {
   const realNow = Date.now;
@@ -240,4 +240,35 @@ test("paid provider path stops once SINGLE_BUDGET_MS is exhausted", async (t) =>
     "api-free.deepl.com",
   ]);
   assert.equal(clock.now - start, 12000);
+});
+
+test("article cleanup is idempotent and changes only text nodes", async () => {
+  const tag = '<img alt="a > Srong Pheavy" src="https://example.org/Hwons.jpg">';
+  const article = { title: "Srong Pheavy" };
+  const result = await translateArticleFull(article, tag + "<p>Srong Pheavy · Hwons · Hanacard</p>");
+  assert.equal(result.article.title, "Sruong Pheavy");
+  assert.equal(result.body, tag + "<p>Sruong Pheavy · Huons · Hana Card</p>");
+  assert.deepEqual(await translateArticleFull(result.article, result.body), result);
+});
+
+test("concurrent HTML translations share a request and escape only provider text", async (t) => {
+  const hosts = [];
+  process.env.GOOGLE_TRANSLATE_API_KEY = "fake-google-key";
+  t.after(() => {
+    delete process.env.GOOGLE_TRANSLATE_API_KEY;
+    delete globalThis.__onTranslateRequest;
+  });
+  globalThis.__onTranslateRequest = (options, _req, onResponse) => {
+    hosts.push(options.hostname);
+    const translatedText = "A &amp; B &lt;C&gt;";
+    onResponse(makeResponse(200, JSON.stringify({ data: { translations: [{ translatedText }] } })));
+  };
+
+  const tag = '<p title="한국어 > Hwons">';
+  const html = tag + " 첫 경기 </p><b>첫 경기</b>";
+  const expected = tag + " A &amp; B &lt;C&gt; </p><b>A &amp; B &lt;C&gt;</b>";
+  assert.deepEqual(await Promise.all([translateHtmlKoToEn(html), translateHtmlKoToEn(html)]), [expected, expected]);
+  assert.equal(await translateHtmlKoToEn(html), expected);
+  assert.deepEqual(await translatePlainTitles(["첫 경기", "Hwons"]), ["A & B <C>", "Huons"]);
+  assert.deepEqual(hosts, ["translation.googleapis.com"]);
 });

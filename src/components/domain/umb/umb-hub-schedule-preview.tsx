@@ -12,18 +12,15 @@ import {
   compareUmbMatchesSchedule,
   describeUmbStage,
   federationLabel,
-  formatInstantInTimeZone,
   formatUmbPlayerName,
   formatZonedDayHeader,
   isMatchFinished,
   isMatchLive,
   isPlayerTbd,
-  parseUmbKickoffDate,
-  shiftCalendarDay,
   umbFlagCode,
 } from "./umb-format";
-
-const PINNED_COUNTRIES = ["VN", "KR"] as const;
+import { countryIndex, hasCountry, PINNED_COUNTRIES } from "./umb-country-index";
+import { matchDaysByNumber, scheduleDays } from "./umb-schedule-model";
 
 export function UmbHubSchedulePreview({
   matches,
@@ -44,68 +41,30 @@ export function UmbHubSchedulePreview({
     setNowMs(Date.now());
   }, []);
 
-  const zonedToday = useMemo(() => {
-    const ref = nowMs ? new Date(nowMs) : new Date();
-    const today = formatInstantInTimeZone(ref, targetTimeZone).isoDay;
-    return {
-      today,
-      tomorrow: shiftCalendarDay(today, 1),
-      yesterday: shiftCalendarDay(today, -1),
-    };
-  }, [nowMs, targetTimeZone]);
-
-  const matchDayByNo = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const m of matches) {
-      const dt = parseUmbKickoffDate(m.kickoffIso, m.datetime);
-      map.set(m.matchNo, dt ? formatInstantInTimeZone(dt, targetTimeZone).isoDay : "tba");
-    }
-    return map;
-  }, [matches, targetTimeZone]);
-
-  const countryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const m of matches) {
-      const seen = new Set<string>();
-      for (const p of m.players) {
-        if (isPlayerTbd(p)) continue;
-        const iso2 = umbFlagCode(p.nationality);
-        if (!iso2 || seen.has(iso2)) continue;
-        seen.add(iso2);
-        counts.set(iso2, (counts.get(iso2) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [matches]);
-
-  const topOtherCountries = useMemo(
-    () =>
-      [...countryCounts.entries()]
-        .filter(([code]) => !PINNED_COUNTRIES.includes(code as (typeof PINNED_COUNTRIES)[number]))
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 5),
-    [countryCounts],
+  const zonedToday = useMemo(
+    () => scheduleDays(nowMs, targetTimeZone),
+    [nowMs, targetTimeZone],
   );
 
-  // When "ALL" is selected, focus on today (or nearest upcoming day) so the preview is concise.
-  // When a specific country is chosen, show its next upcoming/live matches across the whole tournament!
-  const { displayMatches, focusHeader } = useMemo(() => {
-    const byCountry =
-      country === "ALL"
-        ? matches
-        : matches.filter((m) =>
-            m.players.some((p) => !isPlayerTbd(p) && umbFlagCode(p.nationality) === country),
-          );
+  const matchDayByNo = useMemo(
+    () => matchDaysByNumber(matches, targetTimeZone),
+    [matches, targetTimeZone],
+  );
 
+  const { matchCounts: countryCounts, secondaryCountries: topOtherCountries } = useMemo(
+    () => countryIndex(matches, 5), [matches],
+  );
+
+  const { displayMatches, focusHeader } = useMemo(() => {
     if (country !== "ALL") {
-      const sorted = [...byCountry].sort(compareUmbMatchesSchedule);
+      const sorted = matches.filter((m) => hasCountry(m, country)).sort(compareUmbMatchesSchedule);
       return {
         displayMatches: sorted.slice(0, 8),
         focusHeader: `${federationLabel(country)} Schedule`,
       };
     }
 
-    const todayMatches = byCountry.filter((m) => matchDayByNo.get(m.matchNo) === zonedToday.today);
+    const todayMatches = matches.filter((m) => matchDayByNo.get(m.matchNo) === zonedToday.today);
     if (todayMatches.length > 0) {
       const sorted = [...todayMatches].sort(compareUmbMatchesSchedule);
       return {
@@ -119,12 +78,12 @@ export function UmbHubSchedulePreview({
       };
     }
 
-    const upcomingDays = [...new Set(byCountry.map((m) => matchDayByNo.get(m.matchNo) ?? ""))]
+    const upcomingDays = [...new Set(matches.map((m) => matchDayByNo.get(m.matchNo) ?? ""))]
       .filter((d) => d && d !== "tba" && d >= zonedToday.today)
       .sort();
     const nextDay = upcomingDays[0];
     if (nextDay) {
-      const nextDayMatches = byCountry
+      const nextDayMatches = matches
         .filter((m) => matchDayByNo.get(m.matchNo) === nextDay)
         .sort(compareUmbMatchesSchedule);
       return {
@@ -138,7 +97,7 @@ export function UmbHubSchedulePreview({
       };
     }
 
-    const fallback = [...byCountry].sort(compareUmbMatchesSchedule);
+    const fallback = [...matches].sort(compareUmbMatchesSchedule);
     return {
       displayMatches: fallback.slice(0, 8),
       focusHeader: "Scheduled Matches",
@@ -324,14 +283,14 @@ export function UmbHubSchedulePreview({
                               ) : (
                                 <>
                                   <UmbPlayerAvatar
-                                    photoUrl={pl!.photoUrl}
+                                    photoUrl={pl.photoUrl}
                                     name={playerName}
                                     size="xs"
                                   />
-                                  <UmbCountryFlag code={pl!.nationality} />
-                                  {pl!.playerNo > 0 ? (
+                                  <UmbCountryFlag code={pl.nationality} />
+                                  {pl.playerNo > 0 ? (
                                     <Link
-                                      href={`/umb/players/${pl!.playerNo}`}
+                                      href={`/umb/players/${pl.playerNo}`}
                                       prefetch={false}
                                       className={cn(
                                         "break-words leading-snug hover:text-[var(--pba)] hover:underline",
@@ -363,7 +322,7 @@ export function UmbHubSchedulePreview({
                                 won ? "font-bold text-foreground" : "text-muted-foreground",
                               )}
                             >
-                              {!tbd && (finished || live) ? pl!.score : ""}
+                              {!tbd && (finished || live) ? pl.score : ""}
                             </span>
                           </div>
                         );

@@ -59,8 +59,10 @@ export interface AnalysedSet {
 
 export interface MatchSummary {
   playedOn: string | null;
-  /** Sets won by each side, in side order. */
+  /** Regulation sets won by each side, in side order. */
   setsWon: number[];
+  /** Side index published for the GP99 decider, independent of regulation. */
+  shootoutWinner: number | null;
   totalInnings: number[];
   totalPoints: number[];
   average: Array<number | null>;
@@ -169,7 +171,11 @@ export function analyseSet(set: MatchSet, innings: SetInnings | null): AnalysedS
   };
 }
 
-/** Sets won, from the set list, independent of whether innings were published. */
+export function isShootout(set: AnalysedSet): boolean {
+  return set.gameType?.toUpperCase() === "GP99";
+}
+
+/** Raw wins in the terminal list, including any GP99 decider. */
 export function setsWon(sets: MatchSet[]): number[] {
   const sideCount = sets.reduce((widest, set) => Math.max(widest, set.players.length), 0);
   if (sideCount === 0) return [];
@@ -193,11 +199,12 @@ export function summariseMatch(analysed: AnalysedSet[]): MatchSummary {
   const range = Array.from({ length: sideCount }, (_, index) => index);
   const playedOn = analysed.find((set) => set.playedOn)?.playedOn ?? null;
 
+  const regulation = analysed.filter(set => !isShootout(set));
   const totalPoints = range.map((index) =>
-    analysed.reduce((sum, set) => sum + (set.sides[index]?.points ?? 0), 0),
+    regulation.reduce((sum, set) => sum + (set.sides[index]?.points ?? 0), 0),
   );
   const totalInnings = range.map((index) =>
-    analysed.reduce((sum, set) => sum + (set.sides[index]?.innings ?? 0), 0),
+    regulation.reduce((sum, set) => sum + (set.sides[index]?.innings ?? 0), 0),
   );
 
   const average = range.map((index) => {
@@ -207,14 +214,39 @@ export function summariseMatch(analysed: AnalysedSet[]): MatchSummary {
 
   return {
     playedOn,
+    shootoutWinner: analysed.findLast(isShootout)?.winner ?? null,
     setsWon: range.map((index) =>
-      analysed.reduce((sum, set) => sum + (set.sides[index]?.won ? 1 : 0), 0),
+      regulation.reduce((sum, set) => sum + (set.sides[index]?.won ? 1 : 0), 0),
     ),
     totalInnings,
     totalPoints,
     average,
     coveredSets: analysed.filter((set) => set.hasTurns).length,
   };
+}
+
+export function matchWinnerSide(summary: MatchSummary): number | null {
+  if (summary.shootoutWinner !== null) return summary.shootoutWinner;
+  if (summary.setsWon.length < 2) return null;
+  const maxWon = Math.max(...summary.setsWon);
+  if (maxWon <= 0) return null;
+  const leaders = summary.setsWon
+    .map((won, index) => (won === maxWon ? index : -1))
+    .filter((index) => index >= 0);
+  return leaders.length === 1 ? leaders[0] : null;
+}
+
+export function matchScoreLabel(
+  analysed: AnalysedSet[],
+  summary: MatchSummary = summariseMatch(analysed),
+): string {
+  if (isSingleGamePointsMatch(analysed)) {
+    return `${summary.totalPoints.join("–")} pts`;
+  }
+  const base = summary.setsWon.join("–");
+  if (summary.shootoutWinner === null) return base;
+  const winnerName = analysed[0]?.sides[summary.shootoutWinner]?.name?.trim();
+  return winnerName ? `${base} SO, ${winnerName}` : `${base} SO`;
 }
 
 /**
@@ -302,8 +334,34 @@ export function inferActiveLiveSide(
   return null;
 }
 
+/** A missing win marker alone does not establish a loss. */
+export function playerResult(
+  match: { live?: boolean; sides: { memCode: string | null; won: boolean }[] },
+  memCode: string,
+): "win" | "loss" | null {
+  if (match.live) return null;
+  const player = match.sides.find(side => side.memCode === memCode);
+  const winners = match.sides.filter(side => side.won);
+  if (!player || winners.length !== 1) return null;
+  return player.won ? "win" : "loss";
+}
+
+export function isShootoutMatch(
+  match: {
+    isPointsFormat?: boolean;
+    live?: boolean;
+    sides: { memCode: string | null; sets: number | null; won: boolean }[];
+  },
+  memCode: string,
+): boolean {
+  if (match.isPointsFormat || playerResult(match, memCode) === null || match.sides.length !== 2) {
+    return false;
+  }
+  return match.sides.every((side) => side.sets === 2);
+}
+
 const TOTAL_LABELS: Record<string, string> = {
-  승패: "Sets",
+  승패: "Result",
   SET: "Sets",
   AVG: "Average",
   HR: "High run",
@@ -327,6 +385,7 @@ export function totalLabel(label: string): string {
 /** Only the rows a reader can act on, in a stable reading order. */
 const TOTAL_ORDER = [
   "Sets",
+  "Result",
   "Average",
   "High run",
   "Innings",
@@ -362,6 +421,14 @@ export function compareTotals(totals: MatchTotalRow[]): ComparisonRow[] {
     const label = totalLabel(total.label);
     if (seen.has(label)) continue;
     seen.add(label);
+
+    if (label === "Result") {
+      const result = (value: string) => value === "승" ? "Win" : value === "패" ? "Loss" : value;
+      const left = result(total.left);
+      const right = result(total.right);
+      rows.push({ label, left, right, better: left === "Win" ? "left" : right === "Win" ? "right" : "none" });
+      continue;
+    }
 
     const left = numeric(total.left);
     const right = numeric(total.right);

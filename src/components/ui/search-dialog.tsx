@@ -19,32 +19,11 @@ import {
 } from "lucide-react";
 import { flagClass } from "@/lib/flag";
 import { circuitTone } from "@/lib/circuit-tone";
-import { scorePlayerMatch, squeezeSearchText } from "@/lib/player-search";
+import { squeezeSearchText } from "@/lib/player-search";
+import { loadSearchIndex, searchPlayers, searchUmbPlayers } from "./search-index-client";
 import { Button } from "./button";
 import { Badge } from "./badge";
 import { SafeImage } from "./safe-image";
-
-interface IndexRow {
-  c: string;
-  e: string;
-  k: string;
-  l: string;
-  r?: number;
-  n?: string;
-}
-
-interface UmbSearchPlayer {
-  id: number;
-  href: string;
-  nameEn: string;
-  nameKo: string;
-  nick: string;
-  nation: string | null;
-  photoUrl: string | null;
-  subtitle: string;
-  matches: number;
-  average: number | null;
-}
 
 const QUICK_ROUTES = [
   { href: "/live", label: "Live Arena", hint: "Real-time tables & scorecards", icon: Radio },
@@ -61,13 +40,6 @@ const QUICK_ROUTES = [
   { href: "/records", label: "Season Stats & Awards", hint: "Averages, high runs, Perfect Q & leaders", icon: BarChart3 },
   { href: "/news", label: "Newsroom", hint: "Press dispatches & galleries", icon: Newspaper },
 ];
-
-const TIER_BONUS: Record<string, number> = {
-  PBA1: 28,
-  LPBA1: 26,
-  PBA2: 10,
-  PBA3: 4,
-};
 
 function circuitLabel(code: string): string {
   const upper = (code || "").trim().toUpperCase();
@@ -90,69 +62,6 @@ function isSafeHttpsUrl(url: string | null | undefined): url is string {
   return Boolean(url && /^https:\/\//i.test(url.trim()));
 }
 
-interface IndexedRow {
-  row: IndexRow;
-}
-
-interface IndexedUmbPlayer {
-  player: UmbSearchPlayer;
-}
-
-function buildSearchIndex(rows: IndexRow[]): IndexedRow[] {
-  return rows.map((row) => ({ row }));
-}
-
-function buildUmbSearchIndex(players: UmbSearchPlayer[]): IndexedUmbPlayer[] {
-  return players.map((player) => ({ player }));
-}
-
-function searchPlayers(indexed: IndexedRow[], query: string, limit: number): IndexRow[] {
-  const needle = squeezeSearchText(query);
-  const isHangul = /[가-힣]/.test(needle);
-  if (needle.length < (isHangul ? 1 : 2)) return [];
-  const scored: { row: IndexRow; score: number }[] = [];
-  for (const { row } of indexed) {
-    const score = scorePlayerMatch(query, { en: row.e, ko: row.k, code: row.c });
-    if (score > 0) {
-      const tier = TIER_BONUS[row.l] ?? 0;
-      const rankBoost = row.r && row.r > 0 ? Math.max(0, 32 - Math.log2(row.r + 1) * 5.2) : 0;
-      scored.push({ row, score: score + tier + rankBoost - Math.min(row.e.length, 40) * 0.05 });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || (a.row.r || 9999) - (b.row.r || 9999) || a.row.e.localeCompare(b.row.e))
-    .slice(0, limit)
-    .map((x) => x.row);
-}
-
-function searchUmbPlayers(indexed: IndexedUmbPlayer[], query: string, limit: number): UmbSearchPlayer[] {
-  const needle = squeezeSearchText(query);
-  const isHangul = /[가-힣]/.test(needle);
-  if (needle.length < (isHangul ? 1 : 2)) return [];
-  const scored: { player: UmbSearchPlayer; score: number }[] = [];
-  for (const { player } of indexed) {
-    const score = scorePlayerMatch(query, {
-      en: player.nameEn,
-      ko: player.nameKo,
-      nick: player.nick,
-      code: String(player.id),
-    });
-    if (score > 0) {
-      const avgBoost = player.average && player.average > 0 ? Math.min(player.average * 12, 28) : 0;
-      const matchBoost = Math.min(Math.log2(player.matches + 1) * 4, 24);
-      const photoBoost = player.photoUrl ? 2 : 0;
-      scored.push({
-        player,
-        score: score + avgBoost + matchBoost + photoBoost - Math.min(player.nameEn.length, 40) * 0.05,
-      });
-    }
-  }
-  return scored
-    .sort((a, b) => b.score - a.score || b.player.matches - a.player.matches || a.player.nameEn.localeCompare(b.player.nameEn))
-    .slice(0, limit)
-    .map((x) => x.player);
-}
-
 function filterRoutes(query: string) {
   const needle = squeezeSearchText(query);
   if (!needle) return QUICK_ROUTES;
@@ -164,18 +73,6 @@ function filterRoutes(query: string) {
   );
 }
 
-async function fetchIndex() {
-  const res = await fetch("/api/search-index");
-  if (!res.ok) throw new Error("Search index unavailable");
-  const data = (await res.json()) as { rows?: IndexRow[]; umbPlayers?: UmbSearchPlayer[] };
-  const pba = Array.isArray(data.rows) ? data.rows : [];
-  const umb = Array.isArray(data.umbPlayers) ? data.umbPlayers : [];
-  if (!pba.length && !umb.length) throw new Error("Empty search index");
-  return { rows: buildSearchIndex(pba), umbRows: buildUmbSearchIndex(umb) };
-}
-
-let indexRequest: ReturnType<typeof fetchIndex> | null = null;
-
 export default function SearchContents({
   term, setTerm, close,
 }: {
@@ -184,7 +81,7 @@ export default function SearchContents({
   close: (navigating?: boolean) => void;
 }) {
   const router = useRouter();
-  const [index, setIndex] = useState<Awaited<ReturnType<typeof fetchIndex>> | null>(null);
+  const [index, setIndex] = useState<Awaited<ReturnType<typeof loadSearchIndex>> | null>(null);
   const [error, setError] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rows = index?.rows;
@@ -192,11 +89,7 @@ export default function SearchContents({
 
   const loadIndex = useCallback(() => {
     setError(false);
-    indexRequest ??= fetchIndex().catch(error => {
-      indexRequest = null;
-      throw error;
-    });
-    indexRequest.then(setIndex, () => setError(true));
+    loadSearchIndex().then(setIndex, () => setError(true));
   }, []);
 
   useEffect(loadIndex, [loadIndex]);

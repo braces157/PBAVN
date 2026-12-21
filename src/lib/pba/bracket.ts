@@ -39,7 +39,7 @@ export {
 /** Deepest bracket the association has run (Dream Tour runs 512, LPBA qualifying uses 256). */
 export const BRACKET_SIZES = [512, 256, 128, 64, 32, 16, 8, 4, 2] as const;
 
-function bracketSizesForLeague(league?: string): readonly number[] {
+export function bracketSizesForLeague(league?: string): readonly number[] {
   const upper = (league ?? "").toUpperCase();
   if (upper === "PBA1") return [128, 64, 32, 16, 8, 4, 2];
   if (upper === "LPBA1") return [256, 128, 64, 32, 16, 8, 4, 2];
@@ -48,8 +48,11 @@ function bracketSizesForLeague(league?: string): readonly number[] {
 
 /** A bracket page holds twenty rows. */
 const PAGE_SIZE = 20;
-/** How far to page within one bracket before giving up on a partial event. */
-const MAX_PAGES = 8;
+
+/** Each match uses two slots in the draw. A 512-player round needs 13 pages. */
+export function bracketPageLimit(size: number): number {
+  return Math.ceil(size / (2 * PAGE_SIZE));
+}
 
 /** Finished events change rarely; active/upcoming draws refresh within minutes. */
 const REVALIDATE = 300;
@@ -86,7 +89,7 @@ async function fetchBracket(
   if (first.length < PAGE_SIZE) return first;
 
   const matches = [...first];
-  for (let page = 2; page <= MAX_PAGES; page += 1) {
+  for (let page = 2; page <= bracketPageLimit(bracketSize); page += 1) {
     const next = await fetchBracketPage(tourCode, bracketSize, page, revalidate);
     matches.push(...next);
     if (next.length < PAGE_SIZE) break;
@@ -157,8 +160,8 @@ export async function getEventMatches(
   const sizes = bracketSizesForLeague(league);
   const [bySize, live, scheduled] = await Promise.all([
     Promise.all(sizes.map((size) => fetchBracket(tourCode, size, revalidate))),
-    settled ? Promise.resolve([] as BracketMatch[]) : fetchLiveBracketMatches(tourCode, league),
-    settled ? Promise.resolve([] as BracketMatch[]) : fetchScheduledMatches(tourCode),
+    settled ? Promise.resolve([]) : fetchLiveBracketMatches(tourCode, league),
+    settled ? Promise.resolve([]) : fetchScheduledMatches(tourCode),
   ]);
 
   return mergeEventBracketMatches(bySize.flat(), live, scheduled);

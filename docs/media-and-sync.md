@@ -12,7 +12,7 @@ Run `node --env-file=.env.local scripts/publish-image.mjs /players/PBA/big/examp
 
 ## Publish a tournament
 
-1. Export the replay files into `data/replays`. Only publish public match data. Include `tourCode` and `tourTitle` in the export input for each tournament.
+1. Export the replay files into `data/replays` named `<numeric-match-id>.json.gz` (matching `scripts/publish-replays.mjs`). Only publish public match data. Include `tourCode` and `tourTitle` in the export input for each tournament.
 2. Run `npm run replays:publish`. For a single tournament with new files that lack metadata, supply the code and title with `npm run replays:publish -- 276 "Harim PBA Championship 2026"`. Already indexed matches retain their tournament unless their input supplies different metadata.
 3. Check the verified shot counts and review the updated `data/replays/index.json`. Commit the index for builds without Neon. Keep the untracked archives locally as backups.
 

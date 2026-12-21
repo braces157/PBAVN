@@ -6,10 +6,9 @@
  *   contest_result_sur.asp   finished matches (bracket rows, with results)
  *   live_info.asp            matches currently on the tables (live scorecards)
  *   next_game_new2.asp       scheduled upcoming matches (MM-DD | HH:MM kickoffs)
- *
- * Kept free of imports so the markup contract is testable offline, the same way
- * `./bracket-dated-parse` and `./scoreboard-parse` are.
  */
+
+import { clean, extractFlagNation, text, toNumber } from "./terminal-parse.ts";
 
 export interface UpcomingTourSide {
   name: string;
@@ -51,45 +50,6 @@ export interface LiveTourCard {
   round: string;
   table: string | null;
   sides: LiveTourSide[];
-}
-
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-function text(fragment: string | null | undefined): string {
-  if (!fragment) return "";
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function clean(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
-}
-
-/** Extract uppercase ISO-2 country code from `flags_big/{iso2}.jpg` before stripping tags. */
-function extractFlagNation(fragment: string): string | null {
-  const match = fragment.match(/flags_big\/([a-z]{2})\.[a-z0-9]+/i);
-  return match ? match[1].toUpperCase() : null;
-}
-
-function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const digits = value.replace(/[^0-9.\-]/g, "");
-  if (!digits || digits === "-" || digits === ".") return null;
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function normaliseRound(raw: string): string {

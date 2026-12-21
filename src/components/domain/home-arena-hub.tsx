@@ -16,12 +16,7 @@ import {
 import { HomeFeaturedLive } from "./home-featured-live";
 import { HomeFixturesCard } from "./home-fixtures-card";
 import type { HomeDaySlice, HomeFixtureRow, HomeLeadStory, HomeLiveCard } from "./home-types";
-
-const STATE_ORDER = { live: 0, next: 1, final: 2 } as const;
-
-function pairKey(a: string, b: string): string {
-  return [a.trim().toLowerCase(), b.trim().toLowerCase()].sort().join("::");
-}
+import { reconcileFixtures } from "./home-fixture-model";
 
 function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLiveCard {
   const isTeam = Boolean(m.competition);
@@ -70,34 +65,6 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
         ...(s.currentRun != null && s.currentRun > 0 ? { currentRun: s.currentRun } : {}),
       };
     }),
-  };
-}
-
-function liveCardToFixtureRow(card: HomeLiveCard): HomeFixtureRow {
-  const s0 = card.sides[0];
-  const s1 = card.sides[1];
-  return {
-    key: `live-polled-${card.key}`,
-    state: "live",
-    circuit: card.circuit,
-    circuitLabel: card.circuit,
-    round: card.roundLabel,
-    clock: "LIVE",
-    href: card.pstCode ? `/matches/${encodeURIComponent(card.pstCode)}?live=1` : "/live",
-    pstCode: card.pstCode,
-    home: formatPlayerName(s0?.name ?? "Player 1"),
-    away: formatPlayerName(s1?.name ?? "Player 2"),
-    homeMemCode: s0?.memCode ?? null,
-    awayMemCode: s1?.memCode ?? null,
-    homeNation: normalizeNationCode(s0?.nation),
-    awayNation: normalizeNationCode(s1?.nation),
-    homeScore: s0?.setsWon ?? s0?.points ?? null,
-    awayScore: s1?.setsWon ?? s1?.points ?? null,
-    homeLivePoints: s0?.points ?? null,
-    awayLivePoints: s1?.points ?? null,
-    liveSetNo: card.latestSetNo > 0 ? card.latestSetNo : null,
-    homeWon: false,
-    awayWon: false,
   };
 }
 
@@ -196,69 +163,13 @@ export function HomeArenaHub({
     [liveCards, focusedKey],
   );
 
-  const reconciledDays = useMemo(() => {
-    const byPst = new Map<string, HomeLiveCard>();
-    const byPair = new Map<string, HomeLiveCard>();
-    for (const card of liveCards) {
-      if (card.pstCode) byPst.set(card.pstCode, card);
-      if (card.sides[0]?.name && card.sides[1]?.name) {
-        byPair.set(pairKey(card.sides[0].name, card.sides[1].name), card);
-      }
-    }
-
-    return days.map((slice) => {
-      if (slice.key !== "today") return slice;
-      const matchedKeys = new Set<string>();
-      const updated = slice.rows.map((row) => {
-        const card =
-          (row.pstCode ? byPst.get(row.pstCode) : undefined) ?? byPair.get(pairKey(row.home, row.away));
-        if (card) {
-          matchedKeys.add(card.key);
-          const swapped =
-            Boolean(
-              (card.sides[0]?.memCode &&
-                row.awayMemCode &&
-                card.sides[0].memCode === row.awayMemCode) ||
-                (card.sides[1]?.memCode &&
-                  row.homeMemCode &&
-                  card.sides[1].memCode === row.homeMemCode) ||
-                (card.sides[0]?.name.trim().toLowerCase() === row.away.trim().toLowerCase() &&
-                  card.sides[1]?.name.trim().toLowerCase() === row.home.trim().toLowerCase()),
-            );
-          const hSide = swapped ? card.sides[1] : card.sides[0];
-          const aSide = swapped ? card.sides[0] : card.sides[1];
-          return {
-            ...row,
-            state: "live" as const,
-            homeScore: hSide?.setsWon ?? row.homeScore,
-            awayScore: aSide?.setsWon ?? row.awayScore,
-            homeLivePoints: hSide?.points ?? null,
-            awayLivePoints: aSide?.points ?? null,
-            liveSetNo: card.latestSetNo > 0 ? card.latestSetNo : null,
-            href: card.pstCode ? `/matches/${encodeURIComponent(card.pstCode)}?live=1` : row.href,
-          };
-        }
-        if (row.state === "live" && feedReachable) {
-          const hasScores = row.homeScore !== null || row.awayScore !== null;
-          return {
-            ...row,
-            state: hasScores ? ("final" as const) : ("next" as const),
-            href: row.href.replace(/\?live=1$/, ""),
-          };
-        }
-        return row;
-      });
-
-      const extraLive = liveCards
-        .filter((card) => !matchedKeys.has(card.key))
-        .map(liveCardToFixtureRow);
-
-      const combined = [...extraLive, ...updated].sort(
-        (a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state],
-      );
-
-      return { ...slice, rows: combined };
-    });
+  const { reconciledDays, heroKeys } = useMemo(() => {
+    const today = days.find(day => day.key === "today");
+    const { rows, heroKeys } = reconcileFixtures(today?.rows ?? [], liveCards, feedReachable);
+    return {
+      reconciledDays: days.map(day => day === today ? { ...day, rows } : day),
+      heroKeys,
+    };
   }, [days, liveCards, feedReachable]);
 
   const todaySlice = useMemo(
@@ -287,22 +198,11 @@ export function HomeArenaHub({
       };
     }
     return {
-      upcomingMatches: [] as HomeFixtureRow[],
+      upcomingMatches: [],
       upcomingDayLabel: "today" as const,
       upcomingIso: todaySlice?.iso ?? "",
     };
   }, [todaySlice, tomorrowSlice]);
-
-  const heroLivePairs = useMemo(() => {
-    const keys = new Set<string>();
-    for (const card of liveCards) {
-      if (card.pstCode) keys.add(`pst:${card.pstCode}`);
-      if (card.sides[0]?.name && card.sides[1]?.name) {
-        keys.add(`pair:${pairKey(card.sides[0].name, card.sides[1].name)}`);
-      }
-    }
-    return keys;
-  }, [liveCards]);
 
   return (
     <div className="wrap py-5 pb-12">
@@ -330,8 +230,7 @@ export function HomeArenaHub({
           <HomeFixturesCard
             days={reconciledDays}
             teamFallback={teamFallback}
-            heroLiveKeys={heroLivePairs}
-            heroLiveCount={liveCards.length}
+            heroLiveKeys={heroKeys}
             onRequestLiveRefresh={() => refreshLive(true)}
           />
         </div>

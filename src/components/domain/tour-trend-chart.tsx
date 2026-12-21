@@ -249,7 +249,7 @@ export function TourTrendChart({
                 key={p.id}
                 className="cursor-pointer"
                 onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => setActiveIdx((cur) => (cur === i ? null : i))}
+                onClick={() => setActiveIdx(i)}
               >
                 <rect
                   x={colLeft}
@@ -325,8 +325,9 @@ export function TourTrendChart({
               key={p.id}
               type="button"
               aria-pressed={isActive}
-              onClick={() => setActiveIdx((cur) => (cur === i ? null : i))}
+              onClick={() => setActiveIdx(i)}
               onFocus={() => setActiveIdx(i)}
+              onKeyDown={(event) => { if (event.key === "Escape") setActiveIdx(null); }}
               className={cn(
                 "inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive

@@ -19,9 +19,9 @@
  *       <span class="n_col">마르티네스</span>    ← the player on the table
  *       AVG 3.000 / HR 6
  *     <li>                                ← away club, mirrored
- *
- * No imports: the markup contract is testable offline, like the other parsers.
  */
+
+import { clean, text, toNumber } from "./terminal-parse.ts";
 
 export interface LiveClubSide {
   /** Club display name, Korean as published ("하나카드 하나페이"). */
@@ -82,31 +82,6 @@ export interface LiveBoutSide {
   won: boolean;
 }
 
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-function text(fragment: string): string {
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function number(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const digits = value.replace(/[^0-9.\-]/g, "");
-  if (digits === "" || digits === "-" || digits === ".") return null;
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 /** `11P / 8` → points 11, innings 8. A bout still to be played publishes `-`. */
 const POINTS_INNINGS = /^(\d+)\s*P\s*\/\s*(\d+)$/i;
 
@@ -124,10 +99,10 @@ function parseBoutSide(item: string): LiveBoutSide | null {
 
   return {
     name,
-    points: score ? number(score[1]) : null,
-    innings: score ? number(score[2]) : null,
-    average: number(text(item.match(/class="t_avg"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "")),
-    highRun: number(text(item.match(/class="t_high"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "")),
+    points: score ? toNumber(score[1]) : null,
+    innings: score ? toNumber(score[2]) : null,
+    average: toNumber(text(item.match(/class="t_avg"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "")),
+    highRun: toNumber(text(item.match(/class="t_high"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "")),
     // Only a played bout carries the mark; a scheduled row publishes "예정".
     won: /class="icon_win"/i.test(item),
   };
@@ -136,7 +111,7 @@ function parseBoutSide(item: string): LiveBoutSide | null {
 /** One `li.completed` bout block: SET n, format, kickoff, and two sides. */
 function parseBout(block: string): LiveBout | null {
   const heading = text(block.match(/class="no_order[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "");
-  const setNo = number(heading.match(/SET\s*(\d+)/i)?.[1] ?? null);
+  const setNo = toNumber(heading.match(/SET\s*(\d+)/i)?.[1] ?? null);
   if (setNo === null) return null;
 
   const plain = text(block);
@@ -167,17 +142,17 @@ function parseSide(item: string, home: boolean): LiveClubSide | null {
     text(item.match(/alt="([^"]*)"/i)?.[1] ?? "");
   if (!nameKo) return null;
 
-  const sets = number(
+  const sets = toNumber(
     text(item.match(/class="set_point(?:_rgt)?"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? ""),
   );
 
   const pointsBox = item.match(/class="point_box0[12]"[^>]*>([\s\S]*?)<\/span>\s*<\/div>/i)?.[1] ??
     item.match(/class="point_box0[12]"[^>]*>([\s\S]*?)$/i)?.[1] ??
     "";
-  const points = number(text(pointsBox.match(/class="number0 t22[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? ""));
+  const points = toNumber(text(pointsBox.match(/class="number0 t22[^"]*"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? ""));
   const player = text(pointsBox.match(/class="n_col"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? "") || null;
 
-  const average = number(
+  const average = toNumber(
     text(
       pointsBox.match(/AVG<\/span>\s*<span class="avg_col"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ??
         pointsBox.match(/class="avg_col"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ??
@@ -186,7 +161,7 @@ function parseSide(item: string, home: boolean): LiveClubSide | null {
   );
   // The HR value is the second `avg_col` span in the box.
   const averages = [...pointsBox.matchAll(/class="avg_col"[^>]*>([\s\S]*?)<\/span>/gi)].map((match) =>
-    number(text(match[1])),
+    toNumber(text(match[1])),
   );
   const highRun = averages.length >= 2 ? averages[averages.length - 1] : null;
 
@@ -215,16 +190,12 @@ function parseSide(item: string, home: boolean): LiveClubSide | null {
 export function parseLiveTeamFixtures(html: string | null): LiveTeamFixture[] {
   if (!html) return [];
 
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const source = clean(html);
 
   const fixtures: LiveTeamFixture[] = [];
-  const blocks = clean.split(/<li class="in-progress"/i).slice(1);
+  const blocks = source.split(/<li class="in-progress"/i).slice(1);
 
   for (const block of blocks) {
-    // The item ends where the next list item begins.
     const item = block.split(/<\/ul>\s*<\/li>/i)[0];
     const scoreList = item.match(/<ul class="score_01"[^>]*>([\s\S]*)$/i)?.[1] ?? item;
     const clubs = scoreList.split(/<li\b/i).slice(1);
@@ -251,8 +222,8 @@ export function parseLiveTeamFixtures(html: string | null): LiveTeamFixture[] {
     );
     const venue = headerText.match(/^([^|]+?)\s*(?:\||\d+\s*Set|inn\b)/i)?.[1]?.trim() ?? null;
     const setLabel = headerText.match(/(\d+)\s*Set/i)?.[0] ?? null;
-    const setNo = number(setLabel);
-    const innings = number(headerText.match(/inn\s*(\d+)/i)?.[1] ?? null);
+    const setNo = toNumber(setLabel);
+    const innings = toNumber(headerText.match(/inn\s*(\d+)/i)?.[1] ?? null);
     const rawWatch =
       item.match(/openWebBrowser\('([^']+)'\)/i)?.[1] ??
       item.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/i)?.[0] ??
@@ -269,8 +240,6 @@ export function parseLiveTeamFixtures(html: string | null): LiveTeamFixture[] {
       }
     }
 
-    // The bouts follow the fixture block, each one a `li.completed` carrying its
-    // own SET heading and score rows.
     const bouts: LiveBout[] = [];
     for (const segment of block.split(/<li class="completed"/i).slice(1)) {
       const bout = parseBout(segment.split(/<\/ul>\s*<\/li>/i)[0]);

@@ -5,6 +5,7 @@ import { getRequestFailures } from "@/lib/pba/failures";
 import { getPlayerMatchHistory } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
 import { average } from "@/lib/format";
+import { isShootoutMatch, playerResult } from "@/lib/match";
 import { DataStatus } from "@/components/site/data-status";
 import { EmptyState, Panel, TextLink, cn } from "@/components/ui/primitives";
 
@@ -84,9 +85,9 @@ export async function ProfileMatchHistory({
   const visibleGroups = maxEvents > 0 ? groups.slice(0, maxEvents) : groups;
   const hiddenEventCount = groups.length - visibleGroups.length;
   const visibleMatchCount = visibleGroups.reduce((sum, g) => sum + g.matches.length, 0);
-  const wins = played.filter((match) => match.sides.find((side) => side.memCode === memCode)?.won).length;
-  const losses = played.length - wins;
-  const recentForm = played.slice(0, 5);
+  const wins = played.filter((match) => playerResult(match, memCode) === "win").length;
+  const losses = played.filter((match) => playerResult(match, memCode) === "loss").length;
+  const recentForm = played.filter((match) => playerResult(match, memCode) !== null).slice(0, 5);
 
   const hasSeasonGap =
     played.length > 0 &&
@@ -112,7 +113,7 @@ export async function ProfileMatchHistory({
                 {recentForm.map((m) => {
                   const own = m.sides.find((s) => s.memCode === memCode);
                   const opp = m.sides.find((s) => s.memCode !== memCode);
-                  const won = Boolean(own?.won);
+                  const won = playerResult(m, memCode) === "win";
                   const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
                   return (
                     <Link
@@ -196,7 +197,10 @@ export async function ProfileMatchHistory({
             </thead>
             {visibleGroups.map((group) => {
               const groupWins = group.matches.filter(
-                (match) => match.sides.find((side) => side.memCode === memCode)?.won,
+                (match) => playerResult(match, memCode) === "win",
+              ).length;
+              const groupLosses = group.matches.filter(
+                (match) => playerResult(match, memCode) === "loss",
               ).length;
               return (
                 <tbody key={group.code}>
@@ -207,7 +211,7 @@ export async function ProfileMatchHistory({
                           {group.title}
                         </span>
                         <span className="tnum shrink-0 text-[11px] font-semibold text-muted-foreground">
-                          {groupWins}W–{group.matches.length - groupWins}L
+                          {groupWins}W–{groupLosses}L
                         </span>
                       </div>
                     </td>
@@ -251,14 +255,9 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
   const own = match.sides.find((side) => side.memCode === memCode);
   const opponent = match.sides.find((side) => side.memCode !== memCode);
   if (!own) return null;
-  const won = own.won;
+  const outcome = playerResult(match, memCode);
   const matchHref = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
-  const isShootout =
-    own.sets !== null &&
-    opponent?.sets !== null &&
-    opponent?.sets !== undefined &&
-    own.sets === opponent.sets &&
-    own.sets === 2;
+  const isShootout = isShootoutMatch(match, memCode);
 
   return (
     <tr className="group">
@@ -282,12 +281,14 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
         <span
           className={cn(
             "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
-            won
+            outcome === "win"
               ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-              : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+              : outcome === "loss"
+                ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                : "bg-secondary text-muted-foreground",
           )}
         >
-          {won ? "W" : "L"}
+          {outcome === "win" ? "W" : outcome === "loss" ? "L" : "—"}
         </span>
       </td>
       <td className="tnum whitespace-nowrap font-bold">
@@ -317,7 +318,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
         <Link
           prefetch={false}
           href={matchHref}
-          aria-label={`Open scorecard: ${match.tourTitle}, ${match.round} (${won ? "won" : "lost"} against ${opponent?.name ?? "unknown"})`}
+          aria-label={`Open scorecard: ${match.tourTitle}, ${match.round} (${outcome === "win" ? "won" : outcome === "loss" ? "lost" : "result pending"} against ${opponent?.name ?? "unknown"})`}
           className="-my-2 inline-flex min-h-10 min-w-10 items-center justify-end text-muted-foreground transition-colors hover:text-foreground sm:my-0 sm:min-h-0 sm:min-w-0"
         >
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

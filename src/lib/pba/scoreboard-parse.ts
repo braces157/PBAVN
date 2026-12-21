@@ -1,15 +1,14 @@
 /**
- * Pure parsers for the association's legacy scoring terminal.
- *
- * Kept free of imports so the markup contract can be tested on its own, with no
- * network and no Next runtime. `./scoreboard` adds the transport.
- *
- * The shapes upstream publishes:
+ * Scoring terminal fragments
  *   live_info_setview.asp   one block per set, with a PCGMCode per set
  *   contest_result_set_record.asp   one row per inning, two column groups
  *   contest_result_set_help.asp     value | label | value match totals
  *   live_info.asp           the live board, CSS-only when nothing is scored
  */
+
+import { decodeEntities, span, text, toNumber, withoutImages as clean } from "./terminal-parse.ts";
+
+export { text };
 
 export interface SetPlayer {
   name: string;
@@ -74,54 +73,12 @@ export interface LiveMatchRef {
   watchUrl: string | null;
 }
 
-/** Drop markup that carries no data but does carry misleading text. */
-function clean(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<img\b[^>]*>/gi, " ");
-}
-
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&middot;": "·",
-};
-
-/** Visible text of a fragment, entities decoded, whitespace collapsed. */
-export function text(fragment: string | null | undefined): string {
-  if (!fragment) return "";
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function cellHtml(row: string): string[] {
   return [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((match) => match[1]);
 }
 
 function rowHtml(html: string): string[] {
   return [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => match[1]);
-}
-
-function span(html: string, className: string): string | null {
-  const match = html.match(new RegExp(`class="${className}"[^>]*>([\\s\\S]*?)</span>`, "i"));
-  return match ? text(match[1]) : null;
-}
-
-function toNumber(value: string | null | undefined): number | null {
-  if (!value) return null;
-  const cleaned = value.replace(/[^0-9.\-]/g, "");
-  if (!cleaned || cleaned === "-" || cleaned === ".") return null;
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
@@ -266,23 +223,26 @@ export function parseSetInnings(html: string | null): SetInnings {
 export function parseLiveBoard(html: string | null): LiveMatchRef[] {
   if (!html) return [];
 
-  const found = new Set<string>();
-  for (const pattern of [
-    /live_info_setview\.asp\?PSTCode=(\d+)/gi,
-    /setview\(\s*(\d+)\s*\)/gi,
-    // Any other form the board uses to carry a match code, e.g. a data
-    // attribute or a quoted query string.
-    /PSTCode\D{0,3}(\d{4,7})/gi,
-  ]) {
-    for (const match of html.matchAll(pattern)) found.add(match[1]);
+  // A broadcast may precede or follow its scorecard. Keep the card boundary
+  // even when one of the tables has no stream.
+  const cards = html.split(/(?=<(?:div|li)\b[^>]*\bclass=["'][^"']*\b(?:set_game|set_box)\b[^"']*["'])/i);
+  const found = new Map<string, string | null>();
+  for (const card of cards) {
+    const codes = new Set<string>();
+    for (const match of card.matchAll(/setview\(\s*(\d+)\s*\)|live_info_setview\.asp\?PSTCode=(\d+)|PSTCode\D{0,3}(\d{4,7})/gi)) {
+      codes.add(match[1] ?? match[2] ?? match[3]);
+    }
+    const urls = card.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/gi) ?? [];
+    // Some fragments contain only adjacent links. Match these in document
+    // order only when each distinct scorecard has its own broadcast.
+    const paired = codes.size === 1 || codes.size === urls.length;
+    let index = 0;
+    for (const code of codes) {
+      const url = paired ? urls[index++] : null;
+      found.set(code, found.get(code) ?? url ?? null);
+    }
   }
-
-  const youTube = html.match(
-    /https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/i,
-  );
-  const watchUrl = youTube?.[0] ?? null;
-
-  return [...found].map((pstCode) => ({ pstCode, watchUrl }));
+  return Array.from(found, ([pstCode, watchUrl]) => ({ pstCode, watchUrl }));
 }
 
 /**
@@ -296,12 +256,7 @@ export function visibleLines(html: string | null): string[] {
 
   // Tags become line breaks before whitespace is collapsed, so each cell and
   // sentence stays on its own line.
-  const lines = html
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, "\n")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
+  const lines = decodeEntities(clean(html).replace(/<[^>]+>/g, "\n"))
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line.length > 1)

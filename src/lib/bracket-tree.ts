@@ -192,7 +192,6 @@ export function buildBracketTree(
   );
   const rounds: number[] = [...prelimSizes, ...mainRounds];
 
-  // Place published matches into their exact `(bracketSize, slot)` bucket.
   const placed = new Map<string, BracketMatch>();
   const collisions: BracketMatch[] = [];
   for (const m of matches) {
@@ -230,7 +229,6 @@ export function buildBracketTree(
     const prelimMatches = matches
       .filter((m) => m.bracketSize === size)
       .sort((a, b) => a.matchNo.localeCompare(b.matchNo, "en", { numeric: true }));
-    const isPointsRound = league === "LPBA1" || size >= 256;
     byRound[size] = prelimMatches.map((match, slot) => {
       const decided = match.sides.some((s) => s.won);
       const sideA = match.sides[0];
@@ -267,7 +265,7 @@ export function buildBracketTree(
         sides,
         decided,
         isShootout: false,
-        isPointsRound,
+        isPointsRound: match.isPointsFormat ?? (league === "LPBA1" || size >= 256),
         quarter: null,
       };
     });
@@ -278,7 +276,6 @@ export function buildBracketTree(
     const bracketSize = mainRounds[rIdx];
     const slots = bracketSize / 2;
     const prevRound = rIdx > 0 ? byRound[mainRounds[rIdx - 1]] : null;
-    const isPointsRound = league === "LPBA1" && bracketSize >= 64;
     const nodes: BracketNode[] = [];
 
     for (let slot = 0; slot < slots; slot += 1) {
@@ -337,6 +334,7 @@ export function buildBracketTree(
         sides = [emptySide("TBD"), emptySide("TBD")];
       }
 
+      const isPointsRound = match?.isPointsFormat ?? (league === "LPBA1" && bracketSize >= 64);
       const isShootout =
         !isPointsRound &&
         decided &&
@@ -365,11 +363,15 @@ export function buildBracketTree(
   const progress: RoundProgress[] = rounds.map((size) => {
     const nodes = byRound[size] ?? [];
     const round = size > drawSize ? (nodes[0]?.round ?? bracketRound(size)) : bracketRound(size);
+    const expectedPoints = league === "LPBA1" && size >= 64;
+    const published = nodes.find(node => node.match?.isPointsFormat !== undefined)?.isPointsRound;
     return {
       bracketSize: size,
       round,
       shortLabel: shortRoundLabel(size, round),
-      formatLabel: roundFormatHint(league, size),
+      formatLabel: published === undefined || published === expectedPoints
+        ? roundFormatHint(league, size)
+        : published ? "Points" : "Sets",
       totalSlots: nodes.length,
       playedCount: nodes.filter((n) => n.decided).length,
     };
@@ -468,7 +470,6 @@ export function buildBracketTree(
     });
   }
 
-  // Smart default: if R16+ has decided or published matches, show Finals; else first active section.
   const hasPublishedInSection = (s: BracketSection) =>
     s.rounds.some((sz, idx) => {
       const factor = 2 ** idx;
@@ -481,7 +482,7 @@ export function buildBracketTree(
     finalsSection && (finalsSection.playedCount > 0 || hasPublishedInSection(finalsSection))
       ? "finals"
       : sections.find((s) => s.playedCount > 0)?.id ??
-        sections.find((s) => hasPublishedInSection(s))?.id ??
+        sections.find(hasPublishedInSection)?.id ??
         sections[0]?.id ??
         "full";
 

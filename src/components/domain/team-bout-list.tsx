@@ -64,8 +64,8 @@ export function TeamBoutList({
 }: TeamBoutListProps) {
   const initialBout = initialSet !== null ? bouts.find((b) => b.setNo === initialSet) : undefined;
   const [expandedSet, setExpandedSet] = useState<number | null>(initialSet);
-  const [cache, setCache] = useState<Record<string, BoutInnings | null>>(() =>
-    initialBout?.tgCode && initialInnings !== null ? { [initialBout.tgCode]: initialInnings } : {},
+  const [cache, setCache] = useState<Record<string, BoutInnings>>(() =>
+    initialBout?.tgCode && initialInnings?.rows.length ? { [initialBout.tgCode]: initialInnings } : {},
   );
   const [failedCodes, setFailedCodes] = useState<Record<string, boolean>>({});
   const [loadingCodes, setLoadingCodes] = useState<Record<string, boolean>>({});
@@ -94,7 +94,7 @@ export function TeamBoutList({
         const data = (await res.json()) as { innings?: BoutInnings | null };
         const innings = data.innings ?? null;
         if (mounted.current) {
-          setCache((prev) => ({ ...prev, [tgCode]: innings }));
+          if (innings?.rows.length) setCache((prev) => ({ ...prev, [tgCode]: innings }));
           setFailedCodes((prev) => {
             if (!prev[tgCode]) return prev;
             const next = { ...prev };

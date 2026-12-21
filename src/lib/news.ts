@@ -1,3 +1,5 @@
+import { mapTextNodes } from "./translation/html.ts";
+
 const NEWS_NAME_REPLACEMENTS: [RegExp, string][] = [
   [/\bKim\s+Jin-?ah\b/gi, "Kim Jin-a"],
   [/\bKim\s+Jina\b/gi, "Kim Jin-a"],
@@ -9,7 +11,10 @@ const NEWS_NAME_REPLACEMENTS: [RegExp, string][] = [
   [/\bKim\s+Gayoung\b/gi, "Kim Ga-young"],
   [/\bKang\s+Dong-?gung\b/gi, "Kang Dong-koong"],
   [/\b(?:Srong|Thong|Slong)\s+Piavib?\b/gi, "Sruong Pheavy"],
-  [/\b(?:Srong|Slong)\s+Pheavy\b/gi, "Sruong Pheavy"],
+  [/\b(?:Srong|Slong)(?:\s+Pheavy)?\b/gi, "Sruong Pheavy"],
+  [/\bHwons\b/gi, "Huons"],
+  [/\bHanacard\b/gi, "Hana Card"],
+  [/\bCrown\s*Haitai\b/gi, "Crown Haitai"],
   [/\bChoi\s+Seong-?won\b/gi, "Choi Sung-won"],
   [/\bLim\s+Jung-?sook\b/gi, "Im Jung-suk"],
   [/\bIm\s+Jeong-?suk\b/gi, "Im Jung-suk"],
@@ -40,11 +45,7 @@ function applyNewsNameRulesToText(text: string): string {
  */
 export function normalizeNewsPlayerNames(input: string): string {
   if (!input) return input;
-  if (!input.includes("<")) return applyNewsNameRulesToText(input);
-  return input
-    .split(/(<[^>]+>)/)
-    .map((part) => (part.startsWith("<") ? part : applyNewsNameRulesToText(part)))
-    .join("");
+  return mapTextNodes(input, applyNewsNameRulesToText);
 }
 
 function foldNewsRomanization(text: string): string {
@@ -70,7 +71,7 @@ function foldedTokens(text: string): string[] {
     .replace(/[^a-z0-9\uac00-\ud7a3]+/g, " ")
     .trim()
     .split(/\s+/)
-    .map((token) => foldNewsRomanization(token))
+    .map(foldNewsRomanization)
     .filter((token) => token.length > 1);
 }
 
@@ -101,11 +102,7 @@ export function harmonizeBodyNamesWithHeadline(headline: string, bodyHtml: strin
       return canonicalByFold.get(key) ?? whole;
     });
 
-  if (!cleanBody.includes("<")) return replaceInText(cleanBody);
-  return cleanBody
-    .split(/(<[^>]+>)/)
-    .map((part) => (part.startsWith("<") ? part : replaceInText(part)))
-    .join("");
+  return mapTextNodes(cleanBody, replaceInText);
 }
 
 function isNearDuplicateOfHeadline(candidate: string, headline: string, threshold = 0.65): boolean {

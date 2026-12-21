@@ -1,20 +1,15 @@
-/**
- * Pure parser for the scoring terminal's bracket rows.
- *
- * No imports, so the markup contract is testable on its own. `./bracket` adds
- * the transport.
- */
+import {
+  bracketRound,
+  qualifyingHeading,
+  resultSides,
+  span,
+  text,
+  withoutImages,
+  type ResultSide,
+} from "./terminal-parse.ts";
 
-export interface BracketSide {
-  name: string;
-  /** Member code, when the row carries one. */
-  memCode: string | null;
-  /** Sets won in the match. */
-  sets: number | null;
-  average: number | null;
-  highRun: number | null;
-  won: boolean;
-}
+export { bracketRound };
+export type BracketSide = ResultSide;
 
 export interface BracketMatch {
   pstCode: string;
@@ -30,23 +25,6 @@ export interface BracketMatch {
   /** True when the match came from the live-tables feed (`live_info.asp`). */
   live?: boolean;
   sides: BracketSide[];
-}
-
-const ROUNDS: Record<number, string> = {
-  2: "Final",
-  4: "Semi-final",
-  8: "Quarter-final",
-  16: "Round of 16",
-  32: "Round of 32",
-  64: "Round of 64",
-  128: "Round of 128",
-  256: "Round of 256",
-  512: "Round of 512",
-};
-
-/** The round a bracket depth represents. */
-export function bracketRound(bracketSize: number): string {
-  return ROUNDS[bracketSize] ?? `Bracket of ${bracketSize}`;
 }
 
 /** Map an upstream round heading (`Round 128`, `Quarter-final`, `Q`, `128강`) to its bracket depth and canonical name. */
@@ -70,47 +48,6 @@ export function parseRoundBracketSize(raw: string | null | undefined): { bracket
   return null;
 }
 
-function qualifyingHeading(block: string): string | null {
-  const raw = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
-  if (!raw) return null;
-  const label = text(raw).toUpperCase();
-  if (label === "Q") return "Qualifying";
-  if (label === "PQ") return "Prelim Qualifying";
-  if (label === "PPQ") return "Pre-Qualifying";
-  return null;
-}
-
-const ENTITIES: Record<string, string> = {
-  "&nbsp;": " ",
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-};
-
-function text(fragment: string): string {
-  return fragment
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&[a-z#0-9]+;/gi, (entity) => ENTITIES[entity.toLowerCase()] ?? " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function number(value: string | null): number | null {
-  if (!value) return null;
-  // `Number("")` is 0, so a heading like "Set" would otherwise read as a zero.
-  const digits = value.replace(/[^0-9.\-]/g, "");
-  if (digits === "" || digits === "-" || digits === ".") return null;
-  const parsed = Number(digits);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function span(item: string, className: string): string | null {
-  const match = item.match(new RegExp(`class="${className}"[^>]*>([\\s\\S]*?)</span>`, "i"));
-  return match ? text(match[1]) : null;
-}
-
 /**
  * Rows from one bracket page.
  *
@@ -121,16 +58,12 @@ function span(item: string, className: string): string | null {
 export function parseBracketRows(html: string | null, bracketSize: number): BracketMatch[] {
   if (!html) return [];
 
-  const clean = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<img\b[^>]*>/gi, " ");
+  const source = withoutImages(html);
 
   const matches: BracketMatch[] = [];
   let activeQualifying: string | null = null;
 
-  for (const block of clean.split(/<div class="set_box">/i).slice(1)) {
+  for (const block of source.split(/<div class="set_box">/i).slice(1)) {
     const heading = qualifyingHeading(block);
     if (heading) activeQualifying = heading;
     const pstCode = block.match(/setview\(\s*(\d+)\s*\)/i)?.[1] ?? null;
@@ -150,39 +83,8 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
       null;
     const table = spans.find((value) => /^[A-Z]{0,2}\d{1,3}$/i.test(value)) ?? null;
 
-    const members = [...block.matchAll(/matchlayer\(\s*'([^']*)'\s*,\s*'([^']*)'\s*\)/gi)][0];
-
-    const sides: BracketSide[] = [];
-    let isPointsFormat = false;
-    for (const item of block.split(/<li\b/i).slice(1)) {
-      if (!/class="t_name"/i.test(item)) continue;
-      const name = span(item, "t_name");
-      if (!name || /^player$/i.test(name)) continue;
-      // The column heading row is a list item too. A real player row carries
-      // either a set count (`t_set`) or, in LPBA points-format rounds, `points/innings`.
-      const setVal = number(span(item, "t_set"));
-      const pointInn = item.match(/<span[^>]*>\s*(\d+)\s*\/\s*\d+\s*<\/span>/i);
-      if (setVal === null && pointInn) isPointsFormat = true;
-      const sets = setVal ?? (pointInn ? number(pointInn[1]) : null);
-      if (sets === null) continue;
-      sides.push({
-        name,
-        memCode: null,
-        sets,
-        average: number(span(item, "t_avg")),
-        highRun: number(span(item, "t_high")),
-        won: /class="icon_win"/i.test(item),
-      });
-    }
-
-    if (sides.length === 0) continue;
-
-    if (members) {
-      // matchlayer names the two players in row order.
-      [members[1], members[2]].forEach((code, index) => {
-        if (sides[index]) sides[index].memCode = code || null;
-      });
-    }
+    const { sides, isPointsFormat, incomplete } = resultSides(block);
+    if (incomplete || sides.length < 2) continue;
 
     matches.push({
       pstCode,
@@ -191,7 +93,7 @@ export function parseBracketRows(html: string | null, bracketSize: number): Brac
       scheduledAt,
       round: activeQualifying ?? bracketRound(bracketSize),
       bracketSize,
-      ...(isPointsFormat ? { isPointsFormat: true } : {}),
+      isPointsFormat,
       sides,
     });
   }
@@ -231,9 +133,10 @@ export function mergeDatedBracketRows(
 
     const sides = missingWon
       ? row.sides.map((side, idx) => {
-          const datedSide =
-            (side.memCode ? match.sides.find((candidate) => candidate.memCode === side.memCode) : undefined) ??
-            match.sides[idx];
+          const datedSide = side.memCode
+            ? match.sides.find((candidate) => candidate.memCode === side.memCode) ??
+              (match.sides[idx] && !match.sides[idx].memCode ? match.sides[idx] : undefined)
+            : match.sides[idx];
           return datedSide ? { ...side, won: datedSide.won } : side;
         })
       : row.sides;
@@ -267,11 +170,7 @@ export function parseScheduledBracketRows(html: string | null): BracketMatch[] {
       ...rawBlock.matchAll(/comPlayerInfo\(\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/gi),
     ].map((m) => m[1]?.trim() || null);
 
-    const block = rawBlock
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<img\b[^>]*>/gi, " ");
+    const block = withoutImages(rawBlock);
 
     const roundHeading = block.match(/<div class="tit_round"[^>]*>[\s\S]*?<strong[^>]*>([\s\S]*?)<\/strong>/i)?.[1];
     if (roundHeading) {
@@ -344,7 +243,9 @@ function bracketPairKey(match: BracketMatch): string {
 
 function bracketMatchNoKey(match: BracketMatch): string | null {
   const digits = match.matchNo.replace(/[^0-9]/g, "");
-  return digits ? `${match.bracketSize}:#${Number(digits)}` : null;
+  if (!digits) return null;
+  const stage = /qualifying/i.test(match.round) ? match.round.trim().toLowerCase() : String(match.bracketSize);
+  return `${stage}:#${Number(digits)}`;
 }
 
 /**

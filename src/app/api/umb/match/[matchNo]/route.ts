@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasFinalResult } from "@/lib/umb/match-status";
 import { getUmbMatchRecord } from "@/lib/umb/service";
 import { allowFreshBypass, hasSafeQueryShape } from "@/lib/security";
 
@@ -27,7 +28,8 @@ export async function GET(
 
   const requestedFresh = searchParams.get("fresh") === "1";
   const fresh = requestedFresh && allowFreshBypass(`umb-match:${matchNo}`, 5_000);
-  const result = await getUmbMatchRecord(matchNo, { fresh, shortCache: fresh });
+  // The upstream read cannot establish finality until after it returns.
+  const result = await getUmbMatchRecord(matchNo, { fresh, shortCache: true });
 
   if (result.reachable && !result.record) {
     return NextResponse.json(
@@ -41,11 +43,7 @@ export async function GET(
     );
   }
 
-  const isCompletedRecord = Boolean(
-    result.record &&
-      (result.record.sets.some((s) => s.innings.length > 0) ||
-        result.record.players.some((p) => p.result === "WIN" || p.result === "DRAW")),
-  );
+  const isCompletedRecord = result.record ? hasFinalResult(result.record.players) : false;
 
   return NextResponse.json(result, {
     headers: {

@@ -16,7 +16,6 @@ import type {
   RawChampion,
   RawGallery,
   RawHeadToHead,
-  RawHomeInfo,
   RawLeague,
   RawPlayer,
   RawPlayerStat,
@@ -46,19 +45,16 @@ const CACHE = {
   static: 86_400,
   /** Completed historical seasons never change. */
   archive: 604_800,
-  /** Rankings and stats settle over hours. */
   stats: 900,
-  /** Schedules change rarely but matter when they do. */
   schedule: 1_800,
   /** Event details carry MATCH_CODE as soon as a draw opens. */
   detail: 300,
-  /** Player directory is large and slow-moving. */
   directory: 3_600,
-  /** Editorial content. */
   editorial: 900,
-  /** Live-ish data. */
   live: 30,
 } as const;
+
+export const TOURNAMENT_TTL = CACHE.schedule;
 
 let latestTourSeason = 0;
 let latestTeamSeason = 0;
@@ -564,12 +560,4 @@ export async function getAwards(params: {
     { revalidate: CACHE.editorial },
   );
   return rows(data);
-}
-
-export async function getHomeInfo(seasonCode: string): Promise<RawHomeInfo | null> {
-  const data = await fetchJson<PbaEnvelope<RawHomeInfo>>(
-    `/ajax/info${qs({ seasonCode })}`,
-    { revalidate: CACHE.stats, timeoutMs: 25_000 },
-  );
-  return data?.data ?? null;
 }

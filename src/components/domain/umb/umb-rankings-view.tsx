@@ -2,19 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Search, Sparkles, X } from "lucide-react";
 import { grouped } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { EmptyState, RankBadge, cn } from "@/components/ui/primitives";
+import { paginate, type SortDir } from "./umb-directory-model";
+import { UmbPagination } from "./umb-pagination";
+import { UmbSortableHeader } from "./umb-sort-button";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
 import {
   federationLabel,
@@ -55,7 +49,6 @@ export interface UmbRankingEntry {
 }
 
 type SortField = "pos" | "name" | "federation" | "points";
-type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 100;
 const PINNED_FEDERATIONS = ["VN", "KR"] as const;
@@ -137,10 +130,8 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
     return sorted;
   }, [rows, query, federation, pbaOnly, sortField, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(filteredAndSorted.length / PAGE_SIZE));
-  const safePage = Math.min(page, pageCount);
-  const startIdx = (safePage - 1) * PAGE_SIZE;
-  const visibleRows = filteredAndSorted.slice(startIdx, startIdx + PAGE_SIZE);
+  const pagination = paginate(filteredAndSorted, page, PAGE_SIZE);
+  const visibleRows = pagination.visible;
 
   const toggleSort = (field: SortField) => {
     setPage(1);
@@ -168,7 +159,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
 
   return (
     <Card className="overflow-hidden">
-      {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/40 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-semibold tracking-tight text-foreground">
@@ -182,7 +172,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         <p className="text-xs text-muted-foreground">Official UMB # rank stays pinned when filtering</p>
       </div>
 
-      {/* Search + Quick Federation Chips (Vietnam & Korea highlighted!) */}
       <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
@@ -263,7 +252,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
           )}
         </div>
 
-        {/* Highlighted Quick Country Filter Chips */}
         <div
           className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
           role="group"
@@ -337,7 +325,6 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         </div>
       </div>
 
-      {/* Table */}
       {visibleRows.length === 0 ? (
         <div className="p-6">
           <EmptyState
@@ -360,39 +347,35 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th scope="col" className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4">
-                    <SortButton
-                      label="#"
-                      active={sortField === "pos"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("pos")}
-                    />
-                  </th>
-                  <th scope="col" className="px-2 py-2.5 sm:px-3">
-                    <SortButton
-                      label="Player"
-                      active={sortField === "name"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("name")}
-                    />
-                  </th>
-                  <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">
-                    <SortButton
-                      label="Federation"
-                      active={sortField === "federation"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("federation")}
-                    />
-                  </th>
-                  <th scope="col" className="px-3 py-2.5 text-right sm:px-4">
-                    <SortButton
-                      label="Points"
-                      align="right"
-                      active={sortField === "points"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("points")}
-                    />
-                  </th>
+                  <UmbSortableHeader
+                    className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4"
+                    label="#"
+                    active={sortField === "pos"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("pos")}
+                  />
+                  <UmbSortableHeader
+                    className="px-2 py-2.5 sm:px-3"
+                    label="Player"
+                    active={sortField === "name"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("name")}
+                  />
+                  <UmbSortableHeader
+                    className="hidden px-3 py-2.5 sm:table-cell"
+                    label="Federation"
+                    active={sortField === "federation"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("federation")}
+                  />
+                  <UmbSortableHeader
+                    className="px-3 py-2.5 text-right sm:px-4"
+                    label="Points"
+                    align="right"
+                    active={sortField === "points"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("points")}
+                  />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -456,76 +439,13 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             </table>
           </div>
 
-          {/* Pagination bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-secondary/30 px-4 py-3 text-xs sm:px-5">
-            <span className="font-mono tabular-nums text-muted-foreground">
-              Showing {grouped(startIdx + 1)}–{grouped(Math.min(startIdx + PAGE_SIZE, filteredAndSorted.length))} of{" "}
-              {grouped(filteredAndSorted.length)}
-            </span>
-
-            {pageCount > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <ChevronLeft className="size-3.5" aria-hidden="true" />
-                  Prev
-                </button>
-                <span className="px-2 font-mono tabular-nums text-muted-foreground">
-                  {safePage} / {pageCount}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage >= pageCount}
-                  onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
-                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Next
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
+          <UmbPagination
+            pagination={pagination}
+            total={filteredAndSorted.length}
+            onPageChange={setPage}
+          />
         </>
       )}
     </Card>
-  );
-}
-
-function SortButton({
-  label,
-  active,
-  dir,
-  align = "left",
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  dir: SortDir;
-  align?: "left" | "right";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground",
-        align === "right" && "ml-auto justify-end",
-        active && "text-foreground",
-      )}
-    >
-      <span>{label}</span>
-      {!active ? (
-        <ArrowUpDown className="size-3 opacity-45" aria-hidden="true" />
-      ) : dir === "asc" ? (
-        <ArrowUp className="size-3" aria-hidden="true" />
-      ) : (
-        <ArrowDown className="size-3" aria-hidden="true" />
-      )}
-    </button>
   );
 }

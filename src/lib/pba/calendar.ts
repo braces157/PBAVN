@@ -1,17 +1,7 @@
 /**
- * The event calendar as the console reads it.
- *
- * `data/calendar.json` is every event the association has published, all eight
- * seasons, normalised once at build time (`npm run build-calendar`). It exists
- * because the console puts the whole season on one screen — a date rail, a
- * scoreboard of the day, a season picker — and the schedule feed only answers
- * one season per request.
- *
- * This module is the one place that knows the difference between a *calendar
- * entry* (cheap, pre-shared, immutable between refreshes) and the *live detail*
- * of an event (match code, winner, broadcast list), which `/schedule/[seq]`
- * still reads from the feed. Anything that changes during a tournament must
- * come from the feed, never from here.
+ * The schedule feed returns one season per request. `npm run build-calendar`
+ * combines seasons into a static index. Read changing details such as match
+ * codes, winners and broadcasts from the live feed.
  */
 
 import raw from "./data/calendar.json";
@@ -50,7 +40,7 @@ export interface CalendarEvent extends Omit<Event, "raw"> {
   top: boolean;
 }
 
-const ROWS = raw as CalendarRow[];
+const ROWS: CalendarRow[] = raw;
 
 /**
  * The crest for an event, sized for a 56 px header or a 44 px row.
@@ -153,27 +143,6 @@ export function eventsOnDay(day: string, events = calendarEvents()): CalendarEve
     if (!start) return false;
     return day >= start && day <= (end ?? start);
   });
-}
-
-/** Every day from `from` to `to` that has at least one event on it. */
-export function daysWithEvents(from: string, to: string, events = calendarEvents()): string[] {
-  const days = new Set<string>();
-  for (const event of events) {
-    const start = isoDay(event.start);
-    const end = isoDay(event.end) ?? start;
-    if (!start || !end || end < start) continue;
-    if (end < from || start > to) continue;
-    let cursor = start < from ? from : start;
-    const last = end > to ? to : end;
-    while (cursor <= last) {
-      days.add(cursor);
-      const next = parseIsoDay(cursor);
-      if (!next) break;
-      next.setDate(next.getDate() + 1);
-      cursor = isoDay(next) as string;
-    }
-  }
-  return [...days].sort();
 }
 
 /** The next day on or after `day` that has an event — O(N) interval scan. */

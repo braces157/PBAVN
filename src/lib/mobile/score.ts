@@ -1,6 +1,7 @@
 import { getScorecard, getSetInnings, IN_PLAY } from "@/lib/pba/scoreboard";
-import { analyseSet, compareTotals, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
+import { analyseSet, compareTotals, isShootout, isSingleGamePointsMatch, summariseMatch } from "@/lib/match";
 import { getPlayerNameIndex, resolveKoreanName, resolveMatchPlayerCodes } from "@/lib/pba/service";
+import { hasFinalResult } from "@/lib/umb/match-status";
 import { getUmbLiveFeed, getUmbMatchRecord, getUmbTournamentMatches } from "@/lib/umb/service";
 import { soopStreamUrl, soopVodUrl, isMatchFinished, isMatchLive } from "@/components/domain/umb/umb-format";
 import { getLiveFeed } from "@/lib/pba/live";
@@ -15,7 +16,8 @@ export async function score(q: Params): Promise<Page> {
   const summary = summariseMatch(sets);
   const points = isSingleGamePointsMatch(sets);
   const names = getPlayerNameIndex();
-  const setOptions = sets.map(s => opt(s.setNo,"Set " + s.setNo));
+  const setLabel = (set: typeof sets[number]) => isShootout(set) ? "Shootout" : "Set " + set.setNo;
+  const setOptions = sets.map(s => opt(s.setNo, setLabel(s)));
   const chosen = pick(setOptions, q.set ?? setOptions.at(-1)?.value);
   const raw = card.sets.find(s => str(s.setNo) === chosen.value)!;
   // A draw carries the actual member codes. A terminal-only link may only have initials.
@@ -27,16 +29,19 @@ export async function score(q: Params): Promise<Page> {
   const totals = compareTotals(card.totals);
   const result = totals.find(r => r.label === "Result");
   const scores = points ? summary.totalPoints : summary.setsWon;
+  const winner = summary.shootoutWinner ?? (result
+    ? ["left", "right"].indexOf(result.better)
+    : scores.findIndex((score, i) => score > scores[1 - i]));
   const people = sets[0].sides.map((s,i) => ({
     name: resolveKoreanName(s.name, names) || "Player " + (i + 1), player: pba(entrants[i] || codes[i]),
-    score: str(scores[i]), winner:!live && (result ? (i ? result.right : result.left) === "Win" : scores[i] > scores[1-i]),
+    score: str(scores[i]), winner: !live && winner === i,
     note: "AVG " + avg(summary.average[i]),
   }));
   const labels = people.map(p => p.name);
   const set = analyseSet(raw, innings);
   const sections: Section[] = [
     { title: points ? "Race to " + sets[0].target : "Set scores", rows: sets.map(s => ({
-      title: "Set " + s.setNo, subtitle: s.target ? "Race to " + s.target : undefined,
+      title: setLabel(s), subtitle: s.target ? "Race to " + s.target : undefined,
       sides: s.sides.map((p,i) => ({ name: labels[i] || p.name, winner: p.won, score: str(p.points),
         note: join(p.innings + " inn", "AVG " + avg(p.average), p.highRun != null ? "HR " + p.highRun : "", p.broke ? "Break" : "") })),
       to: link("score", { id: q.id, live: q.live, a:entrants[0], b:entrants[1], set: s.setNo }),
@@ -78,9 +83,9 @@ export async function worldScore(q: Params): Promise<Page> {
   const m = event?.matches.find(row => row.matchNo === no);
   const record = result.record;
   const people = record?.players?.length ? record.players : m?.players ?? [];
-  const hasResult = people.some(p => p.result === "WIN" || p.result === "DRAW");
-  const live = !hasResult && !!m && isMatchLive(m);
-  const finished = hasResult || (!!m && isMatchFinished(m)) || (!live && !!record?.sets.some(s => s.innings.length));
+  const hasResult = hasFinalResult(people);
+  const finished = hasResult || (!!m && isMatchFinished(m));
+  const live = !finished && (Boolean(m && isMatchLive(m)) || Boolean(!m && record?.sets.some(s => s.innings.length)));
   const actions: Link[] = [];
   if (m) {
     const stream = !finished && m.broadNo ? soopStreamUrl(m.liveId, m.broadNo) : null;

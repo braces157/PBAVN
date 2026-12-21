@@ -1,5 +1,6 @@
 "use client";
 
+import { kstDay as kstTodayIso } from "./format/dates.ts";
 import { useCallback, useEffect, useState } from "react";
 
 export type Locale = "en" | "vi";
@@ -182,15 +183,7 @@ export interface KickoffDisplay {
   iso: string | null;
 }
 
-/** Current calendar date in Korea (`Asia/Seoul`), never server/browser UTC. */
-export function kstTodayIso(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
+export { kstTodayIso };
 
 function formatPartsInZone(
   date: Date,

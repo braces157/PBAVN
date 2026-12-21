@@ -46,7 +46,7 @@ export function playerStore<T>(kind: keyof typeof tables) {
     if (force) return renew();
     const hot = memory.get(key);
     if (hot && hot.until > Date.now()) return hot.value;
-    if (Date.now() < retryAt) return load(false);
+    if (Date.now() < retryAt) return readFallback(false);
     const pending = reads.get(key);
     if (pending) return pending;
 
@@ -62,9 +62,10 @@ export function playerStore<T>(kind: keyof typeof tables) {
       const started = Date.now();
       const value = await load(true);
       if (!complete(value)) throw new Error("Incomplete player snapshot");
+      let written;
       try {
         const sql = database(2500);
-        const written = await sql`
+        written = await sql`
           INSERT INTO ${sql.unsafe(tables[kind])} AS snapshot (code, season_key, data, fetched_at)
           VALUES (${code}, ${season}, ${JSON.stringify(value)}::jsonb, ${new Date(started).toISOString()})
           ON CONFLICT (code, season_key) DO UPDATE
@@ -72,14 +73,23 @@ export function playerStore<T>(kind: keyof typeof tables) {
           WHERE snapshot.fetched_at < excluded.fetched_at
           RETURNING code
         `;
-        if (!written.length) throw new Error('Player publication superseded');
-        remember(key, value, started);
       } catch (error) {
         retryAt = Date.now() + 30_000;
         console.warn(`Neon player ${kind} write unavailable`);
         throw error;
       }
+      if (!written.length) throw new Error("Player publication superseded");
+      remember(key, value, started);
       return value;
+    }
+
+    async function readFallback(refresh: boolean) {
+      const initial = await load(false);
+      // Each publication replaces the entry, even when both reads started in the same millisecond.
+      const published = memory.get(key);
+      if (published && published !== hot) return published.value;
+      if (refresh && complete(initial)) scheduleRefresh();
+      return initial;
     }
 
     async function readSnapshot() {
@@ -93,16 +103,14 @@ export function playerStore<T>(kind: keyof typeof tables) {
       } catch {
         retryAt = Date.now() + 30_000;
         console.warn(`Neon player ${kind} read unavailable`);
-        return load(false);
+        return readFallback(false);
       }
 
       const latest = memory.get(key);
       if (latest && latest.until > Date.now() && (!row || latest.fetched >= new Date(row.fetched_at).getTime())) return latest.value;
       if (!row || !complete(row.data)) {
         // Transport caches may contain older data. Show it now, but only timestamp a fresh read.
-        const initial = await load(false);
-        if (complete(initial)) scheduleRefresh();
-        return initial;
+        return readFallback(true);
       }
       const fetched = new Date(row.fetched_at).getTime();
       if (Date.now() < fetched + FRESH * 1000) return remember(key, row.data, fetched);

@@ -14,12 +14,20 @@ type RefreshListener = (refreshing: boolean) => void;
 
 let currentFeed: LiveFeed | null = null;
 let lastSyncedAt = 0;
-let refreshing = false;
-let inFlight: Promise<LiveFeed | null> | null = null;
-let inFlightFresh = false;
-let inFlightStartedAt = 0;
-let inFlightController: AbortController | null = null;
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+type PollState =
+  | { phase: "suspended" }
+  | { phase: "idle" | "backoff"; timer: ReturnType<typeof setTimeout> }
+  | {
+      phase: "fetching";
+      fresh: boolean;
+      startedAt: number;
+      controller: AbortController;
+      request: Promise<LiveFeed | null>;
+    };
+
+let poll: PollState = { phase: "suspended" };
+let generation = 0;
 let listenersAttached = false;
 let consecutiveFailures = 0;
 
@@ -37,21 +45,34 @@ export function getCachedLiveFeed(): LiveFeed | null {
 }
 
 export function isLiveFeedRefreshing(): boolean {
-  return refreshing;
+  return poll.phase === "fetching";
 }
 
-function setRefreshingState(next: boolean): void {
-  if (refreshing === next) return;
-  refreshing = next;
-  for (const listener of refreshListeners) {
-    listener(next);
+function transition(next: PollState): void {
+  const wasFetching = isLiveFeedRefreshing();
+  if (poll.phase === "idle" || poll.phase === "backoff") clearTimeout(poll.timer);
+  poll = next;
+  const fetching = isLiveFeedRefreshing();
+  if (fetching !== wasFetching) {
+    for (const listener of refreshListeners) listener(fetching);
   }
 }
 
-function notifyFeed(feed: LiveFeed): void {
-  for (const listener of feedListeners) {
-    listener(feed);
-  }
+function publish(feed: LiveFeed): LiveFeed {
+  currentFeed = feed;
+  for (const listener of feedListeners) listener(feed);
+  return feed;
+}
+
+function failedPoll(data?: LiveFeed): LiveFeed | null {
+  consecutiveFailures++;
+  lastSyncedAt = 0;
+  const previous = currentFeed ?? data ?? {
+    available: false, matches: [], lines: [], fetchedAt: "",
+    source: "app.pbatour.org scoring terminal", origin: "none",
+  };
+  const unreachable = publish({ ...previous, reachable: false });
+  return data ? unreachable : null;
 }
 
 function isBrowserOffline(): boolean {
@@ -74,41 +95,52 @@ function nextPollDelayMs(): number {
   return hasLive ? LIVE_ACTIVE_MS : LIVE_SURFACE_IDLE_MS;
 }
 
-function clearPollTimer(): void {
-  if (pollTimer !== null) {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-  }
+function paused(): boolean {
+  return isBrowserOffline() || (typeof document !== "undefined" && document.hidden);
 }
 
 function scheduleNextPoll(): void {
-  clearPollTimer();
-  if (typeof window === "undefined" || feedListeners.size === 0) return;
-  if (isBrowserOffline()) return;
-  if (typeof document !== "undefined" && document.hidden) return;
-
-  pollTimer = setTimeout(() => {
-    pollTimer = null;
-    if (feedListeners.size === 0 || isBrowserOffline()) return;
-    if (typeof document !== "undefined" && document.hidden) return;
-    void fetchSharedLiveFeed({ force: true }).finally(() => {
-      scheduleNextPoll();
-    });
+  if (typeof window === "undefined" || feedListeners.size === 0 || paused()) {
+    transition({ phase: "suspended" });
+    return;
+  }
+  const timer = setTimeout(() => {
+    if (paused() || !feedListeners.size) transition({ phase: "suspended" });
+    else void fetchSharedLiveFeed({ force: true });
   }, nextPollDelayMs());
+  transition({ phase: consecutiveFailures ? "backoff" : "idle", timer });
+}
+
+function isOlder(feed: LiveFeed): boolean {
+  return parseLiveTimestamp(feed.fetchedAt) < parseLiveTimestamp(currentFeed?.fetchedAt);
 }
 
 export function seedLiveFeed(feed: LiveFeed): LiveFeed {
-  if (!currentFeed) {
-    currentFeed = feed;
-    return feed;
+  if (currentFeed && isOlder(feed)) return currentFeed;
+  return publish(feed);
+}
+
+async function readFeed(id: number, fresh: boolean, controller: AbortController) {
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  let data: LiveFeed | undefined;
+  try {
+    const res = await fetch(fresh ? "/api/live?fresh=1" : "/api/live", {
+      cache: "no-store", signal: controller.signal,
+    });
+    if (res.ok && id === generation) data = await res.json();
+  } catch {
+    // Network, timeout and decode failures all keep the last known scores.
+  } finally {
+    clearTimeout(timer);
   }
-  const incomingTs = parseLiveTimestamp(feed.fetchedAt);
-  const existingTs = parseLiveTimestamp(currentFeed.fetchedAt);
-  if (incomingTs >= existingTs) {
-    currentFeed = feed;
-    return feed;
-  }
-  return currentFeed;
+  if (id !== generation) return currentFeed;
+  if (!data || !Array.isArray(data.matches) || controller.signal.aborted) return failedPoll();
+  if (isOlder(data)) return currentFeed;
+  if (data.reachable === false) return failedPoll(data);
+
+  consecutiveFailures = 0;
+  lastSyncedAt = Date.now();
+  return publish(data);
 }
 
 export async function fetchSharedLiveFeed(options?: {
@@ -122,168 +154,52 @@ export async function fetchSharedLiveFeed(options?: {
   const abortStale = Boolean(options?.abortStale);
   const maxAgeMs = options?.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
 
-  if (!force && !fresh && typeof document !== "undefined" && document.hidden) {
+  if (!force && !fresh && (paused() || (currentFeed && Date.now() - lastSyncedAt < maxAgeMs))) {
     return currentFeed;
   }
 
-  if (!force && !fresh && isBrowserOffline()) {
-    return currentFeed;
+  if (poll.phase === "fetching") {
+    const timedOut = Date.now() - poll.startedAt >= FETCH_TIMEOUT_MS;
+    if (!timedOut && !abortStale && !(fresh && !poll.fresh)) return poll.request;
+    poll.controller.abort();
   }
 
-  if (!force && !fresh && currentFeed && Date.now() - lastSyncedAt < maxAgeMs) {
-    return currentFeed;
-  }
-
-  const inFlightTimedOut = inFlight !== null && Date.now() - inFlightStartedAt >= FETCH_TIMEOUT_MS;
-  const shouldSupersede =
-    inFlight !== null && (inFlightTimedOut || abortStale || (fresh && !inFlightFresh));
-
-  if (inFlight && !shouldSupersede) {
-    return inFlight;
-  }
-
-  if (shouldSupersede && inFlightController) {
-    try {
-      inFlightController.abort();
-    } catch {}
-    inFlightController = null;
-  }
-
-  const url = fresh ? "/api/live?fresh=1" : "/api/live";
-  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-  inFlightFresh = fresh;
-  inFlightStartedAt = Date.now();
-  inFlightController = controller;
-  setRefreshingState(true);
-
-  const timeoutId =
-    controller !== null
-      ? setTimeout(() => {
-          try {
-            controller.abort();
-          } catch {}
-        }, FETCH_TIMEOUT_MS)
-      : null;
-
-  let request!: Promise<LiveFeed | null>;
-  request = (async (): Promise<LiveFeed | null> => {
-    try {
-      const res = await fetch(url, {
-        cache: "no-store",
-        ...(controller ? { signal: controller.signal } : {}),
-      });
-      if (inFlight !== request) return currentFeed;
-      if (!res.ok) {
-        consecutiveFailures += 1;
-        const fallback: LiveFeed = {
-          available: currentFeed?.available ?? false,
-          matches: currentFeed?.matches ?? [],
-          reachable: false,
-          lines: currentFeed?.lines ?? [],
-          fetchedAt: currentFeed?.fetchedAt ?? "",
-          source: currentFeed?.source ?? "app.pbatour.org scoring terminal",
-          origin: currentFeed?.origin ?? "none",
-        };
-        notifyFeed(fallback);
-        return null;
-      }
-
-      const data = (await res.json()) as LiveFeed;
-      if (inFlight !== request) return currentFeed;
-      if (!data || !Array.isArray(data.matches)) return null;
-
-      if (data.reachable === false) {
-        consecutiveFailures += 1;
-        const unreachableFeed: LiveFeed = currentFeed
-          ? { ...currentFeed, reachable: false }
-          : data;
-        notifyFeed(unreachableFeed);
-        return unreachableFeed;
-      }
-
-      consecutiveFailures = 0;
-      lastSyncedAt = Date.now();
-      const incomingTs = parseLiveTimestamp(data.fetchedAt);
-      const existingTs = parseLiveTimestamp(currentFeed?.fetchedAt);
-      const gainedLive = (currentFeed?.matches.length ?? 0) === 0 && data.matches.length > 0;
-
-      if (fresh || !currentFeed || incomingTs >= existingTs || gainedLive) {
-        currentFeed = data;
-        notifyFeed(data);
-      }
-      return currentFeed;
-    } catch {
-      if (inFlight !== request) return currentFeed;
-      consecutiveFailures += 1;
-      const fallback: LiveFeed = {
-        available: currentFeed?.available ?? false,
-        matches: currentFeed?.matches ?? [],
-        reachable: false,
-        lines: currentFeed?.lines ?? [],
-        fetchedAt: currentFeed?.fetchedAt ?? "",
-        source: currentFeed?.source ?? "app.pbatour.org scoring terminal",
-        origin: currentFeed?.origin ?? "none",
-      };
-      notifyFeed(fallback);
-      return null;
-    } finally {
-      if (timeoutId !== null) clearTimeout(timeoutId);
-    }
-  })();
-
-  inFlight = request;
-  request.finally(() => {
-    if (inFlight === request) {
-      inFlight = null;
-      inFlightFresh = false;
-      inFlightStartedAt = 0;
-      inFlightController = null;
-      setRefreshingState(false);
-      if (feedListeners.size > 0) {
-        scheduleNextPoll();
-      }
-    }
+  const id = ++generation;
+  const controller = new AbortController();
+  const request = readFeed(id, fresh, controller).finally(() => {
+    if (id === generation) scheduleNextPoll();
   });
-
+  transition({ phase: "fetching", fresh, startedAt: Date.now(), controller, request });
   return request;
 }
 
+function suspendPolling(): void {
+  if (poll.phase === "fetching") {
+    generation++;
+    poll.controller.abort();
+  }
+  transition({ phase: "suspended" });
+}
+
 function handleVisibilityChange(): void {
-  if (typeof document === "undefined") return;
-  if (document.hidden) {
-    clearPollTimer();
-    return;
-  }
-  if (!isBrowserOffline()) {
-    const onLive = isOnLiveSurface();
-    void fetchSharedLiveFeed({ force: true, fresh: onLive, abortStale: true });
-  }
-  scheduleNextPoll();
+  if (paused()) suspendPolling();
+  else void fetchSharedLiveFeed({ force: true, fresh: isOnLiveSurface(), abortStale: true });
 }
 
 function handleFocus(): void {
-  if (typeof document !== "undefined" && document.hidden) return;
-  if (isBrowserOffline() || !isOnLiveSurface()) return;
+  if (paused() || !isOnLiveSurface()) return;
   if (Date.now() - lastSyncedAt >= DEFAULT_MAX_AGE_MS || !currentFeed) {
     void fetchSharedLiveFeed({ force: true, abortStale: true });
   }
-  scheduleNextPoll();
 }
 
 function handleOnline(): void {
   consecutiveFailures = 0;
-  if (typeof document === "undefined" || !document.hidden) {
-    void fetchSharedLiveFeed({ force: true, fresh: isOnLiveSurface(), abortStale: true });
-  }
-  scheduleNextPoll();
-}
-
-function handleOffline(): void {
-  clearPollTimer();
+  handleVisibilityChange();
 }
 
 function handlePageShow(event: PageTransitionEvent): void {
-  if (isBrowserOffline()) return;
+  if (paused()) return;
   if (event.persisted) {
     void fetchSharedLiveFeed({ force: true, fresh: true, abortStale: true });
   } else if (isOnLiveSurface() && Date.now() - lastSyncedAt >= DEFAULT_MAX_AGE_MS) {
@@ -298,23 +214,23 @@ function startPollingIfNeeded(): void {
     window.addEventListener("focus", handleFocus);
     window.addEventListener("pageshow", handlePageShow);
     window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
+    window.addEventListener("offline", suspendPolling);
     listenersAttached = true;
   }
-  if (pollTimer === null) {
+  if (poll.phase === "suspended") {
     scheduleNextPoll();
   }
 }
 
 function stopPollingIfIdle(): void {
   if (feedListeners.size > 0) return;
-  clearPollTimer();
+  if (poll.phase !== "fetching") suspendPolling();
   if (listenersAttached && typeof window !== "undefined") {
     document.removeEventListener("visibilitychange", handleVisibilityChange);
     window.removeEventListener("focus", handleFocus);
     window.removeEventListener("pageshow", handlePageShow);
     window.removeEventListener("online", handleOnline);
-    window.removeEventListener("offline", handleOffline);
+    window.removeEventListener("offline", suspendPolling);
     listenersAttached = false;
   }
 }

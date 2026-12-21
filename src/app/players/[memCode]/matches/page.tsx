@@ -1,3 +1,12 @@
+import { playerResult } from "@/lib/match";
+import {
+  groupHistory,
+  isShootoutMatch,
+  parseResultFilter,
+  summarizeHistoryRecord,
+  type ResultFilter,
+} from "./history-model";
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -18,27 +27,7 @@ export const revalidate = 900;
 
 interface PageProps {
   params: Promise<{ memCode: string }>;
-  searchParams: Promise<{ season?: string; result?: string }>;
-}
-
-type ResultFilter = "all" | "win" | "loss" | "so";
-
-function parseResultFilter(raw: string | undefined): ResultFilter {
-  if (raw === "win" || raw === "loss" || raw === "so") return raw;
-  return "all";
-}
-
-function isShootoutMatch(match: TourMatch, memCode: string): boolean {
-  const own = match.sides.find((s) => s.memCode === memCode);
-  const opp = match.sides.find((s) => s.memCode !== memCode);
-  return (
-    own?.sets !== null &&
-    own?.sets !== undefined &&
-    opp?.sets !== null &&
-    opp?.sets !== undefined &&
-    own.sets === opp.sets &&
-    own.sets === 2
-  );
+  searchParams: SearchParams<"season" | "result">;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -74,20 +63,6 @@ function HistorySkeleton() {
       </div>
     </div>
   );
-}
-
-function furthestStageLabel(groupMatches: TourMatch[], memCode: string): { label: string; isChampion: boolean } | null {
-  const first = groupMatches[0];
-  if (!first) return null;
-  const own = first.sides.find((s) => s.memCode === memCode);
-  const round = (first.round ?? "").trim();
-  if (/^final$/i.test(round) && own?.won) {
-    return { label: "Champion", isChampion: true };
-  }
-  if (/^final$/i.test(round)) return { label: "Runner-up", isChampion: false };
-  if (/semi/i.test(round)) return { label: "Semi-final", isChampion: false };
-  if (/quarter/i.test(round)) return { label: "Quarter-final", isChampion: false };
-  return round ? { label: round, isChampion: false } : null;
 }
 
 function shortDateCell(match: TourMatch): string {
@@ -129,35 +104,10 @@ async function HistorySection({
   const allMatches = history.matches.filter((m) => m.sides.some((side) => side.memCode === memCode));
   const everyTourFailed = history.toursSearched > 0 && history.toursFailed === history.toursSearched;
 
-  const totalWins = allMatches.filter((m) => m.sides.find((s) => s.memCode === memCode)?.won).length;
-  const totalLosses = allMatches.length - totalWins;
+  const { wins: totalWins, losses: totalLosses, winRate } = summarizeHistoryRecord(allMatches, memCode);
   const totalShootouts = allMatches.filter((m) => isShootoutMatch(m, memCode)).length;
 
-  const matches = allMatches.filter((m) => {
-    if (resultFilter === "win") return Boolean(m.sides.find((s) => s.memCode === memCode)?.won);
-    if (resultFilter === "loss") return !m.sides.find((s) => s.memCode === memCode)?.won;
-    if (resultFilter === "so") return isShootoutMatch(m, memCode);
-    return true;
-  });
-
-  // Group chronologically (events arrive newest first from upstream).
-  const groups: { code: string; title: string; startDate: string; matches: TourMatch[] }[] = [];
-  for (const match of matches) {
-    let group = groups.find((entry) => entry.code === match.tourCode);
-    if (!group) {
-      group = {
-        code: match.tourCode,
-        title: match.tourTitle,
-        startDate: match.tourStartDate ?? "",
-        matches: [],
-      };
-      groups.push(group);
-    }
-    group.matches.push(match);
-  }
-
-  const allGroupsCount = new Set(allMatches.map((m) => m.tourCode)).size;
-  const winRate = allMatches.length > 0 ? (totalWins / allMatches.length) * 100 : 0;
+  const { groups, visibleCount, allGroupsCount } = groupHistory(allMatches, memCode, resultFilter);
   const avgs = allMatches
     .map((m) => m.sides.find((s) => s.memCode === memCode)?.average)
     .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
@@ -166,7 +116,7 @@ async function HistorySection({
     const hr = m.sides.find((s) => s.memCode === memCode)?.highRun ?? 0;
     return hr > best ? hr : best;
   }, 0);
-  const recentForm = allMatches.slice(0, 5);
+  const recentForm = allMatches.filter((m) => playerResult(m, memCode) !== null).slice(0, 5);
 
   return (
     <>
@@ -196,7 +146,6 @@ async function HistorySection({
         />
       ) : (
         <>
-          {/* Season summary bar */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3.5 sm:px-5">
             <dl className="flex flex-wrap gap-x-7 gap-y-2">
               <Stat label="Events" value={String(allGroupsCount)} />
@@ -263,12 +212,12 @@ async function HistorySection({
             />
             {resultFilter !== "all" && (
               <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                Showing {matches.length} of {allMatches.length} matches
+                Showing {visibleCount} of {allMatches.length} matches
               </p>
             )}
           </div>
 
-          {matches.length === 0 ? (
+          {visibleCount === 0 ? (
             <EmptyState
               title="No matches match this filter"
               description={`No ${resultFilter === "win" ? "wins" : resultFilter === "loss" ? "losses" : "shootout matches"} recorded for ${playerName} in this season.`}
@@ -283,7 +232,6 @@ async function HistorySection({
               }
             />
           ) : (
-            /* Matches grouped by tournament */
             <div className="overflow-x-auto rounded-xl border border-border bg-card">
               <table className="stat-table">
                 <thead>
@@ -299,11 +247,8 @@ async function HistorySection({
                   </tr>
                 </thead>
                 {groups.map((group) => {
-                  const groupWins = group.matches.filter(
-                    (m) => m.sides.find((s) => s.memCode === memCode)?.won,
-                  ).length;
-                  const groupLosses = group.matches.length - groupWins;
-                  const stage = furthestStageLabel(group.matches, memCode);
+                  const { wins: groupWins, losses: groupLosses } = summarizeHistoryRecord(group.matches, memCode);
+                  const { stage } = group;
                   const tourDate = group.startDate ? fmtDate(group.startDate) : "";
 
                   return (
@@ -348,6 +293,7 @@ async function HistorySection({
                         const opponent = match.sides.find((side) => side.memCode !== memCode);
                         if (!own) return null;
                         const href = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
+                        const outcome = playerResult(match, memCode);
                         const isShootout = isShootoutMatch(match, memCode);
 
                         return (
@@ -372,12 +318,14 @@ async function HistorySection({
                               <span
                                 className={cn(
                                   "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
-                                  own.won
+                                  outcome === "win"
                                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+                                    : outcome === "loss"
+                                      ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                      : "bg-secondary text-muted-foreground",
                                 )}
                               >
-                                {own.won ? "W" : "L"}
+                                {outcome === "win" ? "W" : outcome === "loss" ? "L" : "—"}
                               </span>
                             </td>
                             <td className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">
@@ -442,7 +390,7 @@ async function HistorySection({
 export default async function PlayerMatchesPage({ params, searchParams }: PageProps) {
   const { memCode } = await params;
   if (!isValidMemCode(memCode)) notFound();
-  const { season: seasonParam, result: resultParam } = await searchParams;
+  const { season: seasonParam, result: resultParam } = await readQuery(searchParams);
 
   const [raw, seasons, currentSeason] = await Promise.all([
     getPlayerCached(memCode),

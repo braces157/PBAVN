@@ -1,5 +1,6 @@
 import { vodIndex } from "@/lib/replay";
 import { findReplay, readReplay } from "@/lib/replay-store";
+import { isValidPstCode } from "@/lib/security";
 
 export const revalidate = 3600;
 
@@ -38,7 +39,9 @@ async function getVodPayload(key: string, entry: NonNullable<Awaited<ReturnType<
 
 export async function GET(request: Request, { params }: { params: Promise<{ pstCode: string }> }) {
   try {
-    const entry = await findReplay((await params).pstCode, true);
+    const { pstCode } = await params;
+    if (!isValidPstCode(pstCode)) return new Response(null, { status: 400 });
+    const entry = await findReplay(pstCode, true);
     if (!entry) return new Response(null, { status: 404 });
     const compact = new URL(request.url).searchParams.get("compact") === "1";
 
@@ -50,7 +53,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ pstC
     };
 
     const ifNoneMatch = request.headers.get("if-none-match");
-    if (ifNoneMatch?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
+    if (ifNoneMatch?.trim() === "*" ||
+        ifNoneMatch?.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag)) {
       return new Response(null, { status: 304, headers });
     }
 

@@ -1,10 +1,7 @@
 /**
  * Team-league fixtures and bouts from the terminal at team.pbatour.org.
  *
- * Four endpoints, all legacy ASP on a plain-HTTP host, all answered by
- * `fetchTeamFragment` (whose in-process cache is the primary path, since
- * POSTs never reach Next's data cache). Parsing lives in
- * `./team-matches-parse`, which has no imports; this module only moves bytes.
+ * The terminal uses plain HTTP. POST responses rely on the in-process cache.
  *
  *   POST /mob/code_behind/getPlanDetailEnd_new2.asp   one round's fixtures
  *   POST /mob/code_behind/getPlanResult_new.asp       one fixture's bouts
@@ -62,7 +59,16 @@ export async function getRoundFixtures(
   roundNumber: number,
   revalidate = ARCHIVE,
 ): Promise<TeamFixture[]> {
-  if (!/^\d+$/.test(roundCode) || !Number.isFinite(roundNumber)) return [];
+  return (await readRoundFixtures(roundCode, roundNumber, revalidate)) ?? [];
+}
+
+/** A missing response cannot certify an empty round for a historical board. */
+export async function readRoundFixtures(
+  roundCode: string,
+  roundNumber: number,
+  revalidate = ARCHIVE,
+): Promise<TeamFixture[] | null> {
+  if (!/^\d+$/.test(roundCode) || !Number.isFinite(roundNumber)) return null;
 
   const body = formBody([
     ["RoundCode", roundCode],
@@ -75,7 +81,7 @@ export async function getRoundFixtures(
     revalidate,
     timeoutMs: 20_000,
   });
-  return parseRoundFixtures(html);
+  return html === null ? null : parseRoundFixtures(html);
 }
 
 export async function getFixtureBouts(

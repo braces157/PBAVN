@@ -1,3 +1,4 @@
+import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlayerFilters } from "./player-filters";
@@ -49,7 +50,7 @@ const SORT_LABELS: Record<SortOption, string> = {
 };
 
 interface PageProps {
-  searchParams: Promise<{ league?: string; q?: string; initial?: string; nation?: string; sort?: string; page?: string }>;
+  searchParams: SearchParams<"league" | "q" | "initial" | "nation" | "sort" | "page">;
 }
 
 function searchDirectoryList(rows: RawPlayer[], query: string): RawPlayer[] {
@@ -104,7 +105,7 @@ function sortPlayers(rows: RawPlayer[], sort: SortOption): RawPlayer[] {
 
 export default async function PlayersPage({ searchParams }: PageProps) {
   refreshDirectoryAfterResponse();
-  const params = await searchParams;
+  const params = await readQuery(searchParams);
   const query = (params.q ?? "").trim();
   const explicitLeague =
     params.league && VALID_PLAYER_LEAGUES.has(params.league) ? params.league : undefined;

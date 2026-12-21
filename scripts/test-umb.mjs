@@ -1,13 +1,5 @@
-// Unit & fixture contract tests for the UMB data layer:
-//   - SOOP Billiards JSON parsers
-//   - Cuesco live webtables + liveScore iframe + Redis snapshot parsers & merger
-//   - UMB WorldPlayers ranking HTML parser
-//   - Cross-tour PBA <-> UMB player identity bridge
-//   - UMB transport allowlist & pure-parser boundary invariants
-//
-// Run via:
-//   node --experimental-strip-types scripts/test-umb.mjs
-
+import { register } from "node:module";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,9 +63,6 @@ function check(name, run) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 1. SOOP games catalog (umb-games.json)
-// ---------------------------------------------------------------------------
 const gamesJson = JSON.parse(fixture("umb-games.json"));
 const tournaments = parseSoopGames(gamesJson);
 
@@ -168,9 +157,6 @@ check("normalizeUmbPhotoUrl strips fs.png placeholders and upgrades Cuesco/Kozoo
   assert.equal(normalizeUmbPhotoUrl("javascript:alert(1)"), null);
 });
 
-// ---------------------------------------------------------------------------
-// 2. SOOP match record (umb-match-record.json) & matches / streams parsers
-// ---------------------------------------------------------------------------
 const recordJson = JSON.parse(fixture("umb-match-record.json"));
 const record = parseSoopMatchRecord(recordJson, 23487);
 
@@ -297,7 +283,6 @@ check("parseSoopMatches handles both array (today) and match_list payloads, brok
   assert.equal(tbdPlayer.nameEn, "");
   assert.equal(tbdPlayer.isTbd, true);
 
-  // kickoffIso + chronological sorting
   assert.equal(fromArray[0].kickoffIso, "2026-11-07T03:00:00.000Z");
   const unsorted = parseSoopMatches([
     { match_no: 2, game_no: 221, match_table_no: 2, match_datetime: "2026-12-07 00:00:00", player_list: [] },
@@ -353,9 +338,6 @@ check("parseSoopLiveStreams merges official and community streams, decodes entit
   });
 });
 
-// ---------------------------------------------------------------------------
-// 3. Cuesco webtables + liveScore iframes + Redis snapshot (umb-webtables.html, umb-redis-live.json)
-// ---------------------------------------------------------------------------
 const webtablesHtml = fixture("umb-webtables.html");
 const redisJson = JSON.parse(fixture("umb-redis-live.json"));
 
@@ -541,9 +523,6 @@ check("parseCuescoLiveScoreIframes extracts table refs from raw and HTML-escaped
   ]);
 });
 
-// ---------------------------------------------------------------------------
-// 4. UMB WorldPlayers rankings (umb-ranking.html)
-// ---------------------------------------------------------------------------
 const rankingHtml = fixture("umb-ranking.html");
 const rankings = parseUmbRankings(rankingHtml);
 
@@ -590,9 +569,6 @@ check("umb-ranking.html handles suspended warning glyphs, HTML entities, 4-lette
   assert.equal(dualSelectedNoHeading.editionLabel, "WorldPlayers - Edition 25/2026 (04.12.2026)");
 });
 
-// ---------------------------------------------------------------------------
-// 5. Cross-tour player bridge (player-bridge.ts)
-// ---------------------------------------------------------------------------
 check("normalizeCaromName strips diacritics, Turkish dotless i, Vietnamese d-stroke, warning emoji, and punctuation", () => {
   assert.equal(normalizeCaromName("MOLINA Martínez Eduardo"), "molina martinez eduardo");
   assert.equal(normalizeCaromName("ARIAS Lu\u0131s"), "arias luis");
@@ -628,7 +604,6 @@ check("matchPbaPlayerCode resolves known crossover stars across Hangul, SOOP Fir
   assert.ok(deBruijnCode, "DE BRUIJN Jean-Paul should match PBA profile");
   assert.equal(deBruijnCode, matchPbaPlayerCode({ nameKo: "장폴 드 브루윈" }));
 
-  // Reverse helpers
   assert.equal(findPbaKoreanNameByCode("M0017122"), "프레드릭 쿠드롱");
   assert.equal(findPbaEnglishNameByKorean("프레드릭 쿠드롱"), "Frederic CAUDRON");
 });
@@ -669,34 +644,6 @@ check("normalizeCountryToIso2 maps IOC/ISO-3, ISO-2, and English country names c
   assert.equal(normalizeCountryToIso2(""), null);
 });
 
-// ---------------------------------------------------------------------------
-// 6. Security & architecture invariants on src/lib/umb/*
-// ---------------------------------------------------------------------------
-check("src/lib/umb/http.ts enforces strict HTTPS/HTTP host allowlist, TLS verification, offline mode, and byte/timeout caps", () => {
-  const httpSrc = readFileSync(join(root, "src", "lib", "umb", "http.ts"), "utf8");
-  const stripped = httpSrc.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-
-  // TLS verification pinned on
-  assert.match(stripped, /rejectUnauthorized:\s*true/);
-
-  // Exact HTTPS and HTTP host allowlists
-  const httpsBlock = stripped.match(/ALLOWED_HTTPS_HOSTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
-  assert.ok(httpsBlock, "ALLOWED_HTTPS_HOSTS set missing");
-  const httpsHosts = [...httpsBlock[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]).sort();
-  assert.deepEqual(httpsHosts, ["billiards.sooplive.com", "www.umb-carom.org"]);
-
-  const httpBlock = stripped.match(/ALLOWED_HTTP_HOSTS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
-  assert.ok(httpBlock, "ALLOWED_HTTP_HOSTS set missing");
-  const httpHosts = [...httpBlock[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]).sort();
-  assert.deepEqual(httpHosts, ["score.cuesco.net", "umb.cuesco.net", "umbeu.cueuny.com"]);
-
-  // Offline fast-fail, byte cap, timeout
-  assert.match(stripped, /process\.env\.PBA_OFFLINE\s*===\s*["']1["']/);
-  assert.match(stripped, /UMB_UPSTREAM_TOO_LARGE/);
-  assert.match(stripped, /UMB_UPSTREAM_TIMEOUT/);
-  assert.match(stripped, /UMB_UPSTREAM_CREDENTIALS_DISALLOWED/);
-});
-
 check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB players with verified HTTPS PFPs", () => {
   const all = getUmbPlayerIndex();
   assert.ok(all.length >= 800, `expected >= 800 UMB players, got ${all.length}`);
@@ -709,7 +656,6 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
     }
   }
 
-  // Verify top stars by playerNo
   const merckx = getUmbPlayerByNo(309);
   assert.ok(merckx && merckx.photoUrl?.startsWith("https://"), "Eddy Merckx (#309) should have HTTPS PFP");
   const cho = getUmbPlayerByNo(285);
@@ -721,46 +667,12 @@ check("src/lib/umb/data/players.json and player-index.ts provide 800+ UMB player
   const caudron = getUmbPlayerByNo(1461);
   assert.ok(caudron && caudron.photoUrl?.startsWith("https://"), "Frederic Caudron (#1461) should have HTTPS PFP");
 
-  // Verify name + federation lookup from UMB ranking format ("LAST First", ISO-2)
   assert.equal(findUmbPlayerInIndex({ nameEn: "MERCKX Eddy", federation: "BE" })?.playerNo, 309);
   assert.equal(findUmbPlayerInIndex({ nameEn: "CHO Myung Woo", federation: "KR" })?.playerNo, 285);
   assert.equal(findUmbPlayerInIndex({ nameEn: "TRAN Quyet Chien", federation: "VN" })?.playerNo, 299);
   assert.equal(findUmbPlayerInIndex({ nameEn: "BAO Phuong Vinh", federation: "VN" })?.playerNo, 307);
   assert.equal(findUmbPlayerInIndex({ nameEn: "CAUDRON Frederic", federation: "BE" })?.playerNo, 1461);
   assert.equal(findUmbPlayerInIndex({ nameKo: "프레드릭 쿠드롱" })?.playerNo, 1461);
-});
-
-check("pure src/lib/umb/*-parse.ts modules have zero runtime/Node/Next/transport imports", () => {
-  for (const file of ["soop-parse.ts", "cuesco-parse.ts", "ranking-parse.ts"]) {
-    const raw = readFileSync(join(root, "src", "lib", "umb", file), "utf8");
-    const stripped = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-    const runtimeImports = [...stripped.matchAll(/^\s*import\s+(?!type\b)[\s\S]*?\s+from\s+["']([^"']+)["']/gm)];
-    const bad = runtimeImports
-      .map((m) => m[1])
-      .filter((spec) => !spec.endsWith("-parse") && !spec.endsWith("-parse.ts"));
-  assert.equal(bad.length, 0, `${file} has forbidden runtime imports: ${bad.join(", ")}`);
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 7. Caching, SWR, ?mode=poll, Cuesco guard & streaming hero contracts
-// ---------------------------------------------------------------------------
-check("http.ts shares cache keys across callers regardless of revalidate and enables short-TTL SWR", () => {
-  const httpSrc = readFileSync(join(root, "src", "lib", "umb", "http.ts"), "utf8");
-  const stripped = httpSrc.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
-
-  // Cache key builder & unstable_cache key must NOT fragment on `revalidate`
-  assert.match(stripped, /export\s+function\s+buildUmbCacheKey\s*\(/);
-  assert.doesNotMatch(stripped, /ttl-\$\{revalidate\}/);
-  assert.doesNotMatch(stripped, /flightKey\s*=\s*`\$\{revalidate\}/);
-  assert.match(stripped, /const\s+cacheKey\s*=\s*buildUmbCacheKey\(/);
-  assert.match(stripped, /\["umb-upstream",\s*modeSig\]/);
-
-  // Short-TTL SWR grace window: 0 for ttl <= 0 (fresh mode), >= 90s for ttl <= 15
-  assert.match(stripped, /SHORT_TTL_STALE_GRACE_MS\s*=\s*120_000/);
-  assert.match(stripped, /if\s*\(ttlSeconds\s*<=\s*0\)\s*return\s*0/);
-  assert.match(stripped, /if\s*\(ttlSeconds\s*<=\s*15\)\s*\{\s*return\s*SHORT_TTL_STALE_GRACE_MS;/);
-  assert.match(stripped, /export\s+async\s+function\s+runWithPersistentCache\s*</);
 });
 
 check("toUmbLivePollResponse strips heavy schedule arrays and /api/umb/live supports ?mode=poll", () => {
@@ -847,34 +759,6 @@ check("mergeCuescoTableWithRedis ignores stale Redis snapshots from a different 
   assert.equal(guarded.innings, webtables[0].innings);
 });
 
-check("service.ts exports zero-network getUmbPlayerHero, streaming getUmbPlayerDetails, and persistent caches", () => {
-  const serviceSrc = readFileSync(join(root, "src", "lib", "umb", "service.ts"), "utf8");
-  assert.match(serviceSrc, /export\s+function\s+getUmbPlayerHero\s*\(/);
-  assert.match(serviceSrc, /export\s+async\s+function\s+getUmbPlayerDetails\s*\(/);
-  assert.match(serviceSrc, /umb-rankings-enriched-v1/);
-  assert.match(serviceSrc, /umb-finished-matches-v1/);
-  assert.match(serviceSrc, /includeSchedule\?:\s*boolean/);
-  assert.match(serviceSrc, /includeCuesco\?:\s*boolean/);
-  assert.match(serviceSrc, /includeLiveTables\?:\s*boolean/);
-
-  // Verify the zero-network data primitives backing getUmbPlayerHero for crossover & UMB-only stars
-  const caudron = getUmbPlayerByNo(1461);
-  assert.ok(caudron);
-  assert.equal(
-    matchPbaPlayerCode({ nameKo: caudron.nameKo, nameEn: caudron.nameEn }),
-    "M0017122",
-  );
-  const tranQc = getUmbPlayerByNo(299);
-  assert.ok(tranQc && tranQc.recentGameNos.length > 0);
-  assert.equal(
-    matchPbaPlayerCode({ nameKo: tranQc.nameKo, nameEn: tranQc.nameEn }),
-    null,
-  );
-});
-
-// ---------------------------------------------------------------------------
-// 8. Live SOOP fallback tables, stream merging, bogus 0.000 live avg guard, watch metadata
-// ---------------------------------------------------------------------------
 check("parseSoopMatchPlayer returns null average when SOOP live match reports score > 0 with 0 innings and 0.000 avg", () => {
   const livePlayer = parseSoopMatchPlayer({
     player_no: 463,
@@ -989,7 +873,6 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(fallbackStreams[0].liveId, "afbilliards1");
   assert.equal(fallbackStreams[0].official, true);
 
-  // Reconcile attaches liveId, broadNo, viewers, gameNo, and player nationality onto Cuesco tables
   const reconciled = reconcileCuescoTableWithSoop(
     {
       ...webtables[0],
@@ -1032,6 +915,440 @@ check("buildFallbackLiveTablesFromSoop synthesizes live tables when Cuesco webta
   assert.equal(reversedReconciled.players[1].score, 16);
   assert.equal(reversedReconciled.players[1].nationality, "KOR");
 });
+
+check("explicit offsets validate the local calendar before UTC conversion", () => {
+  for (const suffix of ["Z", "+09:00", "-0500"]) {
+    assert.equal(soopKstToUtcIso("2026-02-29T04:30:00" + suffix), null);
+    assert.equal(soopKstToUtcIso("2026-04-31T04:30:00" + suffix), null);
+    assert.equal(soopKstToUtcIso("2026-01-01T24:00:00" + suffix), null);
+  }
+  assert.equal(soopKstToUtcIso("2024-02-29T01:30:00+03:00"), "2024-02-28T22:30:00.000Z");
+});
+
+check("invalid numeric HTML entities cannot break SOOP, Cuesco or rankings", () => {
+  const encoded = "A&#x110000;&#9999999999;&#xD800;&#66;";
+  const streams = parseSoopLiveStreams({ official_live_list: [{ broad_no: 1, broad_title: encoded }] });
+  assert.equal(streams[0].title, "AB");
+  const tables = parseCuescoWebtables(webtablesHtml.replace("Gerritsen BEERSMA", encoded));
+  assert.equal(tables[0].players[0].name, "AB");
+  assert.equal(parseUmbRankings("<h2>Edition " + encoded + "</h2>").editionLabel, "Edition AB");
+});
+
+check("Redis must agree on both known sides in either order and preserve rejected SOOP scores", () => {
+  const match = parseSoopMatches([{
+    match_no: 1, match_status: "PLAYING", match_table_no: 1,
+    player_list: webtables[0].players.map(p => ({ name_en: p.name, photo: p.photoUrl, total_score: 3 })),
+  }]);
+  const original = buildFallbackLiveTablesFromSoop(match);
+  assert.equal(original[0].source, "soop");
+  for (const [a, b] of [["40512", "999"], ["999", "40512"], ["999", "888"]]) {
+    const snap = parseCuescoRedisSnapshot({
+      game: { player1: { id: a, score: 40 }, player2: { id: b, score: 30 } },
+    });
+    assert.ok(snap);
+    assert.deepEqual(mergeCuescoTableWithRedis(webtables[0], snap), webtables[0]);
+    assert.deepEqual(buildFallbackLiveTablesFromSoop(match, [], [], new Map([[1, snap]])), original);
+  }
+});
+
+check("the bridge and directory agree on Latin rotations and federation aliases", () => {
+  for (const [alias, iso] of [["MAR", "MA"], ["IRQ", "IQ"], ["United States", "US"], ["Republic of Korea", "KR"]]) {
+    assert.equal(normalizeCountryToIso2(alias), iso);
+    assert.equal(findUmbPlayerInIndex({ nameEn: "MERCKX Eddy", federation: alias }), null);
+  }
+  for (const nameEn of ["CHO Myung Woo", "Myung-woo CHO", "CHO Myungwoo"]) {
+    assert.ok(caromLatinKeys(nameEn).includes("cho myungwoo"));
+    assert.equal(findUmbPlayerInIndex({ nameEn, federation: "South Korea" })?.playerNo, 285);
+  }
+  assert.equal(findUmbPlayerInIndex({ nameEn: "Trần Quyết Chiến", federation: "VNM" })?.playerNo, 299);
+});
+
+// Exercise the public modules with real parsing, request validation, and RAM caches.
+// Only the network and Next request context are simulated. No credentials are needed.
+delete process.env.NEON_LINK;
+delete process.env.PBA_OFFLINE;
+const requests = [];
+const persisted = new Map();
+let respond = () => null;
+let now = Date.now();
+const realNow = Date.now;
+Date.now = () => now;
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+globalThis.umbRequest = (options, callback) => {
+  const req = new EventEmitter();
+  req.write = () => {};
+  req.destroy = error => req.emit("error", error);
+  req.end = async () => {
+    requests.push(options);
+    const payload = await respond(options.path);
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: payload === null ? 503 : 200,
+      headers: {}, complete: true, destroy() {},
+    });
+    callback(res);
+    res.emit("data", Buffer.from(typeof payload === "string" ? payload : JSON.stringify(payload)));
+    res.emit("end");
+  };
+  return req;
+};
+globalThis.umbCache = (load, parts) => async (...args) => {
+  const key = JSON.stringify([parts, args]);
+  if (!persisted.has(key)) persisted.set(key, await load(...args));
+  return persisted.get(key);
+};
+
+const mocks = {
+  "node:http": "export class Agent { constructor(opts) { this.options = opts; } } export const request = globalThis.umbRequest;",
+  "next/cache": "export const unstable_cache = globalThis.umbCache;",
+  "next/server": "export function after(work) { void work(); }",
+};
+mocks["node:https"] = mocks["node:http"];
+register("data:text/javascript," + encodeURIComponent(`
+  const mocks = ${JSON.stringify(mocks)};
+  export function resolve(spec, context, next) {
+    if (context.parentURL?.includes("/src/lib/")) {
+      if (mocks[spec]) return { url: "data:text/javascript," + encodeURIComponent(mocks[spec]), shortCircuit: true };
+      if (spec.startsWith(".") && !spec.endsWith(".ts") && !spec.endsWith(".json")) spec += ".ts";
+    }
+    return next(spec, context);
+  }
+`));
+
+const http = await import("../src/lib/umb/http.ts");
+const service = await import("../src/lib/umb/service.ts");
+
+async function checkAsync(name, run) {
+  try {
+    await run();
+    passed += 1;
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    failures.push(name);
+    console.log(`FAIL  ${name}\n${error.stack}`);
+  } finally {
+    await settle();
+    respond = () => null;
+  }
+}
+
+await checkAsync("UMB enforces protocol, host, credentials, TLS, offline, byte and timeout limits", async () => {
+  for (const url of ["https://www.umb-carom.org", "https://billiards.sooplive.com",
+    "http://umb.cuesco.net", "http://score.cuesco.net", "http://umbeu.cueuny.com"]) {
+    assert.equal(http.assertAllowedUmbUrl(url).origin, url);
+    assert.throws(() => http.assertAllowedUmbUrl(url.replace(/^https?/, url.startsWith("https") ? "http" : "https")));
+    assert.throws(() => http.assertAllowedUmbUrl(url + ".invalid"));
+    assert.throws(() => http.assertAllowedUmbUrl(url + ":123"));
+    assert.throws(() => http.assertAllowedUmbUrl(url.replace("//", "//user@")), /CREDENTIALS_DISALLOWED/);
+  }
+  process.env.PBA_OFFLINE = "1";
+  try {
+    assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN), null);
+    assert.equal(requests.length, 0);
+  } finally {
+    delete process.env.PBA_OFFLINE;
+  }
+  respond = () => "too large";
+  assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN, { maxBytes: 4 }), null);
+  assert.equal(requests.at(-1).agent.options.rejectUnauthorized, true);
+  respond = () => new Promise(() => {});
+  assert.equal(await http.fetchUmbText(http.SOOP_ORIGIN, { timeoutMs: 5 }), null);
+});
+
+check("the player hero is synchronous and performs no network I/O", () => {
+  const count = requests.length;
+  assert.equal(service.getUmbPlayerHero(1461).pbaMemCode, "M0017122");
+  assert.equal(service.getUmbPlayerHero(299).pbaMemCode, null);
+  assert.equal(requests.length, count);
+});
+
+await checkAsync("shared HTTP entries respect the current caller's stale deadline", async () => {
+  const url = http.SOOP_ORIGIN + "/ttl";
+  assert.equal(http.buildUmbCacheKey({ url, revalidate: 15 }), http.buildUmbCacheKey({ url, revalidate: 86400 }));
+  assert.equal(http.computeUmbStaleGraceMs(0), 0);
+  assert.equal(http.computeUmbStaleGraceMs(15), 120000);
+  let version = 0;
+  respond = () => String(++version);
+  const read = (revalidate, staleGraceSeconds) => http.fetchUmbText(url, { revalidate, staleGraceSeconds, persistent: false });
+  assert.equal(await read(86400), "1");
+  assert.equal(await read(15), "1");
+  now += 3600000;
+  assert.equal(await read(15), "2");
+  now += 16000;
+  assert.equal(await read(15), "2");
+  await settle();
+  assert.equal(await read(15), "3");
+  now += 16000;
+  assert.equal(await read(15, 0), "4");
+});
+
+await checkAsync("a delayed SWR write cannot replace a newer explicit refresh", async () => {
+  const url = http.SOOP_ORIGIN + "/race";
+  const read = (revalidate = 15) => http.fetchUmbText(url, { revalidate });
+  respond = () => "0";
+  await read();
+  now += 16000;
+  const slow = Promise.withResolvers();
+  respond = () => slow.promise;
+  assert.equal(await read(), "0");
+  respond = () => "2";
+  const refreshed = read(0);
+  await settle();
+  slow.resolve("1");
+  assert.equal(await refreshed, "2");
+  await settle();
+  assert.equal(await read(), "2");
+});
+
+await checkAsync("Next cache hits retain the original fetch time and cannot revive expired responses", async () => {
+  const load = () => http.runWithPersistentCache(["clock"], 60, async () => "value");
+  const first = await load();
+  now += 5000;
+  assert.equal((await load()).fetchedAt, first.fetchedAt);
+  const url = http.SOOP_ORIGIN + "/persistent";
+  respond = () => "archive";
+  assert.equal(await http.fetchUmbText(url, { revalidate: 60, staleGraceSeconds: 0 }), "archive");
+  now += 3600000;
+  respond = () => "current";
+  assert.equal(await http.fetchUmbText(url, { revalidate: 60, staleGraceSeconds: 0 }), "current");
+});
+
+const streamsAt = version => ({ official_live_list: [{ broad_no: version }] });
+const pollOptions = { includeSchedule: false };
+
+await checkAsync("a delayed full feed cannot seed an older poll over a newer poll", async () => {
+  const today = Promise.withResolvers();
+  let version = 1;
+  respond = path => {
+    if (path === "/api/match/today") return today.promise;
+    if (path === "/api/match/live") return streamsAt(version);
+    return [];
+  };
+  await service.getUmbTournaments({ fresh: true });
+  const full = service.getUmbLiveFeed();
+  await settle();
+  version = 2;
+  const poll = await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  today.resolve([]);
+  assert.equal((await full).streams[0].broadNo, 1);
+  assert.equal(poll.streams[0].broadNo, 2);
+  assert.equal((await service.getUmbLiveFeed(pollOptions)).streams[0].broadNo, 2);
+});
+
+await checkAsync("poll writes are ordered by request start even when an explicit refresh finishes last", async () => {
+  now += 16000;
+  const catalog = Promise.withResolvers();
+  let version = 1;
+  respond = path => path === "/api/games" ? catalog.promise : streamsAt(version);
+  const slow = service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  await settle();
+  version = 2;
+  const newer = await service.getUmbLiveFeed(pollOptions);
+  catalog.resolve([]);
+  assert.equal((await slow).streams[0].broadNo, 1);
+  assert.equal(newer.streams[0].broadNo, 2);
+  assert.equal((await service.getUmbLiveFeed(pollOptions)).streams[0].broadNo, 2);
+});
+
+await checkAsync("a catalog alone cannot replace live results or extend their grace", async () => {
+  respond = path => path === "/api/games" ? [] : streamsAt(7);
+  await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  respond = path => path === "/api/games" ? [] : null;
+  now += 16000;
+  const degraded = await service.getUmbLiveFeed(pollOptions);
+  assert.equal(degraded.reachable, false);
+  assert.equal(degraded.streams[0].broadNo, 7);
+  now += 120000;
+  assert.deepEqual((await service.getUmbLiveFeed(pollOptions)).streams, []);
+});
+
+await checkAsync("failed and malformed rankings never persist as a healthy empty edition", async () => {
+  persisted.clear();
+  for (const payload of [null, "<html><h2>Edition unavailable</h2>Bad gateway</html>"]) {
+    respond = () => payload;
+    const data = await service.getUmbRankings();
+    assert.equal(data.reachable, false);
+    assert.deepEqual(data.rows, []);
+    assert.equal(persisted.size, 0);
+  }
+  respond = () => rankingHtml;
+  const good = await service.getUmbRankings();
+  assert.equal(good.rows.length, 20);
+  assert.equal(good.reachable, true);
+  assert.equal(persisted.size, 1);
+  persisted.clear();
+  respond = () => "<html>Bad gateway</html>";
+  now += 3600001;
+  assert.deepEqual((await service.getUmbRankings()).rows, good.rows);
+  await settle();
+  const degraded = await service.getUmbRankings();
+  assert.equal(degraded.reachable, false);
+  assert.deepEqual(degraded.rows, good.rows);
+  await settle();
+  assert.equal(persisted.size, 0);
+  now += 86400000;
+  const expired = await service.getUmbRankings();
+  assert.equal(expired.reachable, false);
+  assert.deepEqual(expired.rows, []);
+});
+
+const game = (game_no, game_status) => ({ game_no, game_status, csc_no: 215 });
+const matchList = (game_no, match_no) => [{ game_no, match_no, player_list: [{ player_no: 299 }] }];
+const schedule = gameNo => service.getUmbScheduleData(gameNo, { includeLiveTables: false });
+const archived = gameNo => [...persisted.values()].some(feed =>
+  Array.isArray(feed.value) && feed.value.some(match => match.gameNo === gameNo && match.matchNo > 0));
+
+await checkAsync("cold player details cannot archive uncatalogued or playing events", async () => {
+  persisted.clear();
+  now += 3600000;
+  const [active, missing] = service.getUmbPlayerHero(299).recentGameNos;
+  const catalog = Promise.withResolvers();
+  let version = 1;
+  respond = path => {
+    if (path === "/api/games") return catalog.promise;
+    if (path === "/ranking") return rankingHtml;
+    return matchList(Number(path.split("/")[3]), version);
+  };
+  const player = service.getUmbPlayerDetails(299);
+  await settle();
+  catalog.resolve([game(active, "PLAYING")]);
+  assert.ok((await player).upcomingMatches.length);
+  assert.equal(archived(active), false);
+  assert.equal(archived(missing), false);
+  now += 16000;
+  version = 2;
+  for (const id of [active, missing]) {
+    const data = await service.getUmbTournamentMatches(id);
+    assert.equal(data.matches[0].matchNo, 2);
+  }
+});
+
+await checkAsync("only explicit FINISHED events persist, and status transitions force reloads", async () => {
+  const id = 821;
+  let status = "FINISHED";
+  let version = 1;
+  respond = path => path === "/api/games" ? [game(id, status)] : matchList(id, version);
+  const reload = async () => {
+    await service.getUmbTournaments({ fresh: true });
+    return (await schedule(id)).matches[0].matchNo;
+  };
+  assert.equal(await reload(), 1);
+  assert.ok(archived(id));
+  status = "PLAYING";
+  version = 2;
+  assert.equal(await reload(), 2);
+  status = "FINISHED";
+  version = 3;
+  assert.equal(await reload(), 3);
+});
+
+await checkAsync("missing and pending game statuses stay on short cache lifetimes", async () => {
+  for (const [id, status] of [[822, undefined], [823, "READY"]]) {
+    let version = 1;
+    respond = path => path === "/api/games" ? [game(id, status)] : matchList(id, version);
+    await service.getUmbTournaments({ fresh: true });
+    assert.equal((await schedule(id)).matches[0].matchNo, 1);
+    assert.equal(archived(id), false);
+    now += 16000;
+    version = 2;
+    assert.equal((await schedule(id)).matches[0].matchNo, 2);
+  }
+});
+
+await checkAsync("failed match reads degrade schedules and only retain compatible, unexpired results", async () => {
+  const id = 824;
+  let payload = null;
+  respond = path => path === "/api/games" ? [game(id, "PLAYING")] : payload;
+  await service.getUmbTournaments({ fresh: true });
+  const failed = await schedule(id);
+  assert.equal(failed.reachable, false);
+  assert.equal(failed.selectedTournament.gameNo, id);
+  payload = { error: "bad gateway" };
+  assert.equal((await service.getUmbTournamentMatches(id)).reachable, false);
+  payload = matchList(id, 42);
+  assert.equal((await schedule(id)).reachable, true);
+  now += 16000;
+  payload = null;
+  const degraded = await schedule(id);
+  assert.equal(degraded.reachable, false);
+  assert.equal(degraded.matches[0].matchNo, 42);
+  assert.equal((await service.getUmbTournamentMatches(id)).reachable, false);
+  now += 90000;
+  assert.deepEqual((await schedule(id)).matches, []);
+  payload = [];
+  assert.equal((await schedule(id)).reachable, true);
+});
+
+await checkAsync("a delayed catalog cannot restore FINISHED after a fresh PLAYING result", async () => {
+  now += 3600000;
+  persisted.clear();
+  const delayed = Promise.withResolvers();
+  const id = 825;
+  respond = () => delayed.promise;
+  const cold = service.getUmbTournaments();
+  await settle();
+  respond = path => path === "/api/games" ? [game(id, "PLAYING")] : matchList(id, 1);
+  const fresh = await service.getUmbTournaments({ fresh: true });
+  delayed.resolve([game(id, "FINISHED")]);
+  await cold;
+  assert.equal(fresh.tournaments[0].status, "PLAYING");
+  assert.equal((await schedule(id)).selectedTournament.status, "PLAYING");
+  assert.equal(archived(id), false);
+});
+
+await checkAsync("an invalid catalog degrades the schedule without caching an empty tournament list", async () => {
+  now += 3600000;
+  persisted.clear();
+  respond = () => ({ error: "unavailable" });
+  assert.equal((await schedule(826)).reachable, false);
+  assert.equal(persisted.size, 0);
+  respond = path => path === "/api/games" ? [game(826, "PLAYING")] : [];
+  assert.equal((await schedule(826)).selectedTournament.gameNo, 826);
+  respond = () => null;
+  const fallback = await service.getUmbTournaments({ fresh: true });
+  assert.equal(fallback.reachable, false);
+  assert.equal(fallback.tournaments[0].gameNo, 826);
+  now += 1800000;
+  assert.deepEqual((await service.getUmbTournaments({ fresh: true })).tournaments, []);
+});
+
+await checkAsync("delayed full live feed from prior tournament cannot repopulate cache after poll advances", async () => {
+  now += 3600000;
+  persisted.clear();
+  const delayedToday = Promise.withResolvers();
+  let activeGame = 901;
+  respond = path => {
+    if (path === "/api/games") return [game(activeGame, "PLAYING")];
+    if (path === "/api/match/today") return delayedToday.promise;
+    if (path === "/api/match/live") return { official_live_list: [{ match_no: 55, game_no: activeGame, match_status: "PLAYING", player_list: [
+      { player_no: 1, name_en: "Alpha", total_score: 10 },
+      { player_no: 2, name_en: "Beta", total_score: 5 },
+    ] }] };
+    if (path === `/api/game/${activeGame}/matches`) return [{
+      match_no: 55, game_no: activeGame, match_status: "PLAYING", player_list: [
+        { player_no: 2, name_en: "Beta", total_score: 0 },
+        { player_no: 99, name_en: "Gamma", total_score: 0 },
+      ],
+    }];
+    return [];
+  };
+  await service.getUmbTournaments({ fresh: true });
+  const staleFull = service.getUmbLiveFeed({ fresh: true });
+  await settle();
+  activeGame = 902;
+  const newerPoll = await service.getUmbLiveFeed({ ...pollOptions, fresh: true });
+  assert.equal(newerPoll.activeTournament.gameNo, 902);
+  delayedToday.resolve([]);
+  const staleResult = await staleFull;
+  assert.equal(staleResult.activeTournament.gameNo, 901);
+  // Mismatched player_no 99 must not inherit Alpha's score (10) by positional fallback.
+  assert.equal(staleResult.scheduleMatches[0].players[0].score, 5);
+  assert.equal(staleResult.scheduleMatches[0].players[1].score, 0);
+  const currentFull = await service.getUmbLiveFeed();
+  assert.equal(currentFull.activeTournament.gameNo, 902);
+});
+
+Date.now = realNow;
 
 console.log(`\n${passed}/${passed + failures.length} UMB tests passed`);
 if (failures.length > 0) {
