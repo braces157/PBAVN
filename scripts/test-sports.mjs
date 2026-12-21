@@ -364,3 +364,37 @@ test("service resolves colliding initials by circuit and then player merit", asy
   });
   assert.deepEqual(await resolveMatchPlayerCodes(["AB Testman", "Axel-Ben Testman"]), ["M3", "M1"]);
 });
+
+test("a fresh poll links the broadcast and uses the card's player code from one board read", async () => {
+  const watchUrl = "https://youtu.be/example";
+  let reads = 0;
+  const http = {
+    fetchTeamFragment: async () => "",
+    fetchHtmlFragment: async (path, options) => {
+      assert.match(path, /live_info\.asp\?TourCode=273&LangCode=en/);
+      assert.equal(options.revalidate, 0);
+      reads++;
+      return `<div class="set_game"><a href="${watchUrl}">Stream</a>
+        <a onclick="setview(99495)">scores</a><ul class="score_01">
+        <li><a onclick="comPlayerInfoTour('en','PBA1','M9001','HB Moon')"></a></li>
+        <li><a onclick="comPlayerInfoTour('en','PBA1','M9002','Other')"></a></li>
+        </ul></div>`;
+    },
+  };
+  const scoreboard = loadPba("scoreboard", { "./http": http });
+  scoreboard.getScorecard = async () => ({
+    sets: [{ setNo: 1, gameType: "GP15", players: [{ name: "HB Moon", points: 2 }, { name: "Other", points: 3 }] }],
+  });
+  const { getLiveFeed } = loadPba("live", {
+    "./http": http, "./scoreboard": scoreboard,
+    "./api": {
+      getPlayerDirectory: async () => [{ MemCode: "M123", PlayerNameEN: "HB Moon", NationCode: "US" }],
+      getPlayer: async () => null,
+    },
+  });
+  const { matches: [match] } = await getLiveFeed("273", { fresh: true });
+  assert.equal(match.watchUrl, watchUrl);
+  assert.equal(match.sides[0].memCode, "M9001");
+  assert.equal(match.sides[0].nation, undefined);
+  assert.equal(reads, 1);
+});
