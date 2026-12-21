@@ -82,20 +82,19 @@ export function UmbTournamentMatches({
 
   return (
     <div className="space-y-5">
-      {/* Stage tabs, country filter chips, search, and timezone bar */}
+      {/* Stage filters, country filter chips, search, and timezone bar */}
       <Card className="overflow-hidden">
         <div className="space-y-3 bg-secondary/30 px-4 py-3.5 sm:px-5">
-          {/* Stage Tabs */}
+          {/* Stage filters */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-0.5"
-              role="tablist"
+              role="group"
               aria-label="Tournament stages"
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={selectedStage === "ALL"}
+                aria-pressed={selectedStage === "ALL"}
                 onClick={() => setSelectedStage("ALL")}
                 className={cn(
                   "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors sm:min-h-[30px]",
@@ -114,8 +113,7 @@ export function UmbTournamentMatches({
                   <button
                     key={stage.key}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
+                    aria-pressed={active}
                     onClick={() => setSelectedStage(stage.key)}
                     className={cn(
                       "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors sm:min-h-[30px]",

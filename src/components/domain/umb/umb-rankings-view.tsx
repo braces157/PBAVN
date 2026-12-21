@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -13,6 +10,8 @@ import {
   X,
 } from "lucide-react";
 import { grouped } from "@/lib/format";
+import type { SortDir } from "./umb-directory-model";
+import { UmbSortableHeader } from "./umb-sort-button";
 import { Card } from "@/components/ui/card";
 import { EmptyState, RankBadge, cn } from "@/components/ui/primitives";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
@@ -55,7 +54,6 @@ export interface UmbRankingEntry {
 }
 
 type SortField = "pos" | "name" | "federation" | "points";
-type SortDir = "asc" | "desc";
 
 const PAGE_SIZE = 100;
 const PINNED_FEDERATIONS = ["VN", "KR"] as const;
@@ -360,39 +358,35 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th scope="col" className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4">
-                    <SortButton
-                      label="#"
-                      active={sortField === "pos"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("pos")}
-                    />
-                  </th>
-                  <th scope="col" className="px-2 py-2.5 sm:px-3">
-                    <SortButton
-                      label="Player"
-                      active={sortField === "name"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("name")}
-                    />
-                  </th>
-                  <th scope="col" className="hidden px-3 py-2.5 sm:table-cell">
-                    <SortButton
-                      label="Federation"
-                      active={sortField === "federation"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("federation")}
-                    />
-                  </th>
-                  <th scope="col" className="px-3 py-2.5 text-right sm:px-4">
-                    <SortButton
-                      label="Points"
-                      align="right"
-                      active={sortField === "points"}
-                      dir={sortDir}
-                      onClick={() => toggleSort("points")}
-                    />
-                  </th>
+                  <UmbSortableHeader
+                    className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4"
+                    label="#"
+                    active={sortField === "pos"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("pos")}
+                  />
+                  <UmbSortableHeader
+                    className="px-2 py-2.5 sm:px-3"
+                    label="Player"
+                    active={sortField === "name"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("name")}
+                  />
+                  <UmbSortableHeader
+                    className="hidden px-3 py-2.5 sm:table-cell"
+                    label="Federation"
+                    active={sortField === "federation"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("federation")}
+                  />
+                  <UmbSortableHeader
+                    className="px-3 py-2.5 text-right sm:px-4"
+                    label="Points"
+                    align="right"
+                    active={sortField === "points"}
+                    dir={sortDir}
+                    onClick={() => toggleSort("points")}
+                  />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -492,40 +486,5 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         </>
       )}
     </Card>
-  );
-}
-
-function SortButton({
-  label,
-  active,
-  dir,
-  align = "left",
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  dir: SortDir;
-  align?: "left" | "right";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider transition-colors hover:text-foreground",
-        align === "right" && "ml-auto justify-end",
-        active && "text-foreground",
-      )}
-    >
-      <span>{label}</span>
-      {!active ? (
-        <ArrowUpDown className="size-3 opacity-45" aria-hidden="true" />
-      ) : dir === "asc" ? (
-        <ArrowUp className="size-3" aria-hidden="true" />
-      ) : (
-        <ArrowDown className="size-3" aria-hidden="true" />
-      )}
-    </button>
   );
 }
