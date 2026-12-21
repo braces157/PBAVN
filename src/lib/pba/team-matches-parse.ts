@@ -361,25 +361,21 @@ export interface BoutInnings {
   rows: { inning: number; sides: [InningSide | null, InningSide | null] }[];
 }
 
-interface RawInning {
-  InnScore?: string;
-  OnePoint?: string;
-  TwoPoint?: string;
-  TotalScore?: string;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-interface RawInnings {
-  MaxInn?: string;
-  InnInfo1?: RawInning[];
-  InnInfo2?: RawInning[];
+function scoreNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  return typeof value === "string" ? number(value) : null;
 }
 
-function inningOf(raw: RawInning | undefined): InningSide | null {
-  if (!raw) return null;
-  const score = number(raw.InnScore ?? null);
-  const onePoint = number(raw.OnePoint ?? null);
-  const twoPoint = number(raw.TwoPoint ?? null);
-  const total = number(raw.TotalScore ?? null);
+function inningOf(raw: unknown): InningSide | null {
+  if (!isRecord(raw)) return null;
+  const score = scoreNumber(raw.InnScore);
+  const onePoint = scoreNumber(raw.OnePoint);
+  const twoPoint = scoreNumber(raw.TwoPoint);
+  const total = scoreNumber(raw.TotalScore);
   if (score === null || total === null) return null;
   return { score, onePoint: onePoint ?? 0, twoPoint: twoPoint ?? 0, total };
 }
@@ -387,19 +383,20 @@ function inningOf(raw: RawInning | undefined): InningSide | null {
 export function parseInnings(json: string | null): BoutInnings {
   if (!json) return { maxInnings: 0, rows: [] };
 
-  let raw: RawInnings;
+  let raw: unknown;
   try {
-    raw = JSON.parse(json) as RawInnings;
+    raw = JSON.parse(json);
   } catch {
     return { maxInnings: 0, rows: [] };
   }
 
+  if (!isRecord(raw)) return { maxInnings: 0, rows: [] };
   const first = Array.isArray(raw.InnInfo1) ? raw.InnInfo1 : [];
   const second = Array.isArray(raw.InnInfo2) ? raw.InnInfo2 : [];
   const length = Math.max(first.length, second.length);
   if (length === 0) return { maxInnings: 0, rows: [] };
 
-  const maxInnings = number(raw.MaxInn ?? null);
+  const maxInnings = scoreNumber(raw.MaxInn);
   const rows = Array.from({ length }, (_, index) => ({
     inning: index + 1,
     sides: [inningOf(first[index]), inningOf(second[index])] as [InningSide | null, InningSide | null],

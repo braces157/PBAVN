@@ -266,23 +266,22 @@ export function parseSetInnings(html: string | null): SetInnings {
 export function parseLiveBoard(html: string | null): LiveMatchRef[] {
   if (!html) return [];
 
-  const found = new Set<string>();
-  for (const pattern of [
-    /live_info_setview\.asp\?PSTCode=(\d+)/gi,
-    /setview\(\s*(\d+)\s*\)/gi,
-    // Any other form the board uses to carry a match code, e.g. a data
-    // attribute or a quoted query string.
-    /PSTCode\D{0,3}(\d{4,7})/gi,
-  ]) {
-    for (const match of html.matchAll(pattern)) found.add(match[1]);
+  // A broadcast may precede or follow its scorecard. Keep the card boundary
+  // even when one of the tables has no stream.
+  const cards = html.split(/(?=<(?:div|li)\b[^>]*\bclass=["'][^"']*\b(?:set_game|set_box)\b[^"']*["'])/i);
+  const found = new Map<string, string | null>();
+  for (const card of cards) {
+    const codes = new Set<string>();
+    for (const match of card.matchAll(/setview\(\s*(\d+)\s*\)|live_info_setview\.asp\?PSTCode=(\d+)|PSTCode\D{0,3}(\d{4,7})/gi)) {
+      codes.add(match[1] ?? match[2] ?? match[3]);
+    }
+    const url = card.match(/https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/i)?.[0];
+    for (const code of codes) {
+      // Without an unambiguous link, keep the scorecard alone.
+      found.set(code, found.get(code) ?? (codes.size === 1 ? url ?? null : null));
+    }
   }
-
-  const youTube = html.match(
-    /https?:\/\/(?:www\.)?(?:youtube\.com\/[\w?=&%./-]+|youtu\.be\/[\w-]+)/i,
-  );
-  const watchUrl = youTube?.[0] ?? null;
-
-  return [...found].map((pstCode) => ({ pstCode, watchUrl }));
+  return Array.from(found, ([pstCode, watchUrl]) => ({ pstCode, watchUrl }));
 }
 
 /**
