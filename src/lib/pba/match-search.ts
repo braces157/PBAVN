@@ -61,25 +61,21 @@ export interface SeasonMatchResult {
 /**
  * The search term, if there is one that can work.
  *
- * The terminal matches Latin fragments of the name it publishes itself — the
- * directory's `PlayerNameENShort` ("KH Cho"), not its full display name
- * ("Keon-hwi CHO"), is the form the terminal knows. The surname fragment is
- * therefore the term: it is the one string that reliably hits, and the
- * collisions a fragment invites are exactly what the MemCode filter and the
- * page caps exist for. A Korean name is never a fallback — with `LangCode=en`
- * it verifiably answers 0 bytes, which would read as a player with no matches.
+ * The terminal matches Latin fragments of `PlayerNameENShort` ("GY Kim",
+ * "Q. Nguyen"), not the full display name ("Ga-young KIM"). Use the full
+ * short name so common surnames stay under the per-tour page cap; fall back
+ * to the surname only when `nameEnShort` is missing or non-ASCII. A Korean
+ * name is never a fallback — with `LangCode=en` it returns 0 bytes.
  */
 export function searchNameOf(
   nameEn: string | null | undefined,
   nameEnShort: string | null | undefined,
 ): string | null {
-  for (const candidate of [nameEnShort, nameEn]) {
-    const words = (candidate ?? "").trim().split(/\s+/).filter(Boolean);
-    const term = words[words.length - 1] ?? "";
-    if (!term || !/^[\x20-\x7E]+$/.test(term)) continue;
-    return term;
-  }
-  return null;
+  const short = (nameEnShort ?? "").trim().replace(/\s+/g, " ");
+  if (short && /^[\x20-\x7E]+$/.test(short)) return short;
+  const words = (nameEn ?? "").trim().split(/\s+/).filter(Boolean);
+  const term = words[words.length - 1] ?? "";
+  return term && /^[\x20-\x7E]+$/.test(term) ? term : null;
 }
 
 /** Run `fn` over `items` with at most `limit` promises in flight, preserving order. */

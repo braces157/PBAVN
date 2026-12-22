@@ -515,3 +515,12 @@ for (const failure of ["terminal", "partial day", "ranking write"]) {
 test("sports sync accepts a reachable empty fixture list and published rankings", async () => {
   assert.equal(await runSync(), "completed");
 });
+
+test("match search keeps the full ASCII short name and falls back to the English surname", () => {
+  const { searchNameOf } = loadPba("match-search", { "./http": { fetchHtmlFragment: async () => "" } });
+  assert.equal(searchNameOf("Ga-young KIM", "GY  Kim"), "GY Kim");
+  assert.equal(searchNameOf("Quoc-nguyen NGUYEN", "Q. Nguyen"), "Q. Nguyen");
+  assert.equal(searchNameOf("Ga-young KIM", "김가영"), "KIM");
+  assert.equal(searchNameOf("Ga-young KIM", null), "KIM");
+  assert.equal(searchNameOf("김가영", ""), null);
+});
