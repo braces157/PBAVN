@@ -111,7 +111,7 @@ export function EventHeader({
             </p>
           </div>
 
-          <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
+          <div className="relative flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
             {sisterEvent && (
               <Link
                 href={`/schedule/${sisterEvent.id}`}
@@ -142,12 +142,12 @@ export function EventHeader({
               pbatour.org
               <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             </a>
-            <details className="group relative sm:hidden">
+            <details className="group sm:hidden">
               <summary className="inline-flex min-h-[38px] cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground [&::-webkit-details-marker]:hidden">
                 Links
                 <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <div className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+              <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
                 {[
                   ...(entry.guideUrl ? [{ href: entry.guideUrl, label: "Event guide" }] : []),
                   { href: "https://www.pbatour.org/en/tournament/schedule/index", label: "pbatour.org" },

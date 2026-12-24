@@ -11,11 +11,7 @@ import { UmbKickoffTime, useUmbTzMode } from "./umb-time";
 import { formatAvg, formatUmbCountdown, formatUmbPlayerName, parseUmbKickoffDate } from "./umb-format";
 import { BroadcastStrip } from "./umb-broadcast-strip";
 import { type LiveMatchProps } from "./umb-live-match-model";
-
-const BALL_DOTS = [
-  "bg-white border border-zinc-500 shadow-xs",
-  "bg-red-500 ring-1 ring-red-400/40",
-];
+import { BALL_DOTS } from "./umb-match-presentation";
 
 export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isActive, currentInning, stageTarget }: {
   match: LiveMatchProps;
@@ -413,7 +409,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
           {isActive && stageTarget && (
             <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="ml-auto h-full rounded-full bg-red-500 transition-all duration-300"
+                className="ml-auto h-full rounded-full bg-yellow-400 transition-all duration-300"
                 style={{ width: `${Math.min(100, Math.round((liveP2.score / stageTarget) * 100))}%` }}
               />
             </div>

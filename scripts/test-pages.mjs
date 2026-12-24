@@ -223,6 +223,8 @@ test("cue balls come from the set sheet and an impossible pair is not trusted", 
   const same = [{ ball: "yellow" }, { ball: "yellow" }];
   assert.equal(hasPublishedBalls(same), false);
   assert.deepEqual(ballsOf(same), ["white", "yellow"]);
+  // A live set can arrive with one side; both seats still need a colour.
+  assert.deepEqual(ballsOf(set.players.slice(0, 1)), ["white", "yellow"]);
 
   const a = { sides: [{ ball: "yellow" }, { ball: "white" }] };
   const b = { sides: [{ ball: "white" }, { ball: "yellow" }] };

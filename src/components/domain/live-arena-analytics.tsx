@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ball } from "@/lib/ball";
+import { ballsOf, type Ball } from "@/lib/ball";
 import { BALL_TONES, type BallTone } from "./match/ball-tones";
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
@@ -38,7 +38,6 @@ export function LiveArenaAnalytics({
   onBreakerDetected?: (breaker: number | null, setNo: number) => void;
 }) {
   const baseId = useId();
-  const tones = balls.map((ball) => BALL_TONES[ball]);
   const [tab, setTab] = useState<AnalyticsTab>("race");
   const [selectedSet, setSelectedSet] = useState<number | null>(null);
   const [detail, setDetail] = useState<LiveDetailPayload | null>(null);
@@ -119,12 +118,16 @@ export function LiveArenaAnalytics({
         activeDetail.displaySetNo < activeDetail.latestSetNo,
     );
   const setList = activeDetail?.sets ?? [];
+  // Balls are published per set, so follow the set on screen rather than the one in play.
+  const shownSet = setList.find((set) => set.setNo === shownSetNo);
+  const shownBalls = shownSet ? ballsOf(shownSet.players) : balls;
+  const tones = shownBalls.map((ball) => BALL_TONES[ball]);
   const totals = activeDetail?.totals ?? [];
 
   const series: ProgressionSeries[] = [
     {
       name: p1,
-      ball: balls[0],
+      ball: shownBalls[0],
       values: rows.map((r) => r.sides[0]?.total ?? 0),
       runs: rows.map((r) => (r.sides[0]?.onePoint ?? 0) + (r.sides[0]?.twoPoint ?? 0) * 2),
       onePoints: rows.map((r) => r.sides[0]?.onePoint ?? 0),
@@ -132,7 +135,7 @@ export function LiveArenaAnalytics({
     },
     {
       name: p2,
-      ball: balls[1],
+      ball: shownBalls[1],
       values: rows.map((r) => r.sides[1]?.total ?? 0),
       runs: rows.map((r) => (r.sides[1]?.onePoint ?? 0) + (r.sides[1]?.twoPoint ?? 0) * 2),
       onePoints: rows.map((r) => r.sides[1]?.onePoint ?? 0),

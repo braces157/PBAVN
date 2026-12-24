@@ -147,7 +147,7 @@ export function pickLivePlayerMeta(
 
 // Keep a cold player directory or profile read from blocking a live poll.
 // The underlying reads can finish warming their caches after the budget expires.
-async function withBudget<T>(task: Promise<T>): Promise<T | null> {
+export async function withBudget<T>(task: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([

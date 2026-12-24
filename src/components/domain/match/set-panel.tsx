@@ -207,6 +207,13 @@ export function ScorecardSets({ sets, live = false }: { sets: AnalysedSet[]; liv
     scrollTo.current = null;
   }, [hashOpens]);
 
+  // The address follows the tab, so a highlight link to a different set still changes the fragment.
+  const pick = (choice: number | "all") => {
+    setPicked(choice);
+    const { pathname, search } = window.location;
+    window.history.replaceState(null, "", `${pathname}${search}${choice === "all" ? "" : `#set-${choice}`}`);
+  };
+
   // Keep the chosen tab in view when a long match overflows the strip.
   useEffect(() => {
     const strip = tabs.current;
@@ -232,7 +239,7 @@ export function ScorecardSets({ sets, live = false }: { sets: AnalysedSet[]; liv
                 key={set.setNo}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setPicked(set.setNo)}
+                onClick={() => pick(set.setNo)}
                 className={cn(
                   "flex min-h-12 min-w-[76px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg px-2 py-1 transition-colors",
                   active ? "bg-secondary ring-1 ring-inset ring-foreground/25" : "hover:bg-secondary/60",
@@ -256,7 +263,7 @@ export function ScorecardSets({ sets, live = false }: { sets: AnalysedSet[]; liv
           <button
             type="button"
             aria-pressed={selected === "all"}
-            onClick={() => setPicked("all")}
+            onClick={() => pick("all")}
             className={cn(
               "min-h-12 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors",
               selected === "all"

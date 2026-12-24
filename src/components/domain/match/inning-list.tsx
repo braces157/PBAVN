@@ -16,7 +16,7 @@ function Run({ set, side, index, player, tone }: { tone: BallTone; set: Analysed
       <TurnVideo set={set} inning={turn?.inning ?? index + 1} player={player}>
         {scored > 0 ? (
           <span
-            title={best ? "Best run of the set" : undefined}
+            title={best ? `${side.name}'s best run this set` : undefined}
             className={cn(
               "inline-grid h-6 min-w-8 place-items-center rounded-md px-1.5 font-semibold",
               best ? tone.chip : cn("bg-secondary", tone.text),
