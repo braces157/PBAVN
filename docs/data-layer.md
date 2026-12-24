@@ -4,7 +4,7 @@ How PBA Hub caches upstream data, publishes the player directory and serves page
 
 ## Shared feed cache
 
-The database is optional. Set `NEON_LINK` to the pooled Postgres URL in the server's `.env.local` and run `npm run db:setup` for each new or existing database. The command creates the cache, expiry index, directory and sports tables and is safe to repeat. Set the same server-only variable on the deployment host before redeploying. Keep credentials out of Git and client code.
+The database is optional. Set `NEON_LINK` to the pooled Postgres URL in the server's `.env.local` and run `npm run db:setup` for each new or existing database. The command creates the cache, expiry index, replay, directory and sports tables and is safe to repeat. Set the same server-only variable on the deployment host before redeploying. Keep credentials out of Git and client code.
 
 On a memory miss, the server checks Neon for public PBA and UMB feeds with refresh intervals of at least five minutes, including parsed UMB rankings and completed matches. A miss loads the source and stores a compressed snapshot. Expired entries are pruned separately by the scheduled cleanup job.
 
@@ -23,6 +23,6 @@ Each refresh checks all pages against the reported total and rejects duplicate p
 
 ## Sports data and rendered pages
 
-Public overview routes reuse rendered HTML through the rewrite rules in [`next.config.ts`](../next.config.ts). Keep those rewrite conditions aligned whenever adding a server-side query filter. Search, pagination, alternate seasons and specific events render on demand, while live widgets poll `/api/live` and `/api/umb/live` separately.
+Public overview routes reuse rendered HTML through the rewrite rules in [`next.config.ts`](../next.config.ts). Keep those rewrite conditions aligned whenever adding a server-side query filter. Search, pagination, alternate seasons and other filtered views render on demand, while live widgets poll `/api/live` and `/api/umb/live` separately.
 
 SQL consumers can query `pbavn_tournaments`, `pbavn_rankings`, `pbavn_team_stats` and `pbavn_matches`. Rows for a given scope (season/league/metric, team round, or event/date) are replaced atomically in one transaction.
