@@ -58,7 +58,7 @@ export function TodayMatches({
   if (board.matches.length === 0) {
     return (
       <div className={cn("px-4 py-6 text-center", className)}>
-        <p className="text-[13px] font-medium text-foreground">
+        <p className="text-[14px] font-medium text-foreground">
           {board.partial
             ? "Live match feed did not respond completely for this date."
             : "No matches recorded for this date."}
@@ -96,7 +96,7 @@ export function TodayMatches({
 
       {groups.length === 0 ? (
         <div className="px-4 py-8 text-center">
-          <p className="text-[13px] font-medium text-foreground">No matches match your filter.</p>
+          <p className="text-[14px] font-medium text-foreground">No matches match your filter.</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Try clearing the player search or switching back to all countries.
           </p>
@@ -114,7 +114,7 @@ export function TodayMatches({
                   >
                     <span
                       className={cn(
-                        "shrink-0 rounded-[4px] border px-1.5 py-[1px] text-[9.5px] font-bold uppercase tracking-[0.06em]",
+                        "shrink-0 rounded-[4px] border px-1.5 py-[1px] text-[12px] font-bold uppercase tracking-[0.06em]",
                         circuitTone(group.event.league).badge,
                       )}
                     >
@@ -124,7 +124,7 @@ export function TodayMatches({
                       {group.event.title}
                     </span>
                   </Link>
-                  <span className="tnum shrink-0 text-[10.5px] font-semibold text-muted-foreground">
+                  <span className="tnum shrink-0 text-[12px] font-semibold text-muted-foreground">
                     {group.matches.length}
                   </span>
                 </header>

@@ -3,7 +3,8 @@ import type { CalendarEvent } from "@/lib/pba/calendar";
 import { leagueByCode, type EventStatus } from "@/lib/normalize";
 import { circuitTone } from "@/lib/circuit-tone";
 import { dayCount, fmtRange } from "@/lib/format";
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ChevronDown, ExternalLink } from "lucide-react";
+import { knownVenue } from "@/lib/venue";
 import { EventCrest } from "@/components/ui/media";
 import { LiveChip, TabStrip, cn } from "@/components/ui/primitives";
 import { ShareButton } from "@/components/ui/share-button";
@@ -53,7 +54,7 @@ export function EventHeader({
               {league.name}
             </Link>
           </span>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
             <Separator />
             <Link
               href={`/tournaments?season=${entry.season}&league=${entry.league}`}
@@ -62,7 +63,7 @@ export function EventHeader({
               {entry.season}–{Number(entry.season) + 1}
             </Link>
           </span>
-          <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+          <span className="hidden min-w-0 items-center gap-1.5 whitespace-nowrap sm:inline-flex">
             <Separator />
             <span className="max-w-[240px] truncate text-foreground sm:max-w-[300px]">{entry.title}</span>
           </span>
@@ -75,8 +76,8 @@ export function EventHeader({
             league={entry.league}
             size="lg"
           />
-          <div className="min-w-0 flex-1 basis-full sm:basis-[320px]">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          <div className="min-w-0 flex-1 basis-[200px] sm:basis-[320px]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
               <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-[0.08em] text-foreground">
                 <span className={cn("h-2 w-2 rounded-full", leagueDot)} aria-hidden="true" />
                 {league.name}
@@ -95,8 +96,12 @@ export function EventHeader({
             </h1>
             <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
               {fmtRange(entry.start, entry.end)}
-              <span className="mx-1.5 text-border">·</span>
-              <span className="font-sans">{entry.venue}</span>
+              {knownVenue(entry.venue) && (
+                <>
+                  <span className="mx-1.5 text-border">·</span>
+                  <span className="font-sans">{entry.venue}</span>
+                </>
+              )}
               {entry.sponsor !== "—" && (
                 <>
                   <span className="mx-1.5 text-border">·</span>
@@ -121,7 +126,7 @@ export function EventHeader({
                 href={entry.guideUrl}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline sm:min-h-[32px]"
+                className="hidden min-h-[38px] items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 hover:no-underline sm:inline-flex sm:min-h-[32px]"
               >
                 Event guide
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -132,11 +137,34 @@ export function EventHeader({
               href="https://www.pbatour.org/en/tournament/schedule/index"
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:min-h-[32px]"
+              className="hidden min-h-[38px] items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:inline-flex sm:min-h-[32px]"
             >
               pbatour.org
               <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
             </a>
+            <details className="group relative sm:hidden">
+              <summary className="inline-flex min-h-[38px] cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground [&::-webkit-details-marker]:hidden">
+                Links
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="absolute right-0 top-full z-30 mt-1 w-44 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+                {[
+                  ...(entry.guideUrl ? [{ href: entry.guideUrl, label: "Event guide" }] : []),
+                  { href: "https://www.pbatour.org/en/tournament/schedule/index", label: "pbatour.org" },
+                ].map((link) => (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="flex min-h-11 items-center justify-between px-3 text-xs font-medium text-foreground hover:bg-accent hover:no-underline"
+                  >
+                    {link.label}
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </details>
           </div>
         </div>
 

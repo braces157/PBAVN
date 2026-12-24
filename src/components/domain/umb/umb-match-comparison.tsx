@@ -16,26 +16,26 @@ export function MatchComparison({ name1, name2, compareRows, isActive }: {
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">Live Comparison</h2>
             {isActive && (
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
+              <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">
                 Auto-sync
               </span>
             )}
           </div>
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] font-semibold">
             <span className={cn("inline-flex min-w-0 items-center gap-1.5", PLAYER_TONES[0])}>
               <span className="size-2 shrink-0 rounded-full border border-zinc-600/80 bg-white dark:border-white/40" aria-hidden="true" />
               <span className="truncate">{name1}</span>
             </span>
             <span className={cn("inline-flex min-w-0 items-center gap-1.5", PLAYER_TONES[1])}>
               <span className="truncate">{name2}</span>
-              <span className="size-2 shrink-0 rounded-full bg-red-600 dark:bg-red-500" aria-hidden="true" />
+              <span className="size-2 shrink-0 rounded-full border border-yellow-600/70 bg-yellow-400" aria-hidden="true" />
             </span>
           </div>
         </header>
       ) : (
         <header className="border-b border-border bg-secondary/40 px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">Match Comparison</h2>
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-semibold">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] font-semibold">
             <span className={cn("inline-flex min-w-0 items-center gap-1.5", PLAYER_TONES[0])}>
               <span className={cn("size-2 shrink-0 rounded-full", BALL_DOTS[0])} aria-hidden="true" />
               <span className="truncate">{name1}</span>
@@ -66,12 +66,12 @@ export function MatchComparison({ name1, name2, compareRows, isActive }: {
                 >
                   {row.left}
                 </dd>
-                <dt className="text-[11px] font-medium text-muted-foreground">{row.label}</dt>
+                <dt className="text-[12px] font-medium text-muted-foreground">{row.label}</dt>
                 <dd
                   className={cn(
                     "font-mono tabular-nums",
                     row.better === "right"
-                      ? "font-bold text-red-700 dark:text-red-400"
+                      ? "font-bold text-yellow-700 dark:text-yellow-400"
                       : "text-muted-foreground",
                   )}
                 >
@@ -84,7 +84,7 @@ export function MatchComparison({ name1, name2, compareRows, isActive }: {
                   style={{ width: `${leftPct}%` }}
                 />
                 <div
-                  className={live ? "h-full bg-red-600 transition-all duration-300 dark:bg-red-500" : "h-full bg-red-600 dark:bg-red-500"}
+                  className={live ? "h-full bg-yellow-500 transition-all duration-300 dark:bg-yellow-400" : "h-full bg-yellow-500 dark:bg-yellow-400"}
                   style={{ width: `${rightPct}%` }}
                 />
               </div>

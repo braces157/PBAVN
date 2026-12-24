@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* The monospace won sign smudges at small sizes, so borrow it from a system sans. */
+@font-face {
+  font-family: "Won Sign";
+  src: local("Arial"), local("Roboto"), local("Helvetica Neue"), local("Malgun Gothic");
+  font-weight: 100 900;
+  unicode-range: U+20A9;
+}
+
 :root,
 [data-theme="light"] {
   color-scheme: only light;
@@ -278,7 +286,7 @@
   --font-display: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --font-sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --font-serif: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "Won Sign", var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-card: 10px;
 }
@@ -286,7 +294,7 @@
 :root {
   --sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --cond: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-  --mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --mono: "Won Sign", var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
@@ -378,7 +386,7 @@
   }
 
   .eyebrow {
-    font: 600 10.5px/1.2 var(--mono);
+    font: 600 12px/1.2 var(--mono);
     font-feature-settings: "ss09" 1;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -453,7 +461,7 @@
   .tag {
     display: inline-flex;
     align-items: center;
-    font: 700 10px/1 var(--cond);
+    font: 700 12px/1 var(--cond);
     letter-spacing: 0.05em;
     padding: 3px 6px;
     border-radius: var(--radius-chip);
@@ -568,7 +576,7 @@
     font-variant-numeric: tabular-nums;
   }
   .stat-table thead th {
-    font: 600 11px/1.2 var(--cond);
+    font: 600 12px/1.2 var(--cond);
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--ink-3);
@@ -588,7 +596,7 @@
   }
   .stat-table tbody td {
     padding: 8px 10px;
-    font-size: 13.5px;
+    font-size: 14px;
     line-height: 1.35;
     border-bottom: 1px solid var(--line);
     text-align: right;
@@ -600,7 +608,7 @@
   @media (max-width: 640px) {
     .stat-table thead th {
       padding: 7px 6px;
-      font-size: 10.5px;
+      font-size: 12px;
     }
     .stat-table thead th:first-child {
       padding-left: 10px;
@@ -610,7 +618,7 @@
     }
     .stat-table tbody td {
       padding: 7px 6px;
-      font-size: 12.5px;
+      font-size: 13px;
     }
     .stat-table tbody td:first-child {
       padding-left: 10px;
@@ -683,11 +691,11 @@
   }
 
   .rail-day {
-    @apply flex h-[54px] w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-card text-[9.5px] font-medium uppercase text-muted-foreground transition-colors hover:border-foreground/30 hover:no-underline;
-    @apply lg:h-7 lg:w-full lg:flex-row lg:justify-start lg:gap-1.5 lg:rounded-none lg:border-0 lg:px-2 lg:text-[11px] lg:normal-case lg:hover:bg-accent/50;
+    @apply flex h-[54px] w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg border border-border bg-card text-[12px] font-medium uppercase text-muted-foreground transition-colors hover:border-foreground/30 hover:no-underline;
+    @apply lg:h-7 lg:w-full lg:flex-row lg:justify-start lg:gap-1.5 lg:rounded-none lg:border-0 lg:px-2 lg:text-[12px] lg:normal-case lg:hover:bg-accent/50;
   }
   .rail-day b {
-    @apply font-mono text-sm font-semibold tabular-nums text-foreground lg:order-first lg:flex lg:size-5 lg:items-center lg:justify-center lg:rounded-md lg:text-[11px];
+    @apply font-mono text-sm font-semibold tabular-nums text-foreground lg:order-first lg:flex lg:size-5 lg:items-center lg:justify-center lg:rounded-md lg:text-[12px];
   }
   .rail-day i {
     @apply text-[14px] not-italic leading-1 lg:ml-auto;
@@ -812,7 +820,7 @@
   .cms-body th {
     background: var(--surface-2);
     color: var(--ink-2);
-    font: 600 11px var(--cond);
+    font: 600 12px var(--cond);
     text-transform: uppercase;
   }
 
@@ -836,6 +844,15 @@
   .home-row-enter {
     animation: home-row-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+
+  .home-ball-roll {
+    animation: home-ball-roll 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .home-ball-roll {
+      animation: none;
+    }
+  }
 }
 
 @keyframes home-stage-enter {
@@ -857,6 +874,12 @@
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes home-ball-roll {
+  from {
+    width: 0;
   }
 }
 

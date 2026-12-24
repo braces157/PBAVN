@@ -73,7 +73,7 @@ export default function AboutPage() {
 
           <div className="mt-4 grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 Core scoring
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">2-Point Bank Shots &amp; No Equalizer</h3>
@@ -86,7 +86,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--pba)]">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[var(--pba)]">
                 PBA &amp; LPBA Tours
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">Round Formats &amp; Shootouts</h3>
@@ -99,7 +99,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 PBA Team League
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">7-Set Order &amp; 3–2–1 Points</h3>
@@ -111,7 +111,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
                 Season stakes
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">World Championship &amp; Q-School</h3>
@@ -123,7 +123,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                 Special awards
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">Perfect Q &amp; Welcome Top Ranking</h3>
@@ -134,7 +134,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Glossary
               </p>
               <h3 className="mt-1 text-base font-semibold text-foreground">Reading the Abbreviations</h3>
@@ -166,7 +166,7 @@ export default function AboutPage() {
           <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-secondary/35 px-5 py-3.5">
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--pba)]">
+                <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[var(--pba)]">
                   Cross-tour rules
                 </p>
                 <h3 className="mt-0.5 text-base font-semibold text-foreground">
@@ -183,7 +183,7 @@ export default function AboutPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-border bg-secondary/20 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <tr className="border-b border-border bg-secondary/20 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <th className="w-[160px] px-5 py-2.5">Rule</th>
                     <th className="px-5 py-2.5">UMB (World Cup / World Championship)</th>
                     <th className="px-5 py-2.5">PBA / LPBA</th>
@@ -212,7 +212,7 @@ export default function AboutPage() {
 
           <div className="mt-4 grid gap-5 lg:grid-cols-[0.9fr_1.1fr] lg:gap-8">
             <div className="rounded-xl border border-border bg-card p-5">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                 Architecture
               </p>
               <dl className="mt-2.5">

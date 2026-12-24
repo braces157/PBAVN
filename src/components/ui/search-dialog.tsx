@@ -144,7 +144,7 @@ export default function SearchContents({
             <X className="size-4" aria-hidden="true" />
           </button>
         )}
-        <kbd className="mono hidden shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline-block">
+        <kbd className="mono hidden shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 text-[12px] text-muted-foreground sm:inline-block">
           ESC
         </kbd>
         <button
@@ -182,7 +182,7 @@ export default function SearchContents({
                 {matches.length > 0 && (
                   <Command.Group
                     heading="PBA Players"
-                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
                   >
                     {matches.map((row) => {
                       const tone = circuitTone(row.l);
@@ -194,7 +194,7 @@ export default function SearchContents({
                           className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-foreground">
+                            <span className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[12px] font-semibold text-foreground">
                               {initialsOf(row.e || row.k)}
                             </span>
                             <div className="min-w-0">
@@ -207,9 +207,9 @@ export default function SearchContents({
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
                             {row.r && row.r > 0 ? (
-                              <span className="mono text-[11px] font-medium text-muted-foreground">#{row.r}</span>
+                              <span className="mono text-[12px] font-medium text-muted-foreground">#{row.r}</span>
                             ) : null}
-                            <Badge variant="outline" className={`text-[10px] ${tone.badge}`}>
+                            <Badge variant="outline" className={`text-[12px] ${tone.badge}`}>
                               {circuitLabel(row.l)}
                             </Badge>
                           </div>
@@ -222,7 +222,7 @@ export default function SearchContents({
                 {umbMatches.length > 0 && (
                   <Command.Group
                     heading="UMB Players"
-                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+                    className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
                   >
                     {umbMatches.map((player) => (
                       <Command.Item
@@ -232,7 +232,7 @@ export default function SearchContents({
                         className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm aria-selected:bg-accent sm:min-h-0"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="relative inline-grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-[11px] font-semibold text-foreground">
+                          <span className="relative inline-grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-[12px] font-semibold text-foreground">
                             <span aria-hidden="true">{initialsOf(player.nameEn || player.nameKo)}</span>
                             {isSafeHttpsUrl(player.photoUrl) && (
                               <SafeImage
@@ -257,14 +257,14 @@ export default function SearchContents({
                                 </span>
                               )}
                             </div>
-                            <div className="mono truncate text-[11px] text-muted-foreground">
+                            <div className="mono truncate text-[12px] text-muted-foreground">
                               {player.subtitle}
                             </div>
                           </div>
                         </div>
                         <Badge
                           variant="outline"
-                          className="shrink-0 border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
+                          className="shrink-0 border-emerald-500/30 bg-emerald-500/10 text-[12px] text-emerald-700 dark:text-emerald-300"
                         >
                           UMB
                         </Badge>
@@ -278,7 +278,7 @@ export default function SearchContents({
             {matchedRoutes.length > 0 && (
               <Command.Group
                 heading="Pages"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
               >
                 {matchedRoutes.map((item) => {
                   const Icon = item.icon;
@@ -323,7 +323,7 @@ export default function SearchContents({
             )}
             <Command.Group
               heading="Quick Navigation"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
+              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground"
             >
               {matchedRoutes.map((item) => {
                 const Icon = item.icon;
@@ -347,7 +347,7 @@ export default function SearchContents({
         )}
       </Command.List>
 
-      <div className="hidden items-center justify-between border-t border-border bg-secondary/30 px-3.5 py-2 text-[11px] text-muted-foreground sm:flex">
+      <div className="hidden items-center justify-between border-t border-border bg-secondary/30 px-3.5 py-2 text-[12px] text-muted-foreground sm:flex">
         <span>↑↓ navigate · ↵ open · Esc close</span>
         {indexedTotal > 0 && (
           <span className="mono">{indexedTotal.toLocaleString("en-US")} players</span>

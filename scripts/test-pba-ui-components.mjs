@@ -66,7 +66,7 @@ const draw = {
 test("bracket columns halve the slot range and double spacing even in compact mode", () => {
   assert.deepEqual(sectionColumn(draw, quarter, 0).nodes, draw.byRound[128].slice(32, 48));
   assert.deepEqual(sectionColumn(draw, quarter, 2, true), { nodes: draw.byRound[32].slice(8, 12), slotPx: 352 });
-  assert.equal(sectionColumn(draw, quarter, 1).slotPx, 228);
+  assert.equal(sectionColumn(draw, quarter, 1).slotPx, 264);
 });
 
 test("played preliminaries open in list mode and empty rounds stay out of all matches", () => {

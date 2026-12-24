@@ -140,7 +140,7 @@ export default async function TeamFixturesPage({ searchParams }: PageProps) {
               season={season.시즌코드}
               round={selectedRound ? String(selectedRound.라운드코드) : undefined}
             />
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <FilterRow
                 label="Season"
                 basePath="/teams/matches"

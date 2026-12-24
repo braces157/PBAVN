@@ -18,7 +18,7 @@ export function Cell({ value }: { value: CellValue }) {
     return (
       <span
         className={cn(
-          "inline-grid h-5 min-w-5 place-items-center rounded-md px-1 font-mono text-[11px] font-semibold tabular-nums",
+          "inline-grid h-5 min-w-5 place-items-center rounded-md px-1 font-mono text-[12px] font-semibold tabular-nums",
           value.value === 1
             ? "bg-foreground text-background"
             : value.value <= 3
@@ -33,7 +33,7 @@ export function Cell({ value }: { value: CellValue }) {
 
   if (value.kind === "tag") {
     return (
-      <span className="inline-flex items-center rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      <span className="inline-flex items-center rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
         {value.text}
       </span>
     );
@@ -54,7 +54,7 @@ export function Cell({ value }: { value: CellValue }) {
       <Link
         href={value.href}
         onClick={(e) => e.stopPropagation()}
-        className="text-[13px] font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+        className="text-[14px] font-medium text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
       >
         {value.text}
       </Link>
@@ -81,14 +81,14 @@ export function Cell({ value }: { value: CellValue }) {
           fallback={null}
         />
       </span>
-      <span className="block min-w-0 max-w-[130px] sm:max-w-[175px]">
-        <span className="block truncate text-[12.5px] font-medium text-foreground group-hover/cell:underline sm:text-[13px]">
+      <span className="block min-w-0 max-w-[130px] sm:max-w-[220px]">
+        <span className="block truncate text-[12.5px] font-medium text-foreground group-hover/cell:underline sm:text-[14px]">
           {value.name}
         </span>
-        {value.sub && <span className="block truncate text-[10.5px] text-muted-foreground sm:text-[11px]">{value.sub}</span>}
+        {value.sub && <span className="block truncate text-[12px] text-muted-foreground">{value.sub}</span>}
       </span>
       {value.badge && (
-        <span className="shrink-0 rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase text-muted-foreground">
+        <span className="shrink-0 rounded-md border border-border bg-secondary/70 px-1.5 py-0.5 font-mono text-[12px] font-medium uppercase text-muted-foreground">
           {value.badge}
         </span>
       )}

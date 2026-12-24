@@ -36,7 +36,7 @@ export function TeamLiveBouts({
                   Set {bout.setNo ?? idx + 1}
                 </span>
                 {formatLabel && (
-                  <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
+                  <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px] text-muted-foreground">
                     {formatLabel}
                   </span>
                 )}

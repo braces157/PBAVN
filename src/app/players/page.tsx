@@ -203,7 +203,7 @@ export default async function PlayersPage({ searchParams }: PageProps) {
   ].filter((item): item is string => Boolean(item));
 
   const secondaryFilters = (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       {(nations.length > 1 || Boolean(nation)) && (
         <FilterRow
           label="Nation"
@@ -218,56 +218,25 @@ export default async function PlayersPage({ searchParams }: PageProps) {
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <FilterRow
-          label="Sort"
-          basePath="/players"
-          paramKey="sort"
-          active={sort}
-          params={{ league, q: query || undefined, initial: initial || undefined, nation: nation || undefined }}
-          options={(Object.keys(SORT_LABELS) as SortOption[]).map((key) => ({
-            value: key,
-            label: SORT_LABELS[key],
-          }))}
-        />
-
-        {!query && (
-          <div className="no-scrollbar flex max-w-full items-center gap-0.5 overflow-x-auto py-0.5">
-            <span className="mr-1.5 shrink-0 text-xs font-medium text-muted-foreground">Index</span>
-            <Link
-              href={buildPlayersHref({ league, initial: undefined, q: undefined })}
-              className={cn(
-                "grid h-10 min-w-10 shrink-0 place-items-center rounded-md px-2.5 text-xs font-medium transition-colors hover:no-underline sm:h-7 sm:min-w-7 sm:px-2 sm:text-[11px]",
-                !initial
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-              )}
-            >
-              All
-            </Link>
-            {INITIALS.map((letter) => (
-              <Link
-                key={letter}
-                prefetch={false}
-                href={buildPlayersHref({
-                  league,
-                  initial: letter,
-                  q: undefined,
-                  sort: requestedSort ? baseParams.sort : "name",
-                })}
-                className={cn(
-                  "grid h-10 w-10 shrink-0 place-items-center rounded-md font-mono text-xs font-medium transition-colors hover:no-underline sm:h-7 sm:w-7 sm:text-[11px]",
-                  initial === letter
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
-                )}
-              >
-                {letter}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
+      <FilterRow
+        label="Sort"
+        basePath="/players"
+        paramKey="sort"
+        active={sort}
+        params={{ league, q: query || undefined, initial: initial || undefined, nation: nation || undefined }}
+        options={(Object.keys(SORT_LABELS) as SortOption[]).map((key) => ({
+          value: key,
+          label: SORT_LABELS[key],
+        }))}
+      />
+      {initial && (
+        <Link
+          href={buildPlayersHref({ initial: undefined })}
+          className="inline-flex h-10 items-center text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          Names starting with {initial} · Clear
+        </Link>
+      )}
     </div>
   );
 
@@ -362,7 +331,7 @@ export default async function PlayersPage({ searchParams }: PageProps) {
                 {hasActiveFilters && (
                   <Link
                     href="/players"
-                    className="inline-flex h-10 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-7 sm:text-[11px]"
+                    className="inline-flex h-10 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent hover:no-underline sm:h-7 sm:text-[12px]"
                   >
                     Reset all
                   </Link>
@@ -412,7 +381,7 @@ function PlayerCard({ player }: { player: Player }) {
           <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <Chip tone={league.tone} className="!px-1.5 !py-0 !text-[9.5px]">
+              <Chip tone={league.tone} className="!px-1.5 !py-0 !text-[12px]">
                 {leagueShort(player.league)}
               </Chip>
               <NationPlate code={player.nation} />
@@ -430,7 +399,7 @@ function PlayerCard({ player }: { player: Player }) {
             <span
               title="Career prize rank"
               className={cn(
-                "mono inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums",
+                "mono inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[12px] font-semibold tabular-nums",
                 player.prizeRank === 1
                   ? "bg-amber-500 text-zinc-950"
                   : player.prizeRank <= 3
@@ -460,19 +429,19 @@ function PlayerCard({ player }: { player: Player }) {
         className="grid grid-cols-4 divide-x divide-border/60 border-t border-border/60 bg-secondary/40 text-center transition-colors hover:bg-secondary/70 hover:no-underline"
       >
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">AVG</p>
+          <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">AVG</p>
           <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
             {average(player.average)}
           </p>
         </div>
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">HR</p>
+          <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">HR</p>
           <p className="mt-0.5 font-mono text-xs font-medium tabular-nums text-foreground">
             {player.highRun || "—"}
           </p>
         </div>
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">W–L</p>
+          <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">W–L</p>
           <p
             title={player.wins || player.losses ? `${percent(rate, 0)} career win rate` : undefined}
             className="mt-0.5 whitespace-nowrap font-mono text-xs font-medium tabular-nums text-foreground"
@@ -481,7 +450,7 @@ function PlayerCard({ player }: { player: Player }) {
           </p>
         </div>
         <div className="px-1.5 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Prize</p>
+          <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Prize</p>
           <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-foreground">
             {wonCompact(player.prize)}
           </p>

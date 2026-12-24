@@ -1,6 +1,6 @@
-import { Clock, Radio, Star } from "lucide-react";
+import { Radio, Star } from "lucide-react";
 import { flagClass } from "@/lib/flag";
-import { useLocale, useTimeMode } from "@/lib/prefs";
+import { useLocale } from "@/lib/prefs";
 import { Button } from "@/components/ui/button";
 import { type CircuitFilter } from "./home-fixture-model";
 
@@ -27,7 +27,6 @@ export function FixtureFilters({
   onNationChange: (nation: string) => void;
   onToggleLive: () => void;
 }) {
-  const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
   const { t } = useLocale();
   return (
     <>
@@ -66,7 +65,7 @@ export function FixtureFilters({
                 )}
                 <span>{item.label}</span>
                 {item.count > 0 && (
-                  <span className="mono text-[10.5px] text-muted-foreground">{item.count}</span>
+                  <span className="mono text-[12px] text-muted-foreground">{item.count}</span>
                 )}
               </button>
             );
@@ -74,20 +73,6 @@ export function FixtureFilters({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={toggleTimeMode}
-            title={timeMode === "local" ? t("Local time") : t("KST time")}
-            className="h-auto min-h-[38px] gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:min-h-[32px]"
-          >
-            <Clock className="size-3.5" aria-hidden="true" />
-            <span className="mono uppercase" suppressHydrationWarning>
-              {timeHydrated ? (timeMode === "local" ? "Local" : "KST") : "KST"}
-            </span>
-          </Button>
-
           <Button
             type="button"
             variant={liveOnly ? "destructive" : "outline"}
@@ -112,7 +97,7 @@ export function FixtureFilters({
             type="button"
             onClick={() => onNationChange("ALL")}
             aria-pressed={effectiveNation === "ALL"}
-            className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
+            className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[12px] ${
               effectiveNation === "ALL"
                 ? "bg-foreground text-background"
                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -126,7 +111,7 @@ export function FixtureFilters({
               type="button"
               onClick={() => onNationChange(effectiveNation === code ? "ALL" : code)}
               aria-pressed={effectiveNation === code}
-              className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
+              className={`inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:text-[12px] ${
                 effectiveNation === code
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -135,7 +120,7 @@ export function FixtureFilters({
               <i className={flagClass(code)} aria-hidden="true" />
               <span className="mono">{code}</span>
               <span
-                className={`mono text-[10.5px] ${
+                className={`mono text-[12px] ${
                   effectiveNation === code ? "text-background/90" : "text-muted-foreground"
                 }`}
               >

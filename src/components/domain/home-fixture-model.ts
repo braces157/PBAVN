@@ -1,5 +1,5 @@
 import { normalizeNationCode } from "../../lib/flag.ts";
-import { formatPlayerName, formatRoundLabel, isPlaceholder, isQualifyingRound } from "../../lib/format.ts";
+import { formatPlayerName, formatRoundLabel, isPlaceholder, isQualifyingRound, parseIsoDay, shiftIsoDay } from "../../lib/format.ts";
 import type { FollowedPlayer } from "@/lib/following";
 import type { HomeCircuit, HomeDaySlice, HomeFixtureRow, HomeLiveCard } from "./home-types";
 import { matchesPlayer } from "./player-identity-match.ts";
@@ -25,6 +25,34 @@ function roundPriority(round: string): number {
 export function fixtureNation(row: HomeFixtureRow, side: "home" | "away"): string | null {
   const nation = side === "home" ? row.homeNation : row.awayNation;
   return nation ?? (row.circuit === "DREAM" ? "KOR" : null);
+}
+
+const DAY_OFFSETS = [
+  ["yesterday", "Yesterday", -1],
+  ["today", "Today", 0],
+  ["tomorrow", "Tomorrow", 1],
+] as const;
+
+/**
+ * Relabel cached day slices against the visitor's current KST day. A cached page
+ * can outlive midnight; days it never loaded come back empty and `partial`.
+ */
+export function anchorDays(days: HomeDaySlice[], today: string): HomeDaySlice[] {
+  if (days.find((d) => d.key === "today")?.iso === today) return days;
+  const byIso = new Map(days.map((d) => [d.iso, d]));
+  return DAY_OFFSETS.map(([key, shortLabel, offset]) => {
+    const iso = shiftIsoDay(today, offset);
+    const date = parseIsoDay(iso)?.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    const cached = byIso.get(iso);
+    return {
+      key,
+      shortLabel,
+      iso,
+      label: `${shortLabel} · ${date ?? iso}`,
+      partial: cached?.partial ?? true,
+      rows: cached?.rows ?? [],
+    };
+  });
 }
 
 export function pickDefaultDayKey(days: HomeDaySlice[]): HomeDaySlice["key"] {

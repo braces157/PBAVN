@@ -5,6 +5,7 @@
 import { IN_PLAY } from "./scoreboard";
 import { getTourLive } from "./live-tour";
 import { getTeamLive } from "./live-team";
+import type { Ball } from "../ball";
 import type { LiveBout } from "./team-live-parse";
 
 export interface LiveSide {
@@ -23,6 +24,8 @@ export interface LiveSide {
   logo?: string | null;
   /** True when this side broke first in the current set (`선공`). */
   broke?: boolean;
+  /** Cue ball in the current set, when published. */
+  ball?: Ball;
   /** True when this side has already won the latest set. */
   won?: boolean;
 }

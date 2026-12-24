@@ -45,7 +45,7 @@ export function CompareCard({
       <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="lg" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Chip tone={league.tone} className="!text-[9.5px]">
+          <Chip tone={league.tone} className="!text-[12px]">
             {league.name}
           </Chip>
           <NationPlate code={player.nation} />

@@ -7,6 +7,7 @@ import { ChevronDown, Menu, X } from "lucide-react";
 import { CommandSearch } from "@/components/ui/command-search";
 import type { LiveMatch } from "@/lib/pba/live";
 import { fetchSharedLiveFeed, getCachedLiveFeed, subscribeLiveFeed } from "@/lib/live-client";
+import { publicPathname } from "./nav-path";
 import { LogoLink } from "./wordmark";
 import { ThemeToggle } from "./theme-toggle";
 import { FollowingPopover } from "./following-popover";
@@ -20,21 +21,19 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { href: "/", label: "Matches" },
-  { href: "/live", label: "Live", live: true },
   { href: "/tournaments", label: "Tournaments" },
-  { href: "/schedule", label: "Schedule" },
   { href: "/players", label: "Players" },
   { href: "/rankings", label: "Rankings" },
   { href: "/teams", label: "Team League" },
   { href: "/umb", label: "UMB" },
-  { href: "/records", label: "Stats" },
   { href: "/news", label: "News" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/" || pathname.startsWith("/matches/");
-  if (href === "/tournaments") return pathname === "/tournaments" || pathname.startsWith("/schedule/");
+  if (href === "/tournaments") return pathname === "/tournaments" || /^\/schedule(\/|$)/.test(pathname);
   if (href === "/schedule") return pathname === "/schedule";
+  if (href === "/rankings") return /^\/(rankings|records)(\/|$)/.test(pathname);
   if (href === "/teams") return pathname === "/teams" || pathname.startsWith("/teams/");
   if (href === "/umb") return pathname === "/umb" || pathname.startsWith("/umb/");
   if (href === "/players") return pathname === "/players" || pathname.startsWith("/players/");
@@ -43,16 +42,23 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-const MOBILE_PRIMARY_HREFS = new Set(["/", "/live", "/schedule", "/players"]);
-const MOBILE_PRIMARY_NAV = NAV.filter((item) => MOBILE_PRIMARY_HREFS.has(item.href));
+const MOBILE_PRIMARY_NAV: NavItem[] = [
+  { href: "/", label: "Matches" },
+  { href: "/live", label: "Live", live: true },
+  { href: "/tournaments", label: "Events" },
+  { href: "/players", label: "Players" },
+];
+const MOBILE_PRIMARY_HREFS = new Set(MOBILE_PRIMARY_NAV.map((item) => item.href));
 const MOBILE_MORE_NAV: NavItem[] = [
   ...NAV.filter((item) => !MOBILE_PRIMARY_HREFS.has(item.href)),
+  { href: "/schedule", label: "Calendar" },
+  { href: "/records", label: "Stats" },
   { href: "/compare", label: "Compare" },
   { href: "/about", label: "About & Rules" },
 ];
 
 export function SiteHeader() {
-  const pathname = usePathname();
+  const pathname = publicPathname(usePathname());
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
   const [prefetched, setPrefetched] = useState<Record<string, true>>({});
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -104,12 +110,6 @@ export function SiteHeader() {
                   }`}
                 >
                   <span>{item.label}</span>
-                  {item.live && liveCount > 0 && (
-                    <span className="mono text-xs font-semibold text-red-700 dark:text-red-400">
-                      {liveCount}
-                      <span className="sr-only"> live matches</span>
-                    </span>
-                  )}
                 </Link>
               );
             })}
@@ -117,6 +117,29 @@ export function SiteHeader() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Link
+            href="/live"
+            aria-current={pathname === "/live" ? "page" : undefined}
+            className={`hidden h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors hover:no-underline xl:inline-flex ${
+              liveCount > 0
+                ? "border-red-600/40 bg-red-600/10 text-red-700 hover:bg-red-600/15 hover:text-red-700 dark:text-red-400 dark:hover:text-red-400"
+                : pathname === "/live"
+                  ? "border-foreground/30 bg-secondary text-foreground"
+                  : "border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+            }`}
+          >
+            <span
+              className={`size-1.5 rounded-full ${liveCount > 0 ? "bg-red-500" : "bg-muted-foreground/50"}`}
+              aria-hidden="true"
+            />
+            Live
+            {liveCount > 0 && (
+              <span className="mono font-semibold">
+                {liveCount}
+                <span className="sr-only"> live matches</span>
+              </span>
+            )}
+          </Link>
           <CommandSearch />
           <FollowingPopover liveMatches={liveMatches} />
           <TimeModeToggle compact />
@@ -140,7 +163,7 @@ export function SiteHeader() {
                   onTouchStart={() => warmRoute(item.href)}
                   onMouseEnter={() => warmRoute(item.href)}
                   aria-current={active ? "page" : undefined}
-                  className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2 min-[375px]:text-xs sm:px-2.5 ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2 min-[375px]:text-xs sm:px-2.5 ${
                     active
                       ? "bg-secondary font-semibold text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -148,7 +171,7 @@ export function SiteHeader() {
                 >
                   <span>{item.label}</span>
                   {item.live && liveCount > 0 && (
-                    <span className="mono text-[11px] font-semibold text-red-700 dark:text-red-400">
+                    <span className="mono text-[12px] font-semibold text-red-700 dark:text-red-400">
                       {liveCount}
                       <span className="sr-only"> live matches</span>
                     </span>
@@ -162,7 +185,7 @@ export function SiteHeader() {
             onClick={() => setMobileMoreOpen((v) => !v)}
             aria-expanded={mobileMoreOpen}
             aria-controls="mobile-more-nav"
-            className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2.5 min-[375px]:text-xs ${
+            className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[12px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2.5 min-[375px]:text-xs ${
               mobileMoreOpen || moreHasActive
                 ? "border-foreground/30 bg-secondary font-semibold text-foreground"
                 : "border-border bg-background text-foreground hover:bg-accent"

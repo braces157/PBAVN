@@ -124,7 +124,7 @@ export async function H2HMeetings({
           Recorded Meeting Scorecards
           <span className="mono ml-2 font-normal text-muted-foreground">({meetings.length})</span>
         </span>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-[12px] text-muted-foreground">
           {isWindowLimited
             ? `Scorecards from latest ${scannedSeasons.length} seasons · Click for turn-by-turn card`
             : "Click any match for turn-by-turn card"}
@@ -145,7 +145,7 @@ export async function H2HMeetings({
                   <div className="truncate text-xs font-semibold text-foreground">
                     {m.tourTitle || `Tour #${m.tourCode}`}
                   </div>
-                  <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                  <div className="mono mt-0.5 text-[12px] text-muted-foreground">
                     {m.round}
                     {m.tourStartDate ? ` · ${m.tourStartDate.slice(0, 7)}` : ""}
                   </div>
@@ -177,7 +177,7 @@ export async function H2HMeetings({
                   </div>
 
                   {(sideA?.average != null || sideB?.average != null) && (
-                    <span className="mono hidden text-[11px] text-muted-foreground sm:inline">
+                    <span className="mono hidden text-[12px] text-muted-foreground sm:inline">
                       AVG {average(sideA?.average ?? 0)} / {average(sideB?.average ?? 0)}
                     </span>
                   )}

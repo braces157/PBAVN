@@ -2,6 +2,8 @@ import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { calendarEvent } from "@/lib/pba/calendar";
+import { getPlayerCards, type PlayerCard } from "@/lib/pba/player-cards";
+import { resolvePlayerCode } from "@/lib/pba/service";
 import { EmptyState, Panel } from "@/components/ui/primitives";
 import { DataStatus } from "@/components/site/data-status";
 import { BracketTree } from "@/components/domain/bracket-tree";
@@ -63,6 +65,17 @@ export default async function EventPage({ params, searchParams }: PageProps) {
     completedChampion, completedDrawLabel, standingsHref, bracketPlayerAliases,
   } = eventModel(data);
 
+  const bracketPlayers: Record<string, PlayerCard> = {};
+  if (!isTeamLeague && tab === "bracket") {
+    const sides = matches.flatMap((match) => match.sides).filter((side) => side.name);
+    const codeOf = (side: (typeof sides)[number]) => side.memCode || resolvePlayerCode(side.name);
+    const cards = await getPlayerCards(sides.map(codeOf));
+    for (const side of sides) {
+      const card = cards[codeOf(side) ?? ""];
+      if (card) bracketPlayers[side.memCode || side.name.trim().toLowerCase()] = card;
+    }
+  }
+
   return (
     <>
       <EventHeader
@@ -117,6 +130,7 @@ export default async function EventPage({ params, searchParams }: PageProps) {
               livePstCodes={livePstCodes}
               initialShowAll={showAll}
               playerAliases={bracketPlayerAliases}
+              players={bracketPlayers}
             />
             <div className="grid gap-5 lg:grid-cols-2">
               <EventQuickFacts event={entry} days={days} />

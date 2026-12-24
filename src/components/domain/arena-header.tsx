@@ -29,6 +29,7 @@ export function ArenaHeader({
   matches,
   active,
   eventTitle,
+  nextEventLabel,
   broadcastLabel,
   completedTodayCount,
   nextBatch,
@@ -45,6 +46,7 @@ export function ArenaHeader({
   matches: LiveMatch[];
   active: LiveMatch | null;
   eventTitle: string;
+  nextEventLabel: string | null;
   broadcastLabel: string;
   completedTodayCount: number;
   nextBatch: LiveArenaUpcomingItem[];
@@ -57,7 +59,7 @@ export function ArenaHeader({
   refreshing: boolean;
   children: React.ReactNode;
 }) {
-  const { timeMode, hydrated: timeHydrated, toggleTimeMode } = useTimeMode();
+  const { hydrated: timeHydrated } = useTimeMode();
   const { t } = useLocale();
   const [elapsedSec, setElapsedSec] = useState<number | null>(null);
   const lastSyncMsRef = useRef<number>(0);
@@ -107,7 +109,7 @@ export function ArenaHeader({
                 <span className="text-zinc-400">Live Match Centre · Auto-Sync</span>
               )}
               {syncedRelative && feed.reachable !== false && (
-                <span className="mono text-[11px] text-zinc-400" suppressHydrationWarning>
+                <span className="mono text-[12px] text-zinc-400" suppressHydrationWarning>
                   · {syncedRelative}
                 </span>
               )}
@@ -123,7 +125,9 @@ export function ArenaHeader({
                   : feed.reachable
                     ? completedTodayCount > 0
                       ? `No tables in play right now · ${completedTodayCount} ${completedTodayCount === 1 ? "match" : "matches"} completed today · ${broadcastLabel}`
-                      : `Between tournament sessions · ${broadcastLabel}`
+                      : nextEventLabel
+                        ? `Next event: ${nextEventLabel}`
+                        : `Between tournament sessions · ${broadcastLabel}`
                     : "Scoring terminal did not answer — retrying automatically"}
             </p>
           </div>
@@ -184,19 +188,6 @@ export function ArenaHeader({
                 <span className="hidden sm:inline">{soundOn ? "Chime on" : "Chime"}</span>
               </Button>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={toggleTimeMode}
-              title={timeMode === "local" ? t("Local time") : t("KST time")}
-              className="h-auto min-h-[38px] border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 hover:text-white sm:min-h-[32px]"
-            >
-              <Clock className="size-3.5" />
-              <span className="mono uppercase" suppressHydrationWarning>
-                {timeHydrated ? (timeMode === "local" ? "Local" : "KST") : "KST"}
-              </span>
-            </Button>
             <Button
               type="button"
               variant="outline"

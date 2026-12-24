@@ -50,24 +50,24 @@ export function MatchdaySection({
       <header className="sticky top-16 z-10 flex items-center justify-between gap-3 border-y border-border/70 bg-secondary/95 px-3.5 py-2 backdrop-blur-md first:border-t-0 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 text-xs">
           {group.dayNumber !== null && (
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+            <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-foreground">
               Day {group.dayNumber}
             </span>
           )}
           {group.dayNumber !== null && (
             <span aria-hidden="true" className="text-border">·</span>
           )}
-          <span className="truncate font-mono text-[11.5px] font-medium tabular-nums text-muted-foreground">
+          <span className="truncate font-mono text-[12px] font-medium tabular-nums text-muted-foreground">
             {group.dateLabel}
           </span>
           {isToday && (
-            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-400">
+            <span className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold uppercase tracking-wider text-red-700 dark:text-red-400">
               <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
               Today
             </span>
           )}
         </div>
-        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="shrink-0 font-mono text-[12px] tabular-nums text-muted-foreground">
           {statusLabel}
         </span>
       </header>
@@ -111,7 +111,7 @@ export function MatchdaySection({
                 <div className="hidden grid-cols-[84px_minmax(0,1fr)_90px_minmax(0,1fr)_48px] items-center gap-2.5 sm:grid">
                   <div className="min-w-0">
                     {stamp ? (
-                      <p className="font-mono text-[11px] font-medium leading-tight tabular-nums text-foreground">
+                      <p className="font-mono text-[12px] font-medium leading-tight tabular-nums text-foreground">
                         <KickoffTime clock={stamp.clock} date={stamp.isoDay} showZone />
                       </p>
                     ) : (
@@ -121,7 +121,7 @@ export function MatchdaySection({
                     )}
                     {showNextDay && (
                       <p
-                        className="font-mono text-[10px] leading-tight text-muted-foreground"
+                        className="font-mono text-[12px] leading-tight text-muted-foreground"
                         title={`Finished after midnight (${clock?.title ?? fixture.playedAt})`}
                       >
                         +1d
@@ -135,7 +135,7 @@ export function MatchdaySection({
                       <p
                         title={home.name}
                         className={cn(
-                          "truncate text-[13px] leading-snug",
+                          "truncate text-[14px] leading-snug",
                           fixture.played && fixture.home.won
                             ? "font-semibold text-foreground"
                             : homeDim
@@ -147,7 +147,7 @@ export function MatchdaySection({
                         {home.shortName || home.name}
                       </p>
                       {fixture.played && fixture.home.average !== null && (
-                        <p className="font-mono text-[10.5px] leading-tight tabular-nums text-muted-foreground">
+                        <p className="font-mono text-[12px] leading-tight tabular-nums text-muted-foreground">
                           AVG {fixture.home.average.toFixed(3)}
                           {fixture.home.highRun !== null ? ` · HR ${fixture.home.highRun}` : ""}
                         </p>
@@ -184,7 +184,7 @@ export function MatchdaySection({
                         {pts && (
                           <p
                             className={cn(
-                              "mt-0.5 font-mono text-[10px] leading-none tabular-nums",
+                              "mt-0.5 font-mono text-[12px] leading-none tabular-nums",
                               pts.isFullDistance
                                 ? "font-medium text-amber-700 dark:text-amber-400"
                                 : "text-muted-foreground",
@@ -201,10 +201,10 @@ export function MatchdaySection({
                       </>
                     ) : (
                       <>
-                        <span className="inline-block rounded-md border border-border/70 bg-secondary/35 px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                        <span className="inline-block rounded-md border border-border/70 bg-secondary/35 px-2.5 py-0.5 font-mono text-[12px] font-medium text-muted-foreground">
                           vs
                         </span>
-                        <p className="mt-0.5 text-[10px] leading-none text-muted-foreground">
+                        <p className="mt-0.5 text-[12px] leading-none text-muted-foreground">
                           Scheduled
                         </p>
                       </>
@@ -218,7 +218,7 @@ export function MatchdaySection({
                       <p
                         title={away.name}
                         className={cn(
-                          "truncate text-[13px] leading-snug",
+                          "truncate text-[14px] leading-snug",
                           fixture.played && fixture.away.won
                             ? "font-semibold text-foreground"
                             : awayDim
@@ -230,7 +230,7 @@ export function MatchdaySection({
                         {away.shortName || away.name}
                       </p>
                       {fixture.played && fixture.away.average !== null && (
-                        <p className="font-mono text-[10.5px] leading-tight tabular-nums text-muted-foreground">
+                        <p className="font-mono text-[12px] leading-tight tabular-nums text-muted-foreground">
                           AVG {fixture.away.average.toFixed(3)}
                           {fixture.away.highRun !== null ? ` · HR ${fixture.away.highRun}` : ""}
                         </p>
@@ -243,7 +243,7 @@ export function MatchdaySection({
                     {focusWon !== null ? (
                       <span
                         className={cn(
-                          "inline-grid h-5 w-5 place-items-center rounded font-mono text-[10.5px] font-bold",
+                          "inline-grid h-5 w-5 place-items-center rounded font-mono text-[12px] font-bold",
                           focusWon
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                             : "bg-secondary text-muted-foreground",
@@ -252,7 +252,7 @@ export function MatchdaySection({
                         {focusWon ? "W" : "L"}
                       </span>
                     ) : (
-                      <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                      <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                         #{fixture.gameNo ?? "—"}
                       </span>
                     )}
@@ -269,15 +269,15 @@ export function MatchdaySection({
                 <div className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-2 sm:hidden">
                   <div className="min-w-0">
                     {stamp ? (
-                      <p className="font-mono text-[10.5px] font-medium leading-tight tabular-nums text-foreground">
+                      <p className="font-mono text-[12px] font-medium leading-tight tabular-nums text-foreground">
                         <KickoffTime clock={stamp.clock} date={stamp.isoDay} showZone />
                       </p>
                     ) : (
-                      <p className="font-mono text-[11px] font-medium leading-tight tabular-nums text-foreground">
+                      <p className="font-mono text-[12px] font-medium leading-tight tabular-nums text-foreground">
                         TBA
                       </p>
                     )}
-                    <p className="font-mono text-[10px] leading-tight tabular-nums text-muted-foreground">
+                    <p className="font-mono text-[12px] leading-tight tabular-nums text-muted-foreground">
                       {showNextDay ? "+1d" : `#${fixture.gameNo ?? "—"}`}
                     </p>
                   </div>
@@ -299,7 +299,7 @@ export function MatchdaySection({
 
                   <div className="flex items-center gap-2">
                     {pts?.isFullDistance && (
-                      <span className="font-mono text-[9.5px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="font-mono text-[12px] font-semibold text-amber-700 dark:text-amber-400">
                         7s
                       </span>
                     )}
@@ -342,7 +342,7 @@ function MobileSideLine({
       <ClubLogo src={logo} name={name} className="h-[18px] w-[18px]" />
       <span
         className={cn(
-          "min-w-0 truncate text-[13px] leading-none",
+          "min-w-0 truncate text-[14px] leading-none",
           won ? "font-semibold text-foreground" : dim ? "text-muted-foreground" : "text-foreground",
         )}
       >

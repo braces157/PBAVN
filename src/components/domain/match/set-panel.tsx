@@ -1,387 +1,291 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Chip, cn } from "@/components/ui/primitives";
+import { ballsOf, hasPublishedBalls } from "@/lib/ball";
+import { BALL_TONES } from "./ball-tones";
+import { InningList } from "./inning-list";
 import { InningTable } from "./inning-table";
 import { ProgressionChart } from "./progression-chart";
-import type { AnalysedSet } from "@/lib/match";
+import { useHasReplays } from "./shot-vod";
+import { isShootout, type AnalysedSet } from "@/lib/match";
 
-/** 3-cushion White Ball (P1) vs Red Ball (P2) text tones (AA-safe in Light & Dark). */
-const TONES = [
-  "text-zinc-900 dark:text-zinc-100",
-  "text-red-700 dark:text-red-400",
-  "text-sky-700 dark:text-sky-400",
-  "text-amber-700 dark:text-amber-400",
-];
+type InningView = "simple" | "detailed";
 
-const BALL_DOTS = [
-  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
-  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
-  "bg-sky-600 dark:bg-sky-400",
-  "bg-amber-600 dark:bg-amber-400",
-];
+function setFormat(set: AnalysedSet): string | null {
+  if (isShootout(set)) return "Shootout";
+  if (set.target === null) return set.gameType;
+  const decider = (set.setNo === 5 || set.setNo === 7) && (set.target === 11 || set.target === 9);
+  return `First to ${set.target}${decider ? " · Decider" : ""}`;
+}
 
-export function SetPanel({ set, isLive = false }: { set: AnalysedSet; isLive?: boolean }) {
-  const [showBreakdown, setShowBreakdown] = useState(false);
-  const winnerIdx = set.winner;
-  const winner = winnerIdx === null ? null : set.sides[winnerIdx];
-  const perfectQSide = set.sides.find(
+function SetPanel({ set, title, isLive, hidden, view, onView }: {
+  set: AnalysedSet;
+  title: string;
+  isLive: boolean;
+  hidden: boolean;
+  view: InningView;
+  onView: (view: InningView) => void;
+}) {
+  const hasReplays = useHasReplays();
+  const winner = set.winner === null ? null : set.sides[set.winner];
+  const perfectQ = set.sides.some(
     (side) => side.won && side.innings === 1 && set.target !== null && side.points >= set.target,
   );
-  const isDecider = (set.setNo === 5 || set.setNo === 7) && (set.target === 11 || set.target === 9);
+  const format = setFormat(set);
+  const balls = ballsOf(set.sides);
+  const known = hasPublishedBalls(set.sides);
+  const hasBanks = set.sides.some((side) => side.twos > 0);
 
   return (
     <section
       id={`set-${set.setNo}`}
-      className="scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card"
+      hidden={hidden}
+      className="scroll-mt-36 overflow-hidden rounded-xl border border-border bg-card"
       aria-labelledby={`set-${set.setNo}-title`}
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-secondary/40 px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pb-2 pt-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id={`set-${set.setNo}-title`} className="text-sm font-semibold text-foreground">
-            Set {set.setNo}
-          </h2>
-          {isLive && (
-            <Chip tone="live">Live set</Chip>
-          )}
-          {set.gameType && (
-            <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-              {set.target !== null ? `Race to ${set.target}${isDecider ? " · Decider" : ""}` : set.gameType}
-            </span>
-          )}
-          {perfectQSide && (
+          <h2 id={`set-${set.setNo}-title`} className="text-base font-semibold text-foreground">{title}</h2>
+          {format && <span className="text-xs text-muted-foreground">{format}</span>}
+          {isLive && <Chip tone="live">Live now</Chip>}
+          {perfectQ && (
             <Chip tone="gold" title="Perfect Q: cleared the entire set in 1 single inning (₩10M–₩20M special award)">
               ★ Perfect Q
             </Chip>
           )}
-          {set.playedOn && <span className="font-mono text-xs tabular-nums text-muted-foreground">{set.playedOn}</span>}
         </div>
-        {winner && winnerIdx !== null && (
-          <Chip tone="carom">
-            <span
-              className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[winnerIdx] ?? BALL_DOTS[0])}
-              aria-hidden="true"
-            />
-            {winner.name} · {winner.points}
-          </Chip>
+        {winner && (
+          <p className="text-xs text-muted-foreground">
+            Won by <span className="font-semibold text-foreground">{winner.name}</span>
+          </p>
         )}
       </header>
 
-      <div className="divide-y divide-border/60">
-        {set.sides.map((side, index) => (
-          <div key={side.index} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-x-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span
-                className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[index] ?? BALL_DOTS[0])}
-                title={index === 0 ? "White cue ball" : index === 1 ? "Red cue ball" : undefined}
-                aria-hidden="true"
-              />
-              <span className={cn("text-sm font-semibold", TONES[index] ?? "text-foreground")}>
-                {side.name || `Player ${index + 1}`}
-              </span>
-              {side.broke && (
-                <span className="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <abbr title="First player to break in this set" className="cursor-help no-underline">
-                    Break
-                  </abbr>
-                </span>
-              )}
-              {side.won && (
-                <span
-                  className={cn(
-                    "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
-                    index === 1
-                      ? "bg-red-700 text-white dark:bg-red-600 dark:text-white"
-                      : "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950",
-                  )}
-                >
-                  Won
-                </span>
-              )}
+      <div className="px-4 pb-4">
+        <table className="w-full border-collapse text-sm">
+          <caption className="sr-only">Set {set.setNo} totals for each player</caption>
+          <thead>
+            <tr className="text-right text-xs text-muted-foreground">
+              <th scope="col" className="py-1.5 text-left font-medium"><span className="sr-only">Player</span></th>
+              <th scope="col" className="w-11 py-1.5 font-medium sm:w-16">Points</th>
+              <th scope="col" className="w-14 py-1.5 font-medium sm:w-20">Innings</th>
+              <th scope="col" className="w-14 py-1.5 font-medium sm:w-20">Average</th>
+              <th scope="col" className="w-10 py-1.5 font-medium sm:w-20">Best<span className="hidden sm:inline"> run</span></th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {set.sides.map((side, index) => (
+              <tr key={side.index} className="border-t border-border/60 text-right">
+                <th scope="row" className="py-2.5 pr-2 text-left font-normal">
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={cn("size-3 shrink-0 rounded-full", BALL_TONES[balls[index]].dot)}
+                      title={known ? BALL_TONES[balls[index]].label : undefined}
+                      aria-hidden="true"
+                    />
+                    <span className={cn("min-w-0 break-words font-semibold leading-tight", BALL_TONES[balls[index]].text)}>
+                      {side.name || `Player ${index + 1}`}
+                    </span>
+                    {known && <span className="sr-only">{BALL_TONES[balls[index]].label}</span>}
+                    {side.broke && (
+                      <span title="Took the first shot of the set" className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[12px] text-muted-foreground">
+                        Break
+                      </span>
+                    )}
+                  </span>
+                </th>
+                <td className={cn("text-lg", side.won ? "font-bold text-emerald-700 dark:text-emerald-400" : "font-semibold text-foreground")}>
+                  {side.points}
+                </td>
+                <td>{side.innings}</td>
+                <td>{side.average?.toFixed(3) ?? "—"}</td>
+                <td>{side.highRun ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {set.hasTurns ? (
+          <>
+            <h3 className="mb-2 mt-5 text-sm font-semibold text-foreground">How the score moved</h3>
+            <ProgressionChart
+              innings={set.innings}
+              target={set.target}
+              series={set.sides.map((side, index) => ({
+                name: side.name || `Player ${index + 1}`,
+                values: side.turns.map((turn) => turn.total),
+                runs: side.turns.map((turn) => turn.scored),
+                onePoints: side.turns.map((turn) => turn.onePoint),
+                twoPoints: side.turns.map((turn) => turn.twoPoint),
+                ball: balls[index],
+              }))}
+            />
+
+            <div className="mb-2 mt-5 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Inning by inning</h3>
+              <div role="group" aria-label="Inning table detail" className="inline-flex rounded-lg bg-secondary p-1">
+                {(["simple", "detailed"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={view === option}
+                    onClick={() => onView(option)}
+                    className={cn(
+                      "min-h-9 cursor-pointer rounded-md px-3 text-xs font-medium capitalize transition-colors sm:min-h-7",
+                      view === option ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
             </div>
-            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pl-4 font-mono text-xs tabular-nums text-muted-foreground sm:justify-end sm:pl-0">
-              <span>
-                <span className={cn("font-semibold", TONES[index] ?? "text-foreground")}>{side.points}</span> pts
-              </span>
-              <span>
-                {side.innings}{" "}
-                <abbr title="Innings" className="cursor-help no-underline">
-                  inn
-                </abbr>
-              </span>
-              <span>
-                <abbr title="Points per inning (Average)" className="cursor-help no-underline">
-                  avg
-                </abbr>{" "}
-                {side.average?.toFixed(3) ?? "—"}
-              </span>
-              <span>
-                <abbr title="Highest consecutive scoring run" className="cursor-help no-underline">
-                  HR
-                </abbr>{" "}
-                {side.highRun ?? "—"}
-              </span>
-            </span>
-          </div>
-        ))}
+            <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
+              {hasReplays && "Press ▶ to watch that turn. "}
+              {view === "simple"
+                ? `Highlighted: best run of the set.${hasBanks ? " A bank shot is worth 2 points." : ""}`
+                : "1P and 2P count one-point and two-point (bank) shots. Run is the inning, Tot the running score."}
+            </p>
+            <div className="overflow-hidden rounded-lg border border-border">
+              {view === "simple" ? <InningList set={set} /> : <InningTable set={set} showBreakdown />}
+            </div>
+          </>
+        ) : (
+          <p className="mt-3 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+            {isLive
+              ? `Inning detail for Set ${set.setNo} has not been published yet. The current score is shown above.`
+              : `Inning detail was not published for Set ${set.setNo}.`}
+          </p>
+        )}
       </div>
-
-      {set.hasTurns ? (
-        <div className="border-t border-border/60 px-4 py-4">
-          <ProgressionChart
-            innings={set.innings}
-            target={set.target}
-            series={set.sides.map((side, index) => ({
-              name: side.name || `Player ${index + 1}`,
-              values: side.turns.map((turn) => turn.total),
-              runs: side.turns.map((turn) => turn.scored),
-              onePoints: side.turns.map((turn) => turn.onePoint),
-              twoPoints: side.turns.map((turn) => turn.twoPoint),
-              tone: TONES[index] ?? "text-foreground",
-            }))}
-          />
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Inning sheet
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Gold 2P marks bank shots; Run is inning score and Tot is cumulative.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowBreakdown((v) => !v)}
-              aria-pressed={showBreakdown}
-              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md border border-border bg-secondary/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary sm:hidden"
-            >
-              {showBreakdown ? "Hide 1P/2P" : "Show 1P/2P"}
-            </button>
-          </div>
-          <div className="mt-2 overflow-hidden rounded-lg border border-border">
-            <InningTable set={set} showBreakdown={showBreakdown} />
-          </div>
-        </div>
-      ) : (
-        <p className="border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
-          {isLive
-            ? `Set ${set.setNo} turn-by-turn inning detail has not been published yet — current set score is shown above.`
-            : `Turn-by-turn inning detail was not published for Set ${set.setNo}.`}
-        </p>
-      )}
     </section>
   );
 }
 
-export function SetNav({ sets, sticky = false }: { sets: AnalysedSet[]; sticky?: boolean }) {
-  const [activeSet, setActiveSet] = useState<number>(sets[0]?.setNo ?? 1);
-
-  useEffect(() => {
-    if (!sticky || sets.length < 2 || typeof IntersectionObserver === "undefined") return;
-    const elements = sets
-      .map((s) => document.getElementById(`set-${s.setNo}`))
-      .filter((el): el is HTMLElement => Boolean(el));
-    if (elements.length === 0) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        const top = visible[0];
-        if (top?.target.id) {
-          const parsed = Number(top.target.id.replace("set-", ""));
-          if (Number.isFinite(parsed)) setActiveSet(parsed);
-        }
-      },
-      { rootMargin: "-120px 0px -60% 0px", threshold: 0 },
-    );
-
-    for (const el of elements) observer.observe(el);
-    return () => observer.disconnect();
-  }, [sets, sticky]);
-
-  if (sets.length < 2) return null;
-
-  return (
-    <nav
-      aria-label="Sets"
-      className={cn(
-        "no-scrollbar flex gap-1.5 overflow-x-auto",
-        sticky
-          ? "sticky top-16 z-30 -mx-1 rounded-xl border border-border bg-background/95 px-3 py-2 shadow-xs backdrop-blur-md"
-          : "flex-wrap",
-      )}
-    >
-      {sets.map((set) => {
-        const active = sticky && activeSet === set.setNo;
-        return (
-          <Link
-            key={set.setNo}
-            href={`#set-${set.setNo}`}
-            onClick={() => setActiveSet(set.setNo)}
-            aria-current={active ? "location" : undefined}
-            className={cn(
-              "inline-flex min-h-[38px] shrink-0 items-center rounded-md border px-3 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors hover:no-underline sm:min-h-[32px] sm:px-2.5 sm:py-1",
-              active
-                ? "border-foreground/30 bg-card text-foreground shadow-xs"
-                : "border-border bg-secondary/50 text-foreground hover:bg-secondary",
-            )}
-          >
-            <span className="font-semibold">S{set.setNo}</span>
-            <span className="ml-1.5 text-[11px]">
-              {set.sides.map((side, index) => (
-                <span key={side.index}>
-                  {index > 0 && <span className="mx-0.5 text-muted-foreground">–</span>}
-                  <span
-                    className={
-                      side.won
-                        ? cn("font-semibold", index === 1 ? "text-red-700 dark:text-red-400" : "text-foreground")
-                        : "text-muted-foreground"
-                    }
-                  >
-                    {side.points}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
+function setFromHash(sets: AnalysedSet[]): number | null {
+  const setNo = Number(/^#set-(\d+)$/.exec(window.location.hash)?.[1]);
+  return sets.some((set) => set.setNo === setNo) ? setNo : null;
 }
 
 /**
- * Scorecard set stack.
- *
- * In live multi-set matches, defaults to the current in-play set at the top so
- * mobile fans do not scroll past completed sets and charts to reach live play.
- * Completed sets and an "All sets" view stay one tap away.
+ * One set at a time, with every set one tap away. Hidden sets stay in the page,
+ * so `#set-3` links work. A live match follows the set in play until the reader picks one.
  */
-export function ScorecardSets({
-  sets,
-  live = false,
-}: {
-  sets: AnalysedSet[];
-  live?: boolean;
-}) {
-  const currentLiveSet =
-    live && sets.length > 0
-      ? ([...sets].reverse().find((s) => s.winner === null) ?? sets[sets.length - 1])
-      : null;
-  const currentLiveSetNo = currentLiveSet?.setNo ?? null;
-  const userPinnedRef = useRef(false);
-  const [selected, setSelected] = useState<number | "all">(
-    live && currentLiveSetNo !== null && sets.length > 1 ? currentLiveSetNo : "all",
-  );
+export function ScorecardSets({ sets, live = false }: { sets: AnalysedSet[]; live?: boolean }) {
+  const liveSetNo = live
+    ? ([...sets].reverse().find((set) => set.winner === null) ?? sets.at(-1))?.setNo ?? null
+    : null;
+  const [picked, setPicked] = useState<number | "all" | null>(null);
+  const [view, setView] = useState<InningView>("simple");
+  const selected = picked ?? liveSetNo ?? sets[0]?.setNo ?? 1;
+  const setsRef = useRef(sets);
+  setsRef.current = sets;
+  const tabs = useRef<HTMLDivElement>(null);
+  const scrollTo = useRef<number | null>(null);
+  const [hashOpens, setHashOpens] = useState(0);
 
   useEffect(() => {
-    if (!live || sets.length <= 1 || currentLiveSetNo === null) return;
-    if (!userPinnedRef.current) {
-      setSelected(currentLiveSetNo);
-    }
-  }, [live, sets.length, currentLiveSetNo]);
+    const openHash = () => {
+      const setNo = setFromHash(setsRef.current);
+      if (setNo === null) return;
+      scrollTo.current = setNo;
+      setPicked(setNo);
+      setHashOpens((count) => count + 1);
+    };
+    openHash();
+    window.addEventListener("hashchange", openHash);
+    return () => window.removeEventListener("hashchange", openHash);
+  }, []);
 
-  const chooseSet = (next: number | "all") => {
-    userPinnedRef.current = true;
-    setSelected(next);
-  };
+  // Runs after the linked set is visible; before that it has no position to scroll to.
+  useEffect(() => {
+    if (scrollTo.current === null) return;
+    const panel = document.getElementById(`set-${scrollTo.current}`);
+    if (!panel || panel.hidden) return;
+    panel.scrollIntoView({ block: "start", behavior: "instant" });
+    scrollTo.current = null;
+  }, [hashOpens]);
 
-  if (!live || sets.length <= 1) {
-    return (
-      <>
-        <SetNav sets={sets} sticky />
-        {sets.map((set) => (
-          <SetPanel
-            key={set.setNo}
-            set={set}
-            isLive={Boolean(live && currentLiveSet && set.setNo === currentLiveSet.setNo)}
-          />
-        ))}
-      </>
-    );
-  }
+  // Keep the chosen tab in view when a long match overflows the strip.
+  useEffect(() => {
+    const strip = tabs.current;
+    const tab = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (strip && tab) strip.scrollLeft = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
+  }, [selected]);
 
-  const orderedSets = [...sets].sort((a, b) => {
-    if (currentLiveSet) {
-      if (a.setNo === currentLiveSet.setNo) return -1;
-      if (b.setNo === currentLiveSet.setNo) return 1;
-    }
-    return b.setNo - a.setNo;
-  });
-
-  const visibleSets =
-    selected === "all"
-      ? orderedSets
-      : orderedSets.filter((s) => s.setNo === selected);
-
-  const missingTurnSets = sets.filter((s) => !s.hasTurns).map((s) => `Set ${s.setNo}`);
+  const missing = live ? sets.filter((set) => !set.hasTurns).map((set) => `Set ${set.setNo}`) : [];
 
   return (
-    <>
-      <div
-        role="group"
-        aria-label="Select scorecard set"
-        className="no-scrollbar sticky top-16 z-30 -mx-1 flex items-center gap-1.5 overflow-x-auto rounded-xl border border-border bg-background/95 px-3 py-2 shadow-xs backdrop-blur-md"
-      >
-        {orderedSets.map((set) => {
-          const isCurrent = currentLiveSet?.setNo === set.setNo;
-          const active = selected === set.setNo;
-          return (
-            <button
-              key={set.setNo}
-              type="button"
-              aria-pressed={active}
-              onClick={() => chooseSet(set.setNo)}
-              className={cn(
-                "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1",
-                active
-                  ? "border-foreground bg-foreground text-background shadow-xs"
-                  : "border-border bg-secondary/50 text-foreground hover:bg-secondary",
-              )}
-            >
-              <span className="font-semibold">
-                Set {set.setNo}
-                {isCurrent ? " · Live" : ""}
-              </span>
-              <span className={cn("text-[11px]", active ? "text-background/85" : "text-muted-foreground")}>
-                {set.sides.map((side) => side.points).join("–")}
-              </span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          aria-pressed={selected === "all"}
-          onClick={() => chooseSet("all")}
-          className={cn(
-            "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center rounded-md border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-[32px] sm:px-2.5 sm:py-1",
-            selected === "all"
-              ? "border-foreground bg-foreground text-background shadow-xs"
-              : "border-border bg-card text-muted-foreground hover:text-foreground",
-          )}
+    <div className="space-y-4">
+      {sets.length > 1 && (
+        <div
+          ref={tabs}
+          role="group"
+          aria-label="Choose a set"
+          className="no-scrollbar sticky top-[101px] z-30 flex gap-1.5 overflow-x-auto rounded-xl border border-border bg-card/95 p-1.5 backdrop-blur-md sm:top-[109px] xl:top-[65px]"
         >
-          All sets ({sets.length})
-        </button>
-      </div>
+          {sets.map((set) => {
+            const active = selected === set.setNo;
+            return (
+              <button
+                key={set.setNo}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPicked(set.setNo)}
+                className={cn(
+                  "flex min-h-12 min-w-[76px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg px-2 py-1 transition-colors",
+                  active ? "bg-secondary ring-1 ring-inset ring-foreground/25" : "hover:bg-secondary/60",
+                )}
+              >
+                <span className={cn("whitespace-nowrap text-[12px]", active ? "text-foreground" : "text-muted-foreground")}>
+                  Set {set.setNo}
+                  {set.setNo === liveSetNo && <span className="font-semibold text-red-700 dark:text-red-400"> · Live</span>}
+                </span>
+                <span className="text-sm tabular-nums">
+                  {set.sides.map((side, index) => (
+                    <span key={side.index}>
+                      {index > 0 && <span className="mx-0.5 text-muted-foreground">–</span>}
+                      <span className={side.won ? cn("font-bold", BALL_TONES[ballsOf(set.sides)[index]].text) : "text-muted-foreground"}>{side.points}</span>
+                    </span>
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-pressed={selected === "all"}
+            onClick={() => setPicked("all")}
+            className={cn(
+              "min-h-12 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors",
+              selected === "all"
+                ? "bg-secondary text-foreground ring-1 ring-inset ring-foreground/25"
+                : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+            )}
+          >
+            All sets
+          </button>
+        </div>
+      )}
 
-      {missingTurnSets.length > 0 && (
+      {missing.length > 0 && (
         <p className="rounded-lg border border-border bg-secondary/35 px-3.5 py-2 text-xs text-muted-foreground">
-          Partial inning data: turn-by-turn sheet is not yet published for{" "}
-          <strong className="font-semibold text-foreground">{missingTurnSets.join(", ")}</strong>. Live scores remain shown above.
+          Inning detail is not published yet for <strong className="font-semibold text-foreground">{missing.join(", ")}</strong>.
         </p>
       )}
 
-      {visibleSets.map((set) => (
+      {sets.map((set) => (
         <SetPanel
           key={set.setNo}
           set={set}
-          isLive={Boolean(currentLiveSet && set.setNo === currentLiveSet.setNo)}
+          title={sets.length > 1 ? `Set ${set.setNo}` : "Match details"}
+          isLive={set.setNo === liveSetNo}
+          hidden={sets.length > 1 && selected !== "all" && selected !== set.setNo}
+          view={view}
+          onView={setView}
         />
       ))}
-    </>
+    </div>
   );
 }

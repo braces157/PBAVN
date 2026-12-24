@@ -5,28 +5,30 @@ import { inferActiveLiveSide } from "@/lib/match";
 import { RollingNumber } from "@/components/ui/rolling-number";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
-import { displaySideName, formatBoutPlayers, WHITE_BALL_DOT, RED_BALL_DOT } from "./arena-model";
+import { ballsOf, type Ball } from "@/lib/ball";
+import { BALL_TONES } from "./match/ball-tones";
+import { displaySideName, formatBoutPlayers, BALL_DOT } from "./arena-model";
 
 export function CurrentInningBadge({
   innings,
   currentRun,
   side = 0,
+  ball = side === 1 ? "yellow" : "white",
   compact = false,
 }: {
   innings: number | null | undefined;
   currentRun?: number | null;
   side?: 0 | 1;
+  ball?: Ball;
   compact?: boolean;
 }) {
   const innNo = innings != null && innings > 0 ? innings : 1;
   const runSuffix = currentRun != null && currentRun > 0 ? ` +${currentRun}` : "";
   const isRight = side === 1;
-  const caretColor = isRight
-    ? "fill-red-600 dark:fill-red-400"
-    : "fill-zinc-900 dark:fill-zinc-100";
+  const caretColor = BALL_TONES[ball].caret;
   return (
     <span
-      className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10.5px] font-bold uppercase tracking-wider text-foreground"
+      className="mono inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] font-bold uppercase tracking-wider text-foreground"
       title={`Currently at the table (Inning ${innNo}${runSuffix})`}
     >
       <svg viewBox="0 0 8 10" className={`h-2.5 w-2 shrink-0 ${caretColor}`} aria-hidden="true">
@@ -51,6 +53,8 @@ export function ArenaGrid({ matches, onFocus }: {
           const isTeam = Boolean(m.competition);
           const sA = m.sides[0];
           const sB = m.sides[1];
+          const balls = ballsOf(m.sides);
+          const tones = balls.map((ball) => BALL_TONES[ball]);
           const setA = m.fixtureScore ? m.fixtureScore[0] : sA?.setsWon ?? 0;
           const setB = m.fixtureScore ? m.fixtureScore[1] : sB?.setsWon ?? 0;
           const pA = sA?.points ?? setA;
@@ -98,19 +102,19 @@ export function ArenaGrid({ matches, onFocus }: {
                     />
                   )}
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                      <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
+                    <div className={`flex items-center gap-1.5 text-base font-semibold ${tones[0].text}`}>
+                      <span className={`${BALL_DOT} ${tones[0].dot}`} aria-hidden="true" />
                       <span className="truncate">{displaySideName(sA?.name, isTeam, "Player 1")}</span>
                       {gridActiveSide === 0 && (
-                        <CurrentInningBadge innings={sA?.innings} currentRun={sA?.currentRun} side={0} compact />
+                        <CurrentInningBadge innings={sA?.innings} currentRun={sA?.currentRun} side={0} ball={balls[0]} compact />
                       )}
                     </div>
                     {isTeam && m.players?.[0] && (
-                      <div className="truncate text-[11px] font-medium text-muted-foreground">
+                      <div className="truncate text-[12px] font-medium text-muted-foreground">
                         {formatBoutPlayers(m.players[0])}
                       </div>
                     )}
-                    <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="mono mt-0.5 text-[12px] text-muted-foreground">
                       Sets {setA}
                       {sA?.innings != null && (
                         <>
@@ -128,7 +132,7 @@ export function ArenaGrid({ matches, onFocus }: {
                   <span
                     className={`min-w-[46px] rounded-lg border px-2.5 py-1.5 text-center ${
                       pA > pB
-                        ? "border-zinc-400 bg-zinc-900 text-white dark:border-white/40 dark:bg-zinc-100 dark:text-zinc-950"
+                        ? tones[0].lead
                         : "border-border bg-secondary text-foreground"
                     }`}
                   >
@@ -137,7 +141,7 @@ export function ArenaGrid({ matches, onFocus }: {
                   <span
                     className={`min-w-[46px] rounded-lg border px-2.5 py-1.5 text-center ${
                       pB > pA
-                        ? "border-red-500/50 bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
+                        ? tones[1].lead
                         : "border-border bg-secondary text-foreground"
                     }`}
                   >
@@ -146,19 +150,19 @@ export function ArenaGrid({ matches, onFocus }: {
                 </div>
                 <div className="flex min-w-0 items-center justify-end gap-2.5 text-right">
                   <div className="min-w-0">
-                    <div className="flex items-center justify-end gap-1.5 text-base font-semibold text-red-700 dark:text-red-400">
+                    <div className={`flex items-center justify-end gap-1.5 text-base font-semibold ${tones[1].text}`}>
                       {gridActiveSide === 1 && (
-                        <CurrentInningBadge innings={sB?.innings} currentRun={sB?.currentRun} side={1} compact />
+                        <CurrentInningBadge innings={sB?.innings} currentRun={sB?.currentRun} side={1} ball={balls[1]} compact />
                       )}
                       <span className="truncate">{displaySideName(sB?.name, isTeam, "Player 2")}</span>
-                      <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
+                      <span className={`${BALL_DOT} ${tones[1].dot}`} aria-hidden="true" />
                     </div>
                     {isTeam && m.players?.[1] && (
-                      <div className="truncate text-[11px] font-medium text-muted-foreground">
+                      <div className="truncate text-[12px] font-medium text-muted-foreground">
                         {formatBoutPlayers(m.players[1])}
                       </div>
                     )}
-                    <div className="mono mt-0.5 text-[11px] text-muted-foreground">
+                    <div className="mono mt-0.5 text-[12px] text-muted-foreground">
                       Sets {setB}
                       {sB?.innings != null && (
                         <>

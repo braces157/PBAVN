@@ -100,7 +100,7 @@ export function TourTrendChart({
               </span>
               <span
                 className={cn(
-                  "rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
+                  "rounded px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums",
                   activeDelta >= 0
                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                     : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
@@ -110,7 +110,7 @@ export function TourTrendChart({
                 {activeDelta.toFixed(3)} vs avg
               </span>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 font-mono text-[12px] tabular-nums text-muted-foreground">
               {activePoint.hr > 0 && <span>HR {activePoint.hr}</span>}
               {activePoint.matches > 0 && (
                 <span>
@@ -124,10 +124,10 @@ export function TourTrendChart({
           </>
         ) : (
           <>
-            <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               Average trend by tour
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
               Season AVG <strong className="text-foreground">{mean.toFixed(3)}</strong> · Peak{" "}
               <strong className="text-foreground">{peak.toFixed(3)}</strong>
             </span>
@@ -171,7 +171,7 @@ export function TourTrendChart({
                   x={padLeft - 6}
                   y={y + 3.5}
                   textAnchor="end"
-                  fontSize="11"
+                  fontSize="12"
                   className="fill-muted-foreground font-mono"
                 >
                   {tick.toFixed(2)}
@@ -195,7 +195,7 @@ export function TourTrendChart({
               x={0}
               y={0}
               textAnchor="end"
-              fontSize="10.5"
+              fontSize="12"
               className="fill-[var(--pba)] font-mono font-semibold"
             >
               AVG {mean.toFixed(2)}
@@ -282,7 +282,7 @@ export function TourTrendChart({
                     x={cx}
                     y={Math.max(12, cy - 10)}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="12"
                     className={cn(
                       "font-mono font-semibold",
                       isActive ? "fill-foreground" : "fill-foreground/90",
@@ -299,7 +299,7 @@ export function TourTrendChart({
                     textAnchor={
                       i === 0 ? "start" : i === validPoints.length - 1 ? "end" : "middle"
                     }
-                    fontSize="11"
+                    fontSize="12"
                     className={cn(
                       "font-mono",
                       isActive ? "fill-foreground font-semibold" : "fill-muted-foreground",
@@ -329,7 +329,7 @@ export function TourTrendChart({
               onFocus={() => setActiveIdx(i)}
               onKeyDown={(event) => { if (event.key === "Escape") setActiveIdx(null); }}
               className={cn(
-                "inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex min-h-[28px] cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
                   ? "border-foreground bg-foreground text-background"
                   : "border-border bg-card text-foreground hover:bg-accent",
@@ -343,7 +343,7 @@ export function TourTrendChart({
           );
         })}
       </div>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">
+      <p className="mt-1.5 text-[12px] text-muted-foreground">
         Select or hover any event to inspect average, high run, and prize.
       </p>
     </div>

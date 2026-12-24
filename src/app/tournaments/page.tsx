@@ -1,3 +1,4 @@
+import { knownVenue } from "@/lib/venue";
 import { compactPrize } from "@/app/_lib/prize";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
@@ -26,6 +27,7 @@ import { LEAGUES, leagueByCode, normalizeTeam } from "@/lib/normalize";
 import { circuitTone } from "@/lib/circuit-tone";
 import { daysUntil, fmtRange, grouped, isoDay, kstDay } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { SectionNav } from "@/components/domain/section-nav";
 import { EventCrest } from "@/components/ui/media";
 import { EmptyState, SectionHeading, cn } from "@/components/ui/primitives";
 import type { RawTour } from "@/lib/pba/types";
@@ -213,7 +215,8 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
         title={`${seasonCode}–${Number(seasonCode) + 1} Tournaments`}
         description={`${scoped.length} stops · ${liveEvents.length} live · ${upcomingEvents.length} upcoming · ${completedEvents.length} done`}
       >
-        <div className="flex flex-col gap-2">
+        <SectionNav group="events" active="/tournaments" />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <FilterRow
             label="Season"
             basePath="/tournaments"
@@ -273,7 +276,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                         size="md"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
                           <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-wider text-foreground">
                             <span className={cn("h-2 w-2 rounded-full", circuitTone(ev.league).dot)} aria-hidden="true" />
                             {l.name}
@@ -301,7 +304,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                             <Calendar className="size-3.5" aria-hidden="true" />
                             {fmtRange(ev.start, ev.end)}
                           </span>
-                          {ev.venue && ev.venue !== "—" && (
+                          {knownVenue(ev.venue) && (
                             <span className="inline-flex items-center gap-1 truncate">
                               <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
                               <span className="truncate">{ev.venue}</span>
@@ -386,10 +389,10 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                       <tr className="stat-group-row">
                         <td colSpan={5}>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                            <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-foreground">
                               {month.label}
                             </span>
-                            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                            <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                               {month.events.length} {month.events.length === 1 ? "stop" : "stops"}
                             </span>
                           </div>
@@ -416,7 +419,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                                   {ev.title}
                                 </span>
                               </div>
-                              <span className="ml-4 font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
+                              <span className="ml-4 font-mono text-[12px] uppercase tracking-wider text-muted-foreground">
                                 {l.name}
                               </span>
                             </Link>
@@ -424,7 +427,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                           <td className="hidden !text-left text-xs text-muted-foreground md:table-cell">
                             <span className="block max-w-[200px] truncate">{ev.venue}</span>
                           </td>
-                          <td className="!text-left text-[13px]">
+                          <td className="!text-left text-[14px]">
                             {champ ? (
                               <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                                 <Trophy className="size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
@@ -505,7 +508,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
                                 {ev.title}
                               </span>
                             </div>
-                            <span className="ml-4 font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
+                            <span className="ml-4 font-mono text-[12px] uppercase tracking-wider text-muted-foreground">
                               {l.name}
                             </span>
                           </Link>

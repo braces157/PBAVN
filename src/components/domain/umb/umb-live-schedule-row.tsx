@@ -79,7 +79,7 @@ export function ScheduleMatchListItem({
 
   return (
     <li className="px-4 py-3 transition-colors hover:bg-accent/40 sm:px-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5">
           {live ? (
             <LiveChip label={liveTable?.status === "paused" ? "Break" : "Live"} />
@@ -99,13 +99,13 @@ export function ScheduleMatchListItem({
           {countdown && <Chip tone="amber">{countdown}</Chip>}
           <Chip tone="carom">{stage.label}</Chip>
           {match.groupName && (
-            <span className="font-mono text-[11px] text-muted-foreground">Grp {match.groupName}</span>
+            <span className="font-mono text-[12px] text-muted-foreground">Grp {match.groupName}</span>
           )}
           {match.tableNo > 0 && (
-            <span className="font-mono text-[11px] text-muted-foreground">· T{match.tableNo}</span>
+            <span className="font-mono text-[12px] text-muted-foreground">· T{match.tableNo}</span>
           )}
           {live && liveTable && liveTable.innings > 0 && (
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-mono text-[12px] text-muted-foreground">
               · Inn {liveTable.innings}
             </span>
           )}
@@ -123,7 +123,7 @@ export function ScheduleMatchListItem({
               <Tv className="size-3" aria-hidden="true" />
               <span>{watchLink.label}</span>
               {watchLink.viewers > 0 && (
-                <span className="font-mono text-[10px] opacity-80">
+                <span className="font-mono text-[12px] opacity-80">
                   {grouped(watchLink.viewers)}
                 </span>
               )}
@@ -190,7 +190,7 @@ export function ScheduleMatchListItem({
               <div className="flex min-w-0 items-center gap-2">
                 {tbd ? (
                   <span className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
-                    <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[10px] not-italic">
+                    <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[12px] not-italic">
                       TBD
                     </span>
                     <span>Qualifier</span>
@@ -208,7 +208,7 @@ export function ScheduleMatchListItem({
                         <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
-                            "truncate text-[13px] group-hover:text-[var(--pba)] group-hover:underline",
+                            "truncate text-[14px] group-hover:text-[var(--pba)] group-hover:underline",
                             side.won || highlighted
                               ? "font-semibold text-foreground"
                               : side.otherWon
@@ -225,7 +225,7 @@ export function ScheduleMatchListItem({
                         <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
-                            "truncate text-[13px]",
+                            "truncate text-[14px]",
                             side.won || highlighted
                               ? "font-semibold text-foreground"
                               : side.otherWon
@@ -242,7 +242,7 @@ export function ScheduleMatchListItem({
                       <Link
                         href={`/players/${encodeURIComponent(pbaCode)}`}
                         prefetch={false}
-                        className="shrink-0 rounded border border-[var(--pba)]/30 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                        className="shrink-0 rounded border border-[var(--pba)]/30 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                         title="View PBA Tour profile"
                       >
                         PBA
@@ -254,7 +254,7 @@ export function ScheduleMatchListItem({
               {!tbd && (finished || live) && (
                 <div className="flex shrink-0 items-baseline gap-2.5 font-mono tabular-nums">
                   {pl.average !== null && (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-[12px] text-muted-foreground">
                       {formatAvg(pl.average)}
                     </span>
                   )}
@@ -266,7 +266,7 @@ export function ScheduleMatchListItem({
                   >
                     {pl.score}
                     {pl.extScore > 0 && (
-                      <span className="ml-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="ml-0.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
                         ({pl.extScore})
                       </span>
                     )}

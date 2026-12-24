@@ -98,7 +98,7 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
                 <span>{opt.label}</span>
                 <span
                   className={cn(
-                    "font-mono text-[10.5px]",
+                    "font-mono text-[12px]",
                     status === opt.id ? "text-primary-foreground/90" : "text-muted-foreground",
                   )}
                 >
@@ -136,7 +136,7 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
 
         {years.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by year">
-            <span className="mr-1 text-[11px] font-medium text-muted-foreground">Year</span>
+            <span className="mr-1 text-[12px] font-medium text-muted-foreground">Year</span>
             <button
               type="button"
               onClick={() => setYear("all")}
@@ -207,7 +207,7 @@ export function UmbHubCatalog({ tournaments }: { tournaments: UmbTournament[] })
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {live ? <LiveChip label="Live" /> : <Chip tone="neutral">{category}</Chip>}
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] tabular-nums text-muted-foreground">
                           <Calendar className="size-3" aria-hidden="true" />
                           {formatUmbDateRange(t.startDate, t.endDate)}
                         </span>

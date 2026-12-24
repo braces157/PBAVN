@@ -35,7 +35,7 @@ export function UmbDirectoryFilters({
         </div>
 
         <div className="no-scrollbar flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible" role="group" aria-label="Sort players">
-          <span className="shrink-0 text-[11px] font-medium text-muted-foreground">Sort:</span>
+          <span className="shrink-0 text-[12px] font-medium text-muted-foreground">Sort:</span>
           {(
             [
               { id: "rank", label: "World Rank" },
@@ -53,7 +53,7 @@ export function UmbDirectoryFilters({
                 onClick={() => selectSort(opt.id)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition-colors",
+                  "inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[12px] font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -127,7 +127,7 @@ export function UmbDirectoryFilters({
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
               <span>PBA Crossover</span>
-              <span className="font-mono text-[10.5px] opacity-80">{crossoverCount}</span>
+              <span className="font-mono text-[12px] opacity-80">{crossoverCount}</span>
             </button>
           )}
 
@@ -160,7 +160,7 @@ export function UmbDirectoryFilters({
             )}
           >
             <span>All</span>
-            <span className="font-mono text-[10.5px] opacity-75">{grouped(playerCount)}</span>
+            <span className="font-mono text-[12px] opacity-75">{grouped(playerCount)}</span>
           </button>
 
           {PINNED_COUNTRIES.map((code) => {
@@ -181,10 +181,10 @@ export function UmbDirectoryFilters({
               >
                 <UmbCountryFlag code={code} />
                 <span>{code}</span>
-                <span className="hidden text-[11px] font-medium opacity-85 sm:inline">
+                <span className="hidden text-[12px] font-medium opacity-85 sm:inline">
                   {federationLabel(code)}
                 </span>
-                <span className="font-mono text-[10.5px] opacity-80">{count}</span>
+                <span className="font-mono text-[12px] opacity-80">{count}</span>
               </button>
             );
           })}
@@ -210,8 +210,8 @@ export function UmbDirectoryFilters({
                 )}
               >
                 <UmbCountryFlag code={code} />
-                <span className="font-mono text-[11px]">{code}</span>
-                <span className="font-mono text-[10px] opacity-70">{count}</span>
+                <span className="font-mono text-[12px]">{code}</span>
+                <span className="font-mono text-[12px] opacity-70">{count}</span>
               </button>
             );
           })}

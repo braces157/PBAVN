@@ -16,7 +16,7 @@ export function ArticleTag({ label, compact = false }: { label: string; compact?
     <span
       className={cn(
         "inline-flex items-center border py-0.5 font-mono font-semibold uppercase tracking-wider",
-        compact ? "rounded px-1.5 text-[9.5px]" : "rounded-md px-2 text-[10px]",
+        compact ? "rounded px-1.5 text-[12px]" : "rounded-md px-2 text-[12px]",
         circuitTone(label).badge,
       )}
     >

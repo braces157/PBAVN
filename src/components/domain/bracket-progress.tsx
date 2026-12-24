@@ -1,12 +1,14 @@
 import { Trophy } from "lucide-react";
 import type { BracketTreeData } from "@/lib/bracket-tree";
 import type { BracketMatch } from "@/lib/pba/bracket-parse";
+import type { PlayerCard } from "@/lib/pba/player-cards";
 import { cn } from "@/components/ui/primitives";
 import type { ListRound } from "./bracket-view-model";
 
-export function BracketProgress({ tree, matches, activeRound, onRound }: {
+export function BracketProgress({ tree, matches, players, activeRound, onRound }: {
   tree: BracketTreeData;
   matches: BracketMatch[];
+  players: Record<string, PlayerCard>;
   activeRound: ListRound | null;
   onRound: (size: number) => void;
 }) {
@@ -27,7 +29,7 @@ export function BracketProgress({ tree, matches, activeRound, onRound }: {
     <div className="rounded-xl border border-border bg-card p-3.5 sm:p-4">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
             Tournament Progression
           </span>
           <span className="text-xs text-muted-foreground">
@@ -37,7 +39,7 @@ export function BracketProgress({ tree, matches, activeRound, onRound }: {
         {champion ? (
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
             <Trophy className="size-3.5" aria-hidden="true" />
-            Champion: {champion.name}
+            Champion: {players[champion.memCode || champion.name.trim().toLowerCase()]?.name ?? champion.name}
           </span>
         ) : (
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -85,7 +87,7 @@ export function BracketProgress({ tree, matches, activeRound, onRound }: {
             >
               <div className="flex items-baseline justify-between gap-1.5">
                 <span className="font-mono text-xs font-semibold">{step.shortLabel}</span>
-                <span className="mono text-[10.5px] tabular-nums text-muted-foreground">
+                <span className="mono text-[12px] tabular-nums text-muted-foreground">
                   {hasScheduledOnly
                     ? `${publishedCount} drawn`
                     : isPrelim
@@ -94,7 +96,7 @@ export function BracketProgress({ tree, matches, activeRound, onRound }: {
                 </span>
               </div>
               {step.formatLabel && (
-                <span className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                <span className="mt-0.5 truncate text-[12px] text-muted-foreground">
                   {step.formatLabel}
                 </span>
               )}

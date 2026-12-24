@@ -175,11 +175,11 @@ export default async function ArticlePage({ params }: PageProps) {
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <ArticleTag label={tag.label} />
             {visibleKicker && (
-              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[12px] font-medium text-muted-foreground">
                 {visibleKicker}
               </span>
             )}
-            <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[12px] font-medium tabular-nums text-muted-foreground">
               {fmtDate(article.date)}
             </span>
             {hasBody && (
@@ -192,7 +192,7 @@ export default async function ArticlePage({ params }: PageProps) {
               {grouped(article.views)} views
             </span>
             {article.featured && (
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
+              <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
               </span>
             )}
@@ -254,7 +254,7 @@ export default async function ArticlePage({ params }: PageProps) {
                 href={`/news/${newerItem.SEQ}`}
                 className="group flex flex-col justify-between gap-1 rounded-xl border border-border bg-card p-4 transition-colors hover:border-foreground/25 hover:no-underline"
               >
-                <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <ArrowLeft className="h-3 w-3 transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
                   Newer release
                 </span>
@@ -270,7 +270,7 @@ export default async function ArticlePage({ params }: PageProps) {
                 href={`/news/${olderItem.SEQ}`}
                 className="group flex flex-col justify-between gap-1 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/25 hover:no-underline sm:text-right"
               >
-                <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground sm:justify-end">
+                <span className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground sm:justify-end">
                   Older release
                   <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </span>
@@ -298,7 +298,7 @@ export default async function ArticlePage({ params }: PageProps) {
 
         {related.length > 0 && (
           <section className="mt-10">
-            <h2 className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <h2 className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               {sameCategoryRelated ? `More ${tag.label} coverage` : "More from the association"}
             </h2>
             <div className="mt-3 divide-y divide-border/60 overflow-hidden rounded-xl border border-border bg-card">

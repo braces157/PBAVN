@@ -72,7 +72,7 @@ export function Chip({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-medium",
         TONE[tone] ?? TONE.neutral,
         className,
       )}
@@ -84,7 +84,7 @@ export function Chip({
 
 export function LiveChip({ label = "Live" }: { label?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:text-red-400">
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[12px] font-semibold text-red-700 dark:text-red-400">
       <Radio className="size-3" aria-hidden="true" />
       {label}
     </span>
@@ -97,7 +97,7 @@ export function RankBadge({ rank, size = "md" }: { rank: number; size?: "sm" | "
     <span
       className={cn(
         "mono inline-grid place-items-center rounded-md font-semibold",
-        size === "sm" ? "h-5 min-w-5 px-1 text-[11px]" : "h-6 min-w-6 px-1.5 text-xs",
+        size === "sm" ? "h-5 min-w-5 px-1 text-[12px]" : "h-6 min-w-6 px-1.5 text-xs",
         rank === 1
           ? "bg-amber-500 text-zinc-950"
           : top3
@@ -294,7 +294,7 @@ export function TabLinks({
           >
             <span>{item.label}</span>
             {typeof item.count === "number" && (
-              <span className="mono text-[11px] text-muted-foreground">
+              <span className="mono text-[12px] text-muted-foreground">
                 {item.count.toLocaleString("en-US")}
               </span>
             )}

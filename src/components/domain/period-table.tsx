@@ -114,7 +114,7 @@ export function PeriodTable({
                 <Link
                   prefetch={false}
                   href={`/players/${row.memCode}`}
-                  className="-my-2 inline-flex min-h-10 max-w-[130px] items-center text-[13px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0 sm:max-w-[190px]"
+                  className="-my-2 inline-flex min-h-10 max-w-[130px] items-center text-[14px] font-medium text-foreground transition-colors hover:text-[var(--pba)] hover:underline sm:my-0 sm:min-h-0 sm:max-w-[190px]"
                 >
                   <span className="truncate">{row.name}</span>
                 </Link>
@@ -170,7 +170,7 @@ export function PeriodTable({
         </tbody>
         </table>
       </div>
-      <p className="border-t border-border bg-secondary/40 px-4 py-2 font-mono text-[11px] text-muted-foreground">
+      <p className="border-t border-border bg-secondary/40 px-4 py-2 font-mono text-[12px] text-muted-foreground">
         Top 25 · Period-window table · {isRateCategory ? "min. 3 matches" : "all qualified players"} · figures reflect the active date window and may differ from full-season category cards
       </p>
     </div>

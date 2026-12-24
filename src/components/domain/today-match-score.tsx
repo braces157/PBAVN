@@ -23,7 +23,7 @@ export function ScoreCell({
       {value !== null ? (
         <>
           {value}
-          {points && <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">p</span>}
+          {points && <span className="ml-0.5 text-[12px] font-normal text-muted-foreground">p</span>}
         </>
       ) : (
         "–"

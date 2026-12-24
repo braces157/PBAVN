@@ -21,12 +21,14 @@ export function LiveArena({
   upcoming: initialUpcoming = [],
   completedTodayCount = 0,
   eventTitle,
+  nextEventLabel = null,
   broadcastLabel,
 }: {
   initial: LiveFeed;
   upcoming?: LiveArenaUpcomingItem[];
   completedTodayCount?: number;
   eventTitle: string;
+  nextEventLabel?: string | null;
   broadcastLabel: string;
 }) {
   const { feed, upcoming, refreshing, manualRefreshTick, refresh } = useArenaFeed(initial, initialUpcoming);
@@ -61,6 +63,7 @@ export function LiveArena({
         matches={matches}
         active={active}
         eventTitle={eventTitle}
+        nextEventLabel={nextEventLabel}
         broadcastLabel={broadcastLabel}
         completedTodayCount={completedTodayCount}
         nextBatch={nextBatch}

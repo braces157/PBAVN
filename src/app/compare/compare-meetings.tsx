@@ -32,7 +32,7 @@ export function CompareMeetings({ model }: { model: CompareModel }) {
                   </p>
                 </div>
                 <div className="text-center">
-                  <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                     Matches won
                   </p>
                   <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
@@ -104,7 +104,7 @@ export function CompareMeetings({ model }: { model: CompareModel }) {
                       >
                         {formatH2H(unit, left)}
                       </span>
-                      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      <span className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                         {label}
                       </span>
                       <span

@@ -1,3 +1,4 @@
+import { knownVenue } from "@/lib/venue";
 import Link from "next/link";
 import { ArrowRight, Trophy } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
@@ -39,7 +40,7 @@ export function NowNextStrip({
       {live}
 
       <div className="bg-card px-4 py-3.5">
-        <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
           Up next
         </p>
@@ -48,7 +49,7 @@ export function NowNextStrip({
             <p className="mt-2 flex min-w-0 items-center gap-1.5 text-sm font-medium leading-tight text-foreground">
               <SideLogo logo={next.homeLogo} name={next.home} />
               <span className="min-w-0 truncate">{next.home}</span>
-              <span className="shrink-0 font-mono text-[10px] font-medium uppercase text-muted-foreground">
+              <span className="shrink-0 font-mono text-[12px] font-medium uppercase text-muted-foreground">
                 vs
               </span>
               <SideLogo logo={next.awayLogo} name={next.away} />
@@ -117,13 +118,15 @@ export function NowNextStrip({
       </div>
 
       <div className="bg-card px-4 py-3.5">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           Event window
         </p>
         <p className="mt-2 font-mono text-sm font-semibold leading-tight tabular-nums text-foreground">
           {fmtRange(event.start, event.end)}
         </p>
-        <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground">{event.venue}</p>
+        {knownVenue(event.venue) && (
+          <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground">{event.venue}</p>
+        )}
         {event.entrants.players || event.entrants.teams ? (
           <p className="mt-1.5 font-mono text-xs tabular-nums text-muted-foreground">
             {event.entrants.teams
@@ -159,7 +162,7 @@ export function CompletedEventSummary({
   return (
     <div className="grid gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-[1.15fr_1fr_0.95fr]">
       <div className="bg-card px-4 py-3.5">
-        <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
           {champion?.eyebrow ?? (champion ? "Champion" : "Tournament status")}
         </p>
@@ -212,20 +215,20 @@ export function CompletedEventSummary({
       </div>
 
       <div className="bg-card px-4 py-3.5">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           {isTeam ? "Round summary" : "Completed draw"}
         </p>
         <p className="mt-2 font-mono text-sm font-semibold leading-tight tabular-nums text-foreground">
           {countText}
         </p>
         <p className="mt-1 text-xs leading-snug text-muted-foreground">{drawLabel}</p>
-        {event.venue && event.venue !== "—" ? (
+        {knownVenue(event.venue) ? (
           <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{event.venue}</p>
         ) : null}
       </div>
 
       <div className="bg-card px-4 py-3.5">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           {hasPrize ? "Dates & purse" : "Event window"}
         </p>
         <p className="mt-2 font-mono text-sm font-semibold leading-tight tabular-nums text-foreground">
@@ -257,7 +260,7 @@ export function LiveIdle({
   if (status === "completed") {
     return (
       <div className="bg-card px-4 py-3.5">
-        <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
           Tournament status
         </p>
@@ -280,7 +283,7 @@ export function LiveIdle({
 
   return (
     <div className="bg-card px-4 py-3.5">
-      <p className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
         <span
           className={cn("inline-block h-1.5 w-1.5 rounded-full", unavailable ? "bg-red-500" : "bg-muted-foreground")}
           aria-hidden="true"

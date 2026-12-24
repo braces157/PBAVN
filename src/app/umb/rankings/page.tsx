@@ -158,7 +158,7 @@ export default async function UmbRankingsPage() {
                         <Link
                           href={`/players/${encodeURIComponent(row.pbaMemCode)}`}
                           prefetch={false}
-                          className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                          className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                         >
                           PBA ↗
                         </Link>
@@ -167,7 +167,7 @@ export default async function UmbRankingsPage() {
                   </div>
                   <Badge
                     variant={idx === 0 ? "default" : "secondary"}
-                    className="shrink-0 font-mono text-[11px] tabular-nums"
+                    className="shrink-0 font-mono text-[12px] tabular-nums"
                   >
                     {grouped(row.points)} pts
                   </Badge>

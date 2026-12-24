@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "./primitives";
 import { SortIcon, TableControls } from "./table-controls";
 import { filterRows, rowDisplay, sortRows } from "./table-model";
@@ -67,6 +67,8 @@ export interface TablePayload {
   searchable?: boolean;
   searchPlaceholder?: string;
   nationFilter?: boolean;
+  /** Rows shown before "Show all"; search and nation filters always cover every row. */
+  initialRows?: number;
 }
 
 export function DataTable({
@@ -88,7 +90,11 @@ export function DataTable({
   const { query, nation, sort, setQuery, setNation, isDefaultSort, isFiltered, toggle, resetOrder } = controls;
   const filtered = useMemo(() => filterRows(rows, query, nation), [rows, query, nation]);
   const ordered = useMemo(() => sortRows(filtered, sort), [filtered, sort]);
-  const { scrollRef, scrollCue } = useScrollCues(ordered.length, columns.length, sort?.id);
+  const [expanded, setExpanded] = useState(false);
+  const limit = payload.initialRows;
+  const collapsed = Boolean(limit && !expanded && !isFiltered && ordered.length > limit + 5);
+  const visible = collapsed ? ordered.slice(0, limit) : ordered;
+  const { scrollRef, scrollCue } = useScrollCues(visible.length, columns.length, sort?.id);
 
   return (
     <div className={cn("overflow-hidden rounded-xl border border-border bg-card", className)}>
@@ -139,7 +145,7 @@ export function DataTable({
                         onClick={resetOrder}
                         title="Reset to default order"
                         aria-label="Reset to default order"
-                        className="inline-flex cursor-pointer items-center py-2.5 font-sans text-[11px] font-semibold uppercase tracking-wider text-foreground underline-offset-2 hover:underline"
+                        className="inline-flex cursor-pointer items-center py-2.5 font-sans text-[12px] font-semibold uppercase tracking-wider text-foreground underline-offset-2 hover:underline"
                       >
                         {rankLabel}
                       </button>
@@ -166,7 +172,7 @@ export function DataTable({
                           type="button"
                           onClick={() => toggle(column)}
                           className={cn(
-                            "inline-flex cursor-pointer items-center gap-1 py-2.5 font-sans text-[11px] font-medium uppercase tracking-wider transition-colors hover:text-foreground",
+                            "inline-flex cursor-pointer items-center gap-1 py-2.5 font-sans text-[12px] font-medium uppercase tracking-wider transition-colors hover:text-foreground",
                             alignRight && "ml-auto",
                           )}
                         >
@@ -186,7 +192,7 @@ export function DataTable({
                 </tr>
               </thead>
               <tbody>
-                {ordered.map((row, position) => (
+                {visible.map((row, position) => (
                   <RowWithDivider
                     key={row.key}
                     row={row}
@@ -199,6 +205,15 @@ export function DataTable({
               </tbody>
             </table>
           </div>
+          {collapsed && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="flex min-h-11 w-full cursor-pointer items-center justify-center border-t border-border bg-secondary/40 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              Show all {ordered.length}
+            </button>
+          )}
         </div>
       )}
     </div>

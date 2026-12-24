@@ -8,7 +8,8 @@ import { getPlayerCached } from "@/lib/pba/service";
 import { leagueByCode, normalizePlayer } from "@/lib/normalize";
 import { circuitTone } from "@/lib/circuit-tone";
 import { clockLabel, fmtRange, kstDay, stampDay } from "@/lib/format";
-import { KickoffTime, TimeModeToggle } from "@/components/site/kickoff-time";
+import { knownVenue } from "@/lib/venue";
+import { KickoffTime } from "@/components/site/kickoff-time";
 import { Chip, Panel, cn } from "@/components/ui/primitives";
 import { PlayerAvatar } from "@/components/ui/avatar";
 import { NationPlate } from "@/components/ui/media";
@@ -109,7 +110,6 @@ export default async function FixturePage({ searchParams }: PageProps) {
           <span aria-hidden="true" className="text-border">/</span>
           <span className="text-foreground">Fixture{matchNo ? ` #${matchNo}` : ""}</span>
         </div>
-        <TimeModeToggle compact />
       </nav>
 
       <section
@@ -121,7 +121,7 @@ export default async function FixturePage({ searchParams }: PageProps) {
             {league && (
               <span
                 className={cn(
-                  "rounded-[4px] border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                  "rounded-[4px] border px-1.5 py-0.5 text-[12px] font-bold uppercase tracking-wider",
                   circuitTone(league.code).badge,
                 )}
               >
@@ -157,8 +157,8 @@ export default async function FixturePage({ searchParams }: PageProps) {
               size="lg"
             />
             <div className="min-w-0">
-              <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-                White cue ball
+              <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
+                Player 1
               </p>
               {codeA ? (
                 <Link
@@ -183,7 +183,7 @@ export default async function FixturePage({ searchParams }: PageProps) {
           </div>
 
           <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-secondary/40 px-4 py-3 text-center">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               <Clock className="size-3.5" aria-hidden="true" />
               Kickoff
             </span>
@@ -196,7 +196,7 @@ export default async function FixturePage({ searchParams }: PageProps) {
                 <span>TBA</span>
               )}
             </div>
-            <span className="mt-1 text-[11px] text-muted-foreground">
+            <span className="mt-1 text-[12px] text-muted-foreground">
               Scorecard opens once play starts
             </span>
           </div>
@@ -209,8 +209,8 @@ export default async function FixturePage({ searchParams }: PageProps) {
               size="lg"
             />
             <div className="min-w-0">
-              <p className="font-mono text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-                Yellow / Red cue ball
+              <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
+                Player 2
               </p>
               {codeB ? (
                 <Link
@@ -275,15 +275,15 @@ export default async function FixturePage({ searchParams }: PageProps) {
           <Panel title="Tournament context" meta={fmtRange(entry.start, entry.end)}>
             <dl className="grid grid-cols-1 gap-px bg-border/70 sm:grid-cols-3">
               <div className="bg-card px-4 py-3">
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Event</dt>
+                <dt className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Event</dt>
                 <dd className="mt-1 text-sm font-medium text-foreground">{entry.title}</dd>
               </div>
               <div className="bg-card px-4 py-3">
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Venue</dt>
-                <dd className="mt-1 text-sm font-medium text-foreground">{entry.venue}</dd>
+                <dt className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Venue</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">{knownVenue(entry.venue) ?? "Not announced yet"}</dd>
               </div>
               <div className="bg-card px-4 py-3">
-                <dt className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Prize pool</dt>
+                <dt className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Prize pool</dt>
                 <dd className="mt-1 text-sm font-medium text-foreground">{entry.prizePool}</dd>
               </div>
             </dl>

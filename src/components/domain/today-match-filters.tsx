@@ -73,7 +73,7 @@ export function TodayMatchFilters({
             onClick={() => setSelectedCountry("ALL")}
             aria-pressed={activeCountry === "ALL"}
             className={cn(
-              "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px] sm:text-[11px]",
+              "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px] sm:text-[12px]",
               activeCountry === "ALL"
                 ? "border-foreground bg-foreground text-background"
                 : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -82,7 +82,7 @@ export function TodayMatchFilters({
             <span>All</span>
             <span
               className={cn(
-                "mono text-[10.5px]",
+                "mono text-[12px]",
                 activeCountry === "ALL" ? "text-background/85" : "text-muted-foreground",
               )}
             >
@@ -100,7 +100,7 @@ export function TodayMatchFilters({
                 aria-pressed={selected}
                 title={`Filter ${countryLabel(iso2)} players`}
                 className={cn(
-                  "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px] sm:text-[11px]",
+                  "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors sm:min-h-[28px] sm:text-[12px]",
                   selected
                     ? "border-foreground bg-foreground text-background"
                     : "border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -111,7 +111,7 @@ export function TodayMatchFilters({
                 {pinned && <span className="hidden sm:inline">{countryLabel(iso2)}</span>}
                 <span
                   className={cn(
-                    "mono text-[10.5px]",
+                    "mono text-[12px]",
                     selected ? "text-background/85" : "text-muted-foreground",
                   )}
                 >

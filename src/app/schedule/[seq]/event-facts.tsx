@@ -1,6 +1,7 @@
 import type { CalendarEvent } from "@/lib/pba/calendar";
 import { leagueByCode } from "@/lib/normalize";
 import { fmtRange } from "@/lib/format";
+import { knownVenue } from "@/lib/venue";
 import { Panel } from "@/components/ui/primitives";
 
 export function EventQuickFacts({ event, days }: { event: CalendarEvent; days: number | null }) {
@@ -39,7 +40,7 @@ export function OverviewPanel({
   const rows = [
     { label: "Circuit", value: leagueByCode(event.league).name },
     { label: "Season", value: `${event.season}–${Number(event.season) + 1}` },
-    { label: "Venue", value: event.venue },
+    { label: "Venue", value: knownVenue(event.venue) },
     { label: "Dates", value: fmtRange(event.start, event.end) },
     { label: "Duration", value: days ? `${days} days` : "—" },
     { label: "Presenter", value: event.sponsor },

@@ -1,4 +1,5 @@
-import { SERIES_VISUALS, STROKE_DASH } from "./progression-legend";
+import { BALL_TONES } from "./ball-tones";
+import { STROKE_DASH } from "./progression-legend";
 import { HEIGHT, PAD, WIDTH, type ProgressionModel } from "./progression-model";
 import { ProgressionTooltip } from "./progression-tooltip";
 import type { InningInspection } from "./use-inning-inspection";
@@ -20,7 +21,7 @@ export function ProgressionPlot({ model, inspection }: {
     <div className="flex items-stretch gap-2">
       <div
         aria-hidden="true"
-        className="mono flex w-7 shrink-0 flex-col justify-between py-2 text-right text-[11px] leading-none tabular-nums text-muted-foreground select-none"
+        className="mono flex w-7 shrink-0 flex-col justify-between py-2 text-right text-[12px] leading-none tabular-nums text-muted-foreground select-none"
       >
         <span>{ceiling}</span>
         {midTick > 0 && midTick < ceiling && <span>{midTick}</span>}
@@ -42,7 +43,7 @@ export function ProgressionPlot({ model, inspection }: {
         {showDistinctTarget && (
           <span
             aria-hidden="true"
-            className="mono pointer-events-none absolute right-1.5 z-10 -translate-y-1/2 rounded bg-card/90 px-1 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-500/30 dark:text-amber-300"
+            className="mono pointer-events-none absolute right-1.5 z-10 -translate-y-1/2 rounded bg-card/90 px-1 text-[12px] font-semibold text-muted-foreground ring-1 ring-border"
             style={{ top: `${targetTopPct}%` }}
           >
             Target {target}
@@ -81,7 +82,7 @@ export function ProgressionPlot({ model, inspection }: {
               y2={y(target)}
               strokeWidth={1.25}
               strokeDasharray="6 4"
-              className="stroke-amber-600/65 dark:stroke-amber-400/65"
+              className="stroke-muted-foreground/60"
             />
           )}
 
@@ -112,7 +113,7 @@ export function ProgressionPlot({ model, inspection }: {
           )}
 
           {series.map((line, index) => {
-            const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+            const visual = BALL_TONES[line.ball];
             return (
               <path
                 key={`${line.name}-${index}`}
@@ -127,7 +128,7 @@ export function ProgressionPlot({ model, inspection }: {
           })}
 
           {series.map((line, sIdx) => {
-            const visual = SERIES_VISUALS[sIdx] ?? SERIES_VISUALS[0];
+            const visual = BALL_TONES[line.ball];
             return line.values.map((val, idx) => {
               const banks = line.twoPoints?.[idx] ?? 0;
               const run = line.runs?.[idx] ?? 0;
@@ -136,7 +137,7 @@ export function ProgressionPlot({ model, inspection }: {
               const cy = y(val);
               const markerClass =
                 banks > 0
-                  ? "fill-amber-500 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
+                  ? "fill-sky-500 stroke-zinc-900 dark:fill-sky-400 dark:stroke-zinc-950"
                   : visual.marker;
               return sIdx === 1 ? (
                 <polygon
@@ -160,7 +161,7 @@ export function ProgressionPlot({ model, inspection }: {
 
           {series.map((line, index) => {
             if (line.values.length === 0) return null;
-            const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+            const visual = BALL_TONES[line.ball];
             const cx = x(line.values.length);
             const cy = y(line.values.at(-1) ?? 0);
             return index === 1 ? (
@@ -184,10 +185,10 @@ export function ProgressionPlot({ model, inspection }: {
 
           {inspected !== null &&
             inspectedDetails &&
-            series.map((_line, index) => {
+            series.map((line, index) => {
               const detail = inspectedDetails[index];
               if (detail.run <= 0 || detail.val <= detail.prev) return null;
-              const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+              const visual = BALL_TONES[line.ball];
               const cx = x(inspected);
               const yStart = y(detail.prev);
               const yEnd = y(detail.val);
@@ -213,7 +214,7 @@ export function ProgressionPlot({ model, inspection }: {
                           key={`pip-${index}-${shotIdx}`}
                           points={diamondPoints(cx, py, 3)}
                           strokeWidth={1}
-                          className="fill-amber-500 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
+                          className="fill-sky-500 stroke-zinc-900 dark:fill-sky-400 dark:stroke-zinc-950"
                         />
                       ) : (
                         <circle
@@ -233,12 +234,12 @@ export function ProgressionPlot({ model, inspection }: {
           {inspected !== null &&
             inspectedIdx !== null &&
             series.map((line, index) => {
-              const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+              const visual = BALL_TONES[line.ball];
               const val = line.values[inspectedIdx] ?? line.values.at(-1) ?? 0;
               const banks = line.twoPoints?.[inspectedIdx] ?? 0;
               const markerClass =
                 banks > 0
-                  ? "fill-amber-500 stroke-zinc-900 dark:fill-amber-400 dark:stroke-zinc-950"
+                  ? "fill-sky-500 stroke-zinc-900 dark:fill-sky-400 dark:stroke-zinc-950"
                   : visual.marker;
               const cx = x(inspected);
               const cy = y(val);
@@ -264,7 +265,7 @@ export function ProgressionPlot({ model, inspection }: {
 
         <div
           aria-hidden="true"
-          className="mono relative mt-1 h-4 text-[11px] leading-none tabular-nums text-muted-foreground select-none"
+          className="mono relative mt-1 h-4 text-[12px] leading-none tabular-nums text-muted-foreground select-none"
         >
           {ticks.map((tick) => {
             const pct = (x(tick) / WIDTH) * 100;

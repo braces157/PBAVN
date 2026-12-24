@@ -105,7 +105,7 @@ export function UmbTzSwitcher({
             onClick={() => onChange(opt.id)}
             aria-pressed={active}
             className={cn(
-              "inline-flex min-h-[30px] cursor-pointer items-center rounded-md px-2 font-mono text-[11px] font-medium transition-colors sm:min-h-[26px]",
+              "inline-flex min-h-[30px] cursor-pointer items-center rounded-md px-2 font-mono text-[12px] font-medium transition-colors sm:min-h-[26px]",
               active
                 ? dark
                   ? "bg-zinc-100 text-zinc-950"
@@ -177,7 +177,7 @@ export function UmbKickoffTime({
       {formatted.timeHm}
       {showZone ? ` ${formatted.tzShort}` : ""}
       {delta !== 0 ? (
-        <span className="ml-1 text-[10px] font-semibold opacity-80">
+        <span className="ml-1 text-[12px] font-semibold opacity-80">
           {delta > 0 ? `+${delta}d` : `${delta}d`}
         </span>
       ) : null}

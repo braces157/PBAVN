@@ -1,4 +1,4 @@
-const DEFAULT_SITE_URL = "https://pba-3c.vercel.app";
+const DEFAULT_SITE_URL = "https://pba-hub-beige.vercel.app";
 
 /** Canonical site origin with no trailing slash, safe against empty env vars. */
 export function siteUrl(): string {

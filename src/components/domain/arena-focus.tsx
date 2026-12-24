@@ -7,7 +7,9 @@ import { RollingNumber } from "@/components/ui/rolling-number";
 import { PlayerAvatar, TeamLogo } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { LiveArenaAnalytics } from "./live-arena-analytics";
-import { displaySideName, formatBoutPlayers, WHITE_BALL_DOT, RED_BALL_DOT } from "./arena-model";
+import { displaySideName, formatBoutPlayers, BALL_DOT } from "./arena-model";
+import { ballsOf } from "@/lib/ball";
+import { BALL_TONES } from "./match/ball-tones";
 import { CurrentInningBadge } from "./arena-grid";
 import { TeamLiveBouts } from "./team-live-bouts";
 
@@ -25,6 +27,8 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
   } | null>(null);
   const sideA = active.sides[0];
   const sideB = active.sides[1];
+  const balls = ballsOf(active.sides);
+  const tones = balls.map((ball) => BALL_TONES[ball]);
   const setsA = active.fixtureScore ? active.fixtureScore[0] : sideA?.setsWon ?? 0;
   const setsB = active.fixtureScore ? active.fixtureScore[1] : sideB?.setsWon ?? 0;
   const ptsA = sideA?.points ?? setsA;
@@ -121,7 +125,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                 src={sideA.photo}
                 name={activeNameA}
                 size="lg"
-                className={activePlayerSide === 0 ? "ring-2 ring-zinc-900 dark:ring-zinc-100" : undefined}
+                className={activePlayerSide === 0 ? tones[0].ring : undefined}
               />
               </Link>
             ) : (
@@ -129,13 +133,13 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                 src={sideA?.photo}
                 name={activeNameA}
                 size="lg"
-                className={activePlayerSide === 0 ? "ring-2 ring-zinc-900 dark:ring-zinc-100" : undefined}
+                className={activePlayerSide === 0 ? tones[0].ring : undefined}
               />
             )}
             <div className="flex min-w-0 flex-col items-start gap-1">
               <div className="flex max-w-full flex-wrap items-center gap-2">
-                <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-100">
-                  <span className={WHITE_BALL_DOT} title="White cue ball" aria-hidden="true" />
+                <h2 className={`flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl ${tones[0].text}`}>
+                  <span className={`${BALL_DOT} ${tones[0].dot}`} aria-hidden="true" />
                   {sideA?.memCode ? (
                     <Link
                       prefetch={false}
@@ -149,7 +153,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                   )}
                 </h2>
                 {activePlayerSide === 0 && (
-                  <CurrentInningBadge innings={sideA?.innings} currentRun={sideA?.currentRun} side={0} />
+                  <CurrentInningBadge innings={sideA?.innings} currentRun={sideA?.currentRun} side={0} ball={balls[0]} />
                 )}
               </div>
               {activeTablePlayers[0] && (
@@ -195,7 +199,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
               <span
                 className={`min-w-[66px] rounded-xl border px-4 py-2 text-center ${
                   ptsA > ptsB
-                    ? "border-zinc-400 bg-zinc-900 text-white dark:border-white/40 dark:bg-zinc-100 dark:text-zinc-950"
+                    ? tones[0].lead
                     : "border-border bg-secondary text-foreground"
                 }`}
               >
@@ -204,7 +208,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
               <span
                 className={`min-w-[66px] rounded-xl border px-4 py-2 text-center ${
                   ptsB > ptsA
-                    ? "border-red-500/50 bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
+                    ? tones[1].lead
                     : "border-border bg-secondary text-foreground"
                 }`}
               >
@@ -233,7 +237,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                   src={sideB.photo}
                   name={activeNameB}
                   size="lg"
-                  className={activePlayerSide === 1 ? "ring-2 ring-red-600 dark:ring-red-400" : undefined}
+                  className={activePlayerSide === 1 ? tones[1].ring : undefined}
                 />
               </Link>
             ) : (
@@ -241,15 +245,15 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                 src={sideB?.photo}
                 name={activeNameB}
                 size="lg"
-                className={activePlayerSide === 1 ? "ring-2 ring-red-600 dark:ring-red-400" : undefined}
+                className={activePlayerSide === 1 ? tones[1].ring : undefined}
               />
             )}
             <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end sm:text-right">
               <div className="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
                 {activePlayerSide === 1 && (
-                  <CurrentInningBadge innings={sideB?.innings} currentRun={sideB?.currentRun} side={1} />
+                  <CurrentInningBadge innings={sideB?.innings} currentRun={sideB?.currentRun} side={1} ball={balls[1]} />
                 )}
-                <h2 className="flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight text-red-700 sm:justify-end sm:text-2xl dark:text-red-400">
+                <h2 className={`flex max-w-full items-center gap-2 text-xl font-semibold tracking-tight sm:justify-end sm:text-2xl ${tones[1].text}`}>
                   {sideB?.memCode ? (
                     <Link
                       prefetch={false}
@@ -261,7 +265,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                   ) : (
                     <span className="truncate">{activeNameB}</span>
                   )}
-                  <span className={RED_BALL_DOT} title="Red cue ball" aria-hidden="true" />
+                  <span className={`${BALL_DOT} ${tones[1].dot}`} aria-hidden="true" />
                 </h2>
               </div>
               {activeTablePlayers[1] && (
@@ -331,14 +335,12 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                   <tr key={idx} className={isAtTable ? "bg-secondary/50" : undefined}>
                     <td
                       className={`font-medium ${
-                        idx === 1
-                          ? "text-red-700 dark:text-red-400"
-                          : "text-zinc-900 dark:text-zinc-100"
+                        tones[idx].text
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
                         <span
-                          className={idx === 1 ? RED_BALL_DOT : WHITE_BALL_DOT}
+                          className={`${BALL_DOT} ${tones[idx].dot}`}
                           aria-hidden="true"
                         />
                         {side?.memCode ? (
@@ -357,6 +359,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                             innings={side?.innings}
                             currentRun={side?.currentRun}
                             side={idx === 1 ? 1 : 0}
+                            ball={balls[idx]}
                             compact
                           />
                         )}
@@ -367,9 +370,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
                     ))}
                     <td
                       className={`mono text-right font-semibold ${
-                        idx === 1
-                          ? "text-red-700 dark:text-red-400"
-                          : "text-zinc-900 dark:text-zinc-100"
+                        tones[idx].text
                       }`}
                     >
                       {pts}
@@ -393,6 +394,7 @@ export function ArenaFocus({ active, activeIdx, eventTitle, refreshKey, manualRe
           <LiveArenaAnalytics
             pstCode={active.pstCode}
             playerNames={[activeNameA, activeNameB]}
+            balls={balls}
             refreshKey={refreshKey}
             freshTick={manualRefreshTick}
             onBreakerDetected={handleBreakerDetected}

@@ -236,7 +236,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
               <span>PBA Crossover</span>
-              <span className="font-mono text-[10.5px] opacity-80">{crossoverCount}</span>
+              <span className="font-mono text-[12px] opacity-80">{crossoverCount}</span>
             </button>
           )}
 
@@ -269,7 +269,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             )}
           >
             <span>All</span>
-            <span className="font-mono text-[10.5px] opacity-75">{grouped(rows.length)}</span>
+            <span className="font-mono text-[12px] opacity-75">{grouped(rows.length)}</span>
           </button>
 
           {PINNED_FEDERATIONS.map((code) => {
@@ -290,10 +290,10 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
               >
                 <UmbCountryFlag code={code} />
                 <span>{code}</span>
-                <span className="hidden text-[11px] font-medium opacity-85 sm:inline">
+                <span className="hidden text-[12px] font-medium opacity-85 sm:inline">
                   {federationLabel(code)}
                 </span>
-                <span className="font-mono text-[10.5px] opacity-80">{count}</span>
+                <span className="font-mono text-[12px] opacity-80">{count}</span>
               </button>
             );
           })}
@@ -317,8 +317,8 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                 )}
               >
                 <UmbCountryFlag code={code} />
-                <span className="font-mono text-[11px]">{code}</span>
-                <span className="font-mono text-[10px] opacity-70">{count}</span>
+                <span className="font-mono text-[12px]">{code}</span>
+                <span className="font-mono text-[12px] opacity-70">{count}</span>
               </button>
             );
           })}
@@ -346,7 +346,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border bg-secondary/50 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <UmbSortableHeader
                     className="w-[46px] px-2.5 py-2.5 sm:w-[72px] sm:px-4"
                     label="#"
@@ -406,7 +406,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                               <span className="truncate">{row.name}</span>
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground sm:hidden">
+                          <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground sm:hidden">
                             <UmbCountryFlag code={normFed} />
                             <span className="font-mono">{normFed}</span>
                           </span>
@@ -414,7 +414,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                             <Link
                               href={`/players/${encodeURIComponent(row.pbaMemCode)}`}
                               prefetch={false}
-                              className="inline-flex items-center gap-1 rounded-md border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
+                              className="inline-flex items-center gap-1 rounded-md border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-0.5 font-mono text-[12px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
                               title="Open player's PBA Tour profile"
                             >
                               PBA ↗

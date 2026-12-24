@@ -1,3 +1,5 @@
+import type { Ball } from "@/lib/ball";
+
 export const WIDTH = 600;
 export const HEIGHT = 160;
 export const PAD = { left: 8, right: 12, top: 14, bottom: 10 };
@@ -9,9 +11,9 @@ export interface ProgressionSeries {
   runs?: number[];
   /** Optional 1-point shots per inning (derived from `runs - 2 * twoPoints` when omitted). */
   onePoints?: number[];
-  /** Optional 2-point bank shots per inning (used for `2P` badge & gold markers). */
+  /** Optional 2-point bank shots per inning (used for `2P` badge & bank markers). */
   twoPoints?: number[];
-  tone?: string;
+  ball: Ball;
 }
 
 export interface InningShotDetail {

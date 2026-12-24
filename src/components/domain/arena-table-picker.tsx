@@ -37,7 +37,7 @@ export function ArenaTablePicker({ matches, selectedKey, onSelect }: {
                 : "border-zinc-800 bg-zinc-900/50 text-zinc-200 hover:border-zinc-700 hover:bg-zinc-900"
             }`}
           >
-            <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-zinc-400">
+            <div className="mb-2 flex items-center justify-between text-[12px] font-medium text-zinc-400">
               <span className="inline-flex items-center gap-1.5 text-zinc-200">
                 <Radio className="size-3 text-red-400" />
                 {isTeam ? m.venue || "Team Arena" : `Table ${idx + 1}`}
@@ -75,7 +75,7 @@ export function ArenaTablePicker({ matches, selectedKey, onSelect }: {
                 )}
               </span>
               <span className="mono shrink-0 text-xs font-semibold text-white">
-                {pA} <span className="text-[10.5px] font-normal text-zinc-400">pts · {sA}s</span>
+                {pA} <span className="text-[12px] font-normal text-zinc-400">pts · {sA}s</span>
               </span>
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 text-sm">
@@ -109,7 +109,7 @@ export function ArenaTablePicker({ matches, selectedKey, onSelect }: {
                 )}
               </span>
               <span className="mono shrink-0 text-xs font-semibold text-white">
-                {pB} <span className="text-[10.5px] font-normal text-zinc-400">pts · {sB}s</span>
+                {pB} <span className="text-[12px] font-normal text-zinc-400">pts · {sB}s</span>
               </span>
             </div>
           </button>

@@ -75,6 +75,7 @@ export function toLiveMatch(
         ? { currentRun: cardSide.currentRun }
         : {}),
       ...(side.broke ? { broke: true } : {}),
+      ...(side.ball ? { ball: side.ball } : {}),
       ...(side.won ? { won: true } : {}),
     };
   });

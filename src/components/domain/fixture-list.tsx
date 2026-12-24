@@ -95,11 +95,11 @@ export function FixtureList({
     const body = (
       <>
         <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2.5">
-          <span className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1.5 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
             {focusWon !== null && (
               <span
                 className={cn(
-                  "inline-grid h-4 w-4 shrink-0 place-items-center rounded text-[10px] font-bold",
+                  "inline-grid h-4 w-4 shrink-0 place-items-center rounded text-[12px] font-bold",
                   focusWon
                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
                     : "bg-secondary text-muted-foreground",
@@ -110,7 +110,7 @@ export function FixtureList({
             )}
             <span className="truncate">{headerLeft}</span>
           </span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[12px] tabular-nums text-muted-foreground">
             {stamp ? (
               <>
                 <KickoffTime clock={stamp.clock} date={stamp.isoDay} />
@@ -134,7 +134,7 @@ export function FixtureList({
                 <span
                   title={side.name}
                   className={cn(
-                    "min-w-0 flex-1 truncate text-[13.5px]",
+                    "min-w-0 flex-1 truncate text-[14px]",
                     competitor.won
                       ? "font-semibold text-foreground"
                       : fixture.played
@@ -156,7 +156,7 @@ export function FixtureList({
                       {competitor.sets ?? "–"}
                     </span>
                     {competitor.average !== null && (
-                      <span className="ml-2 hidden text-[11px] text-muted-foreground sm:inline">
+                      <span className="ml-2 hidden text-[12px] text-muted-foreground sm:inline">
                         {competitor.average.toFixed(3)} · HR {competitor.highRun ?? "—"}
                       </span>
                     )}
@@ -171,7 +171,7 @@ export function FixtureList({
           <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5 text-xs">
             <span
               className={cn(
-                "font-mono text-[11px] tabular-nums",
+                "font-mono text-[12px] tabular-nums",
                 pts?.isFullDistance
                   ? "font-medium text-amber-700 dark:text-amber-400"
                   : "text-muted-foreground",
@@ -189,7 +189,7 @@ export function FixtureList({
             </span>
           </div>
         ) : (
-          <p className="mt-2.5 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
+          <p className="mt-2.5 border-t border-border/60 pt-2.5 text-[12px] text-muted-foreground">
             Bout scorecard not published yet.
           </p>
         )}
@@ -231,7 +231,7 @@ export function FixtureList({
                 {group.dayNumber !== null && <span className="text-border">·</span>}
                 <span className="font-mono text-muted-foreground">{group.dateLabel}</span>
               </h3>
-              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                 {group.rows.length} {group.rows.length === 1 ? "match" : "matches"}
               </span>
             </div>

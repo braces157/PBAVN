@@ -60,7 +60,7 @@ export function TourResults({ model }: { model: ProfileModel }) {
         </table>
       </div>
       {hasData && (
-        <p className="border-t border-border px-2.5 py-2 text-[11px] text-muted-foreground">
+        <p className="border-t border-border px-2.5 py-2 text-[12px] text-muted-foreground">
           <span className="font-semibold text-emerald-700 dark:text-emerald-400">Green</span> averages beat the season average of{" "}
           {average(line.average)}.
         </p>

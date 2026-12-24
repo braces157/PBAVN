@@ -210,7 +210,7 @@ export default async function TeamPlayersPage({ searchParams }: PageProps) {
       >
         <div className="flex flex-col gap-3">
           <TeamLeagueNav active="players" season={season.시즌코드} round={roundCode} />
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <FilterRow
               label="Season"
               basePath="/teams/players"

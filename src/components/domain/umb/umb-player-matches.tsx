@@ -124,7 +124,7 @@ export function UmbPlayerMatches({
                       live && "bg-red-500/[0.03]",
                     )}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {live ? (
                           <LiveChip label={m.tableNo > 0 ? `Live · T${m.tableNo}` : "Live"} />
@@ -158,7 +158,7 @@ export function UmbPlayerMatches({
                         <span className="text-xs font-medium text-muted-foreground">vs</span>
                         {oppTbd ? (
                           <span className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
-                            <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[10px] not-italic">
+                            <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[12px] not-italic">
                               TBD
                             </span>
                             <span>Qualifier</span>
@@ -274,7 +274,7 @@ export function UmbPlayerMatches({
                     key={m.matchNo}
                     className="px-4 py-3.5 transition-colors hover:bg-accent/40 sm:px-5"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Link
                           href={`/umb/tournaments/${m.gameNo}`}
@@ -310,7 +310,7 @@ export function UmbPlayerMatches({
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         <span
                           className={cn(
-                            "inline-grid size-6 shrink-0 place-items-center rounded-md font-mono text-[11px] font-bold uppercase",
+                            "inline-grid size-6 shrink-0 place-items-center rounded-md font-mono text-[12px] font-bold uppercase",
                             won
                               ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                               : draw
@@ -351,7 +351,7 @@ export function UmbPlayerMatches({
 
                       <div className="flex flex-wrap items-center gap-3 text-xs">
                         {self && (
-                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                             AVG <strong className="text-foreground">{formatAvg(self.average)}</strong> ·{" "}
                             {self.innings} inn · HR {hrLabel}
                           </span>

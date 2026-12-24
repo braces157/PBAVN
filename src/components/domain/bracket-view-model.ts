@@ -9,7 +9,7 @@ export function sectionColumn(tree: BracketTreeData, section: BracketSection, in
   const count = Math.max(1, Math.floor(section.slotCount / factor));
   const size = section.rounds[index];
   const nodes = (tree.byRound[size] ?? []).slice(start, start + count);
-  return { nodes, slotPx: (compact ? 88 : 114) * factor };
+  return { nodes, slotPx: (compact ? 88 : 132) * factor };
 }
 
 export function initialBracketView(tree: BracketTreeData, showAll: boolean) {

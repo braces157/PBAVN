@@ -73,7 +73,7 @@ export function LiveArena({ live, zone, activeTables, officialStreams }: {
                 <span className="text-zinc-400">UMB Live Arena · 15s Auto-Sync</span>
               )}
               {feed.reachable && (
-                <span className="font-mono text-[11px] tabular-nums text-zinc-400" suppressHydrationWarning>
+                <span className="font-mono text-[12px] tabular-nums text-zinc-400" suppressHydrationWarning>
                   · {syncedLabel}
                 </span>
               )}

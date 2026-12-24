@@ -24,6 +24,7 @@ import {
 } from "@/lib/period";
 import { cleanPlayerName, grouped, hasHangul, percent } from "@/lib/format";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { SectionNav } from "@/components/domain/section-nav";
 import { PeriodTable } from "@/components/domain/period-table";
 import { NationPlate } from "@/components/ui/media";
 import { EmptyState, RankBadge, SectionHeading, TextLink, cn } from "@/components/ui/primitives";
@@ -202,7 +203,8 @@ export default async function RecordsPage({ searchParams }: PageProps) {
         title="Tour Statistics & Leaders"
         description="3-cushion category leaders, period form tables, and tournament champions."
       >
-        <div className="flex flex-col gap-2">
+        <SectionNav group="standings" active="/records" />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <FilterRow
             label="Season"
             basePath="/records"
@@ -250,14 +252,14 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         <Link
                           href={`/records?season=${encodeURIComponent(seasonCode)}&circuit=${encodeURIComponent(circuit)}&stat=${periodStat}#season-form`}
                           aria-label={`Top 25 by ${displayLabel.toLowerCase()}`}
-                          className="shrink-0 font-mono text-[11px] font-medium text-[var(--pba)] hover:underline"
+                          className="shrink-0 font-mono text-[12px] font-medium text-[var(--pba)] hover:underline"
                         >
                           Top 25<span aria-hidden="true"> →</span>
                         </Link>
                       )}
                     </div>
                     {cat.key === "기대득점" && (
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      <p className="mt-0.5 text-[12px] text-muted-foreground">
                         Official full-season per-inning index
                       </p>
                     )}
@@ -272,7 +274,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         >
                           <span
                             className={cn(
-                              "grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold tabular-nums",
+                              "grid h-5 w-5 shrink-0 place-items-center rounded-md font-mono text-[12px] font-semibold tabular-nums",
                               row.Rank === 1
                                 ? "bg-foreground text-background"
                                 : "text-muted-foreground",
@@ -280,7 +282,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                           >
                             {row.Rank}
                           </span>
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground group-hover:underline">
+                          <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground group-hover:underline">
                             {(() => {
                               const rawName = cleanPlayerName(row.MemNameEn || row.MemName);
                               return hasHangul(rawName) ? resolveKoreanName(rawName, nameIndex) : rawName;
@@ -342,7 +344,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                           <Link
                             prefetch={false}
                             href={`/players/${encodeURIComponent(row.MemCode)}`}
-                            className="-my-2 inline-flex min-h-10 items-center text-[13px] font-medium text-foreground hover:underline sm:my-0 sm:min-h-0"
+                            className="-my-2 inline-flex min-h-10 items-center text-[14px] font-medium text-foreground hover:underline sm:my-0 sm:min-h-0"
                           >
                             {display || row.MemCode}
                           </Link>
@@ -423,7 +425,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                       <td className="!text-left font-mono text-xs tabular-nums text-muted-foreground">
                         {item.season}
                       </td>
-                      <td className="!text-left text-[13px] font-semibold text-foreground">
+                      <td className="!text-left text-[14px] font-semibold text-foreground">
                         {item.code ? (
                           <Link
                             prefetch={false}
@@ -437,7 +439,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         )}
                       </td>
                       <td className="!text-left">
-                        <span className="block max-w-[140px] truncate text-[13px] text-muted-foreground sm:max-w-[260px]">
+                        <span className="block max-w-[140px] truncate text-[14px] text-muted-foreground sm:max-w-[260px]">
                           {item.event}
                         </span>
                       </td>
@@ -478,7 +480,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                     {seasonTours.map((tour, index) => (
                       <tr key={tour.투어코드}>
                         <td className="!text-left">
-                          <span className="block max-w-[165px] truncate text-[13px] font-medium text-foreground sm:max-w-[240px]">
+                          <span className="block max-w-[165px] truncate text-[14px] font-medium text-foreground sm:max-w-[240px]">
                             {seasonLabels[index]?.title ?? tour.투어명}
                           </span>
                         </td>
@@ -487,12 +489,12 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                             <Link
                               prefetch={false}
                               href={`/players/${encodeURIComponent(seasonLabels[index].championCode)}`}
-                              className="-my-2 inline-flex min-h-10 items-center text-[13px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
+                              className="-my-2 inline-flex min-h-10 items-center text-[14px] font-semibold text-foreground underline-offset-2 transition-colors hover:underline sm:my-0 sm:min-h-0"
                             >
                               {seasonLabels[index]?.champion || "—"}
                             </Link>
                           ) : (
-                            <span className="text-[13px] font-semibold text-foreground">
+                            <span className="text-[14px] font-semibold text-foreground">
                               {seasonLabels[index]?.champion || "—"}
                             </span>
                           )}
@@ -538,10 +540,10 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                       <tr className="stat-group-row">
                         <td colSpan={3}>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                            <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-foreground">
                               {group.season}–{Number(group.season) + 1} Season
                             </span>
-                            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                            <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                               {group.rows.length} {group.rows.length === 1 ? "title" : "titles"}
                             </span>
                           </div>
@@ -559,17 +561,17 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                         return (
                           <tr key={`${tour.투어코드}-h`}>
                             <td className="!text-left whitespace-nowrap">
-                              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-muted-foreground">
+                              <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-medium text-muted-foreground">
                                 <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
                                 {short}
                               </span>
                             </td>
                             <td className="hidden !text-left sm:table-cell">
-                              <span className="block max-w-[230px] truncate text-[13px] text-muted-foreground">
+                              <span className="block max-w-[230px] truncate text-[14px] text-muted-foreground">
                                 {tourTitle}
                               </span>
                             </td>
-                            <td className="!text-left text-[13px] font-semibold text-foreground">
+                            <td className="!text-left text-[14px] font-semibold text-foreground">
                               <div className="min-w-0">
                                 {label?.championCode ? (
                                   <Link
@@ -582,7 +584,7 @@ export default async function RecordsPage({ searchParams }: PageProps) {
                                 ) : (
                                   <span>{label?.champion || "—"}</span>
                                 )}
-                                <span className="block max-w-[210px] truncate text-[11px] font-normal text-muted-foreground sm:hidden">
+                                <span className="block max-w-[210px] truncate text-[12px] font-normal text-muted-foreground sm:hidden">
                                   {tourTitle}
                                 </span>
                               </div>

@@ -205,7 +205,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
           />
           <span className="hidden 2xl:inline">{t("Following")}</span>
           {players.length > 0 && (
-            <span className="mono rounded bg-secondary px-1.5 py-0.5 text-[10.5px] font-semibold text-foreground">
+            <span className="mono rounded bg-secondary px-1.5 py-0.5 text-[12px] font-semibold text-foreground">
               {players.length}
             </span>
           )}
@@ -225,7 +225,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
                 onClick={() => void handleToggleAlerts()}
                 title={t("Live alerts")}
                 aria-pressed={alertsOn}
-                className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors sm:min-h-7 ${
+                className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded px-2 py-1 text-[12px] font-medium transition-colors sm:min-h-7 ${
                   alertsOn
                     ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                     : "text-muted-foreground hover:text-foreground"
@@ -250,7 +250,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
         {notifBlocked && (
           <div
             role="status"
-            className="border-b border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-300"
+            className="border-b border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-[12px] leading-snug text-amber-800 dark:text-amber-300"
           >
             Browser notifications are blocked for this site. Enable notifications in browser site settings to receive live match alerts.
           </div>
@@ -311,15 +311,15 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-foreground">{player.name}</span>
                         {live ? (
-                          <span className="block truncate text-[11px] text-muted-foreground">
+                          <span className="block truncate text-[12px] text-muted-foreground">
                             vs {live.opponent} · Sets {live.sets}
                           </span>
                         ) : nextMatch ? (
-                          <span className="block truncate text-[11px] text-muted-foreground">
+                          <span className="block truncate text-[12px] text-muted-foreground">
                             vs {nextMatch.opponent}
                           </span>
                         ) : (
-                          <span className="block truncate text-[11px] text-muted-foreground">
+                          <span className="block truncate text-[12px] text-muted-foreground">
                             {player.circuit || "PBA Tour"}
                           </span>
                         )}
@@ -341,7 +341,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
                           href={nextMatch.href}
                           onClick={() => setOpen(false)}
                           title={nextTime?.title}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent sm:min-h-7"
+                          className="inline-flex min-h-9 items-center gap-1 rounded-md border border-border bg-secondary/70 px-2 py-1 text-[12px] font-medium text-foreground transition-colors hover:bg-accent sm:min-h-7"
                         >
                           <Clock className="size-3 shrink-0 text-[var(--pba)]" aria-hidden="true" />
                           <span className="mono whitespace-nowrap" suppressHydrationWarning>
@@ -366,7 +366,7 @@ export function FollowingPopover({ liveMatches }: { liveMatches: LiveMatch[] }) 
               })}
             </ul>
             {(upcomingLoading && upcoming.length === 0) || upcomingError ? (
-              <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/30 px-3.5 py-2 text-[11px] text-muted-foreground">
+              <div className="flex items-center justify-between gap-2 border-t border-border bg-secondary/30 px-3.5 py-2 text-[12px] text-muted-foreground">
                 {upcomingError ? (
                   <>
                     <span>Could not refresh upcoming matches.</span>

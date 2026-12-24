@@ -8,7 +8,7 @@ export function TimeoutPips({ used }: { used: number }) {
       title={`Timeouts used: ${clamped} of 2`}
       aria-label={`Timeouts used: ${clamped} of 2`}
     >
-      <span className="text-[10px] uppercase tracking-wider text-zinc-500">TO</span>
+      <span className="text-[12px] uppercase tracking-wider text-zinc-500">TO</span>
       {[0, 1].map((idx) => (
         <span
           key={idx}

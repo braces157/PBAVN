@@ -264,7 +264,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             <div className="flex min-w-0 flex-1 items-center gap-4">
               <TeamLogo src={standing?.logo || profile.logo} name={profile.name} size="xl" />
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
                   <span className="inline-flex items-center gap-1.5 font-mono font-semibold uppercase tracking-[0.1em] text-foreground">
                     <span className={`h-2 w-2 rounded-full ${circuitTone("TEAM").dot}`} aria-hidden="true" />
                     Team League
@@ -315,7 +315,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             )}
           </div>
 
-          <div className="mt-5 flex flex-col gap-2 border-t border-border/70 pt-4">
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/70 pt-4">
             <FilterRow
               label="Season"
               basePath={clubBasePath}
@@ -368,7 +368,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                         <p className="truncate text-sm font-medium text-foreground group-hover:underline">
                           {player.name}
                           {player.isCaptain && (
-                            <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-800 dark:text-amber-300">
+                            <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase text-amber-800 dark:text-amber-300">
                               C
                             </span>
                           )}
@@ -381,7 +381,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
                         <p className="font-mono text-sm font-semibold tabular-nums text-foreground">
                           {average(player.average)}
                         </p>
-                        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <p className="font-mono text-[12px] tabular-nums text-muted-foreground">
                           {percent(player.winRate, 0)} win
                         </p>
                       </div>
@@ -492,7 +492,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
 
           <aside className="space-y-4">
             <div className="rounded-xl border border-border bg-card p-4">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                 Club Info
               </p>
               <dl className="mt-2.5">
@@ -511,7 +511,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-2.5">
                 <p className="text-xs font-semibold text-foreground">Head-to-Head Matrix</p>
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="font-mono text-[12px] text-muted-foreground">
                   {isOverall || !round ? `${season.시즌명} · Overall` : `Round ${round.라운드}`}
                 </span>
               </div>
@@ -560,7 +560,7 @@ export default async function TeamDetailPage({ params, searchParams }: PageProps
             </div>
 
             <div className="rounded-xl border border-border bg-card p-4">
-              <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                 Navigation
               </p>
               <div className="mt-2.5 flex flex-col gap-2">

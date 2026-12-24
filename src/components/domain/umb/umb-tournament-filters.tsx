@@ -59,7 +59,7 @@ export function UmbTournamentFilters({
               )}
             >
               <span>All Stages</span>
-              <span className="font-mono text-[10.5px] opacity-80">{matchCount}</span>
+              <span className="font-mono text-[12px] opacity-80">{matchCount}</span>
             </button>
 
             {stages.map((stage) => {
@@ -78,7 +78,7 @@ export function UmbTournamentFilters({
                   )}
                 >
                   <span>{stage.label}</span>
-                  <span className="font-mono text-[10.5px] opacity-75">{stage.matches.length}</span>
+                  <span className="font-mono text-[12px] opacity-75">{stage.matches.length}</span>
                 </button>
               );
             })}
@@ -130,10 +130,10 @@ export function UmbTournamentFilters({
                 >
                   <UmbCountryFlag code={code} />
                   <span>{code}</span>
-                  <span className="hidden text-[11px] font-medium opacity-85 sm:inline">
+                  <span className="hidden text-[12px] font-medium opacity-85 sm:inline">
                     {federationLabel(code)}
                   </span>
-                  <span className="font-mono text-[10px] opacity-80">{count}</span>
+                  <span className="font-mono text-[12px] opacity-80">{count}</span>
                 </button>
               );
             })}
@@ -154,8 +154,8 @@ export function UmbTournamentFilters({
                   )}
                 >
                   <UmbCountryFlag code={code} />
-                  <span className="font-mono text-[10.5px]">{code}</span>
-                  <span className="font-mono text-[10px] opacity-70">{count}</span>
+                  <span className="font-mono text-[12px]">{code}</span>
+                  <span className="font-mono text-[12px] opacity-70">{count}</span>
                 </button>
               );
             })}
@@ -203,7 +203,7 @@ export function UmbTournamentFilters({
               >
                 <PlayCircle className="size-3.5" aria-hidden="true" />
                 <span>With VOD</span>
-                <span className="font-mono text-[10.5px] opacity-80">{vodCount}</span>
+                <span className="font-mono text-[12px] opacity-80">{vodCount}</span>
               </button>
             )}
           </div>

@@ -150,7 +150,7 @@ export function HomeFeaturedLive({
                     <polygon points="10,0 0,6 10,12" />
                   </svg>
                   {featured.activeSide === 0 && fA?.currentRun ? (
-                    <span className="mt-1 text-[10px] font-bold leading-none text-[#fbfaf6]">
+                    <span className="mt-1 text-[12px] font-bold leading-none text-[#fbfaf6]">
                       +{fA.currentRun}
                     </span>
                   ) : null}
@@ -185,7 +185,7 @@ export function HomeFeaturedLive({
                     <polygon points="0,0 10,6 0,12" />
                   </svg>
                   {featured.activeSide === 1 && fB?.currentRun ? (
-                    <span className="mt-1 text-[10px] font-bold leading-none text-[#fbbf24]">
+                    <span className="mt-1 text-[12px] font-bold leading-none text-[#fbbf24]">
                       +{fB.currentRun}
                     </span>
                   ) : null}
@@ -219,7 +219,7 @@ export function HomeFeaturedLive({
           <div className="mt-2.5 flex justify-center sm:hidden">
             <a
               href="#daily-fixtures"
-              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-medium text-zinc-100 backdrop-blur-xs hover:bg-white/10 hover:no-underline"
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[12px] font-medium text-zinc-100 backdrop-blur-xs hover:bg-white/10 hover:no-underline"
             >
               <span>Today&apos;s matches &amp; results ↓</span>
             </a>

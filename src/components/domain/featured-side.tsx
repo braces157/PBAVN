@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { normalizeNationCode } from "@/lib/flag";
 import { splitPlayerName } from "@/lib/format";
+import { ballsOf } from "@/lib/ball";
 import type { HomeLiveCard } from "./home-types";
 import { StageAvatar } from "./stage-avatar";
 
@@ -32,7 +33,7 @@ export function FeaturedSide({ featured, index, leading }: {
         isTeam={featured.isTeam}
         leading={leading}
         atTable={featured.activeSide === index}
-        ballTone={left ? "white" : "yellow"}
+        ballTone={ballsOf(featured.sides)[index]}
       />
       <div className={`min-w-0 text-left${left ? " sm:text-right" : ""}`}>
         <span className="block min-h-[15px] truncate text-xs font-normal text-zinc-300/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)]">
@@ -53,10 +54,10 @@ export function FeaturedSide({ featured, index, leading }: {
         )}
         <div className={`mono mt-0.5 flex items-center justify-start gap-1.5 whitespace-nowrap text-xs text-zinc-300 drop-shadow-[0_1px_10px_rgba(0,0,0,0.9)] sm:mt-1${left ? " sm:justify-end" : ""}`}>
           <span
-            className={left
+            className={ballsOf(featured.sides)[index] === "white"
               ? "inline-block size-2 rounded-full bg-[#fbfaf6] shadow-[0_0_5px_rgba(255,255,255,0.6)] ring-1 ring-black/40"
               : "inline-block size-2 rounded-full bg-[#fbbf24] shadow-[0_0_5px_rgba(251,191,36,0.6)] ring-1 ring-black/40"}
-            title={left ? "White cue ball" : "Yellow cue ball"}
+            title={ballsOf(featured.sides)[index] === "white" ? "White cue ball" : "Yellow cue ball"}
             aria-hidden="true"
           />
           {nation && (

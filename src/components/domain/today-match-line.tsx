@@ -30,11 +30,11 @@ export function MatchLine({
         ) : match.state === "final" ? (
           <span className="mono text-xs font-semibold leading-none text-foreground">FT</span>
         ) : (
-          <span className="text-[11px] font-semibold leading-none text-muted-foreground">
+          <span className="text-[12px] font-semibold leading-none text-muted-foreground">
             Scheduled
           </span>
         )}
-        <span className="truncate text-[11px] font-medium text-muted-foreground">
+        <span className="truncate text-[12px] font-medium text-muted-foreground">
           {shortRound(match.round)}
         </span>
       </span>
@@ -64,7 +64,7 @@ export function MatchLine({
       </span>
 
       {match.state === "next" ? (
-        <Badge variant="outline" className="mono shrink-0 text-[11px]">
+        <Badge variant="outline" className="mono shrink-0 text-[12px]">
           {match.clock ? <KickoffTime clock={match.clock} date={day} /> : "TBA"}
         </Badge>
       ) : (
@@ -77,7 +77,7 @@ export function MatchLine({
             match.awaySets === 2 && (
               <span
                 title="Decided by sudden-death shootout (2–2 tie)"
-                className="rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-amber-800 dark:text-amber-300"
+                className="rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[12px] font-semibold uppercase text-amber-800 dark:text-amber-300"
               >
                 SO
               </span>

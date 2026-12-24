@@ -9,6 +9,7 @@
  * render.
  */
 
+import type { Ball } from "./ball.ts";
 import type { InningRow, MatchSet, MatchTotalRow, SetInnings } from "./pba/scoreboard-parse";
 
 export interface Turn {
@@ -32,6 +33,7 @@ export interface SetSide {
   highRun: number | null;
   won: boolean;
   broke: boolean;
+  ball?: Ball;
   turns: Turn[];
   ones: number;
   twos: number;
@@ -148,6 +150,7 @@ export function analyseSet(set: MatchSet, innings: SetInnings | null): AnalysedS
       highRun: player.highRun,
       won,
       broke: player.broke || innings?.breaker === index,
+      ...(player.ball ? { ball: player.ball } : {}),
       turns,
       ones: turns.reduce((sum, turn) => sum + turn.onePoint, 0),
       twos: turns.reduce((sum, turn) => sum + turn.twoPoint, 0),

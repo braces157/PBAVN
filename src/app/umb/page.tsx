@@ -299,7 +299,7 @@ export default async function UmbHubPage() {
                         prefetch={false}
                         className="group block overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/25 hover:no-underline"
                       >
-                        <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-secondary/40 px-3.5 py-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-secondary/40 px-3.5 py-2 text-[12px]">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <span className="font-mono font-semibold text-foreground">
                               T{table.tableNo}
@@ -317,7 +317,7 @@ export default async function UmbHubPage() {
                                   <UmbKickoffTime
                                     kickoffIso={table.kickoffIso}
                                     venueTimeZone={spotlight?.venueTimeZone}
-                                    className="text-[10.5px] text-muted-foreground"
+                                    className="text-[12px] text-muted-foreground"
                                   />
                                 )}
                                 <Chip tone="neutral">
@@ -365,7 +365,7 @@ export default async function UmbHubPage() {
                                   {pl.name || "TBD"}
                                 </span>
                                 {!isScheduled && pl.currentRun > 0 && (
-                                  <span className="rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
+                                  <span className="rounded bg-emerald-500/15 px-1 py-px font-mono text-[12px] font-semibold text-emerald-800 dark:text-emerald-300">
                                     +{pl.currentRun}
                                   </span>
                                 )}
@@ -374,7 +374,7 @@ export default async function UmbHubPage() {
                                 <span className="font-mono text-xs text-muted-foreground">—</span>
                               ) : (
                                 <div className="flex shrink-0 items-baseline gap-2 font-mono tabular-nums">
-                                  <span className="text-[11px] text-muted-foreground">
+                                  <span className="text-[12px] text-muted-foreground">
                                     {formatAvg(pl.average)}
                                   </span>
                                   <span className="text-base font-bold text-foreground">
@@ -424,7 +424,7 @@ export default async function UmbHubPage() {
                   </h2>
                 </div>
                 {rankings.editionLabel && (
-                  <span className="font-mono text-[10.5px] text-muted-foreground">
+                  <span className="font-mono text-[12px] text-muted-foreground">
                     {rankings.editionLabel.replace(/^Edition\s*/i, "Ed. ")}
                   </span>
                 )}
@@ -476,7 +476,7 @@ export default async function UmbHubPage() {
                             <Link
                               href={`/players/${encodeURIComponent(row.pbaMemCode)}`}
                               prefetch={false}
-                              className="inline-flex min-h-[26px] items-center rounded border border-[var(--pba)]/25 bg-[var(--pba)]/8 px-1.5 font-mono text-[10.5px] font-semibold text-[var(--pba)] hover:bg-[var(--pba)]/15 hover:no-underline"
+                              className="inline-flex min-h-[26px] items-center rounded border border-[var(--pba)]/25 bg-[var(--pba)]/8 px-1.5 font-mono text-[12px] font-semibold text-[var(--pba)] hover:bg-[var(--pba)]/15 hover:no-underline"
                             >
                               PBA Profile <span aria-hidden="true" className="ml-0.5">→</span>
                             </Link>

@@ -501,7 +501,12 @@ for (const route of [
     check("player profile prioritizes the portrait", await waitFor(`
       !!document.querySelector('#overview img[fetchpriority="high"]')
     `));
-    await evaluate(`document.querySelector('#season a[href$="?season=2025"]')?.click()`);
+    await evaluate(`(() => {
+      const select = document.querySelector('#season select[aria-label="Season"]');
+      if (!select) return;
+      select.value = "2025";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
     check("switching seasons updates the player statistics", await waitFor(`
       location.search.includes("season=2025") && document.querySelector('#season h2')?.textContent.includes("2025")
     `));

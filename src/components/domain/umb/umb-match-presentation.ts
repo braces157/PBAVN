@@ -44,12 +44,12 @@ export function setProgress(innings: UmbInningTurn[], side: number) {
 
 export const BALL_DOTS = [
   "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
-  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
+  "bg-yellow-400 border border-yellow-600/70 shadow-xs dark:border-yellow-200/40",
 ];
 
 export const PLAYER_TONES = [
   "text-zinc-900 dark:text-zinc-100",
-  "text-red-700 dark:text-red-400",
+  "text-yellow-700 dark:text-yellow-400",
 ];
 
 export interface StatCompareRow {

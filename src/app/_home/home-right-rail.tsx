@@ -54,7 +54,7 @@ export function HomeRightRail({
               )}
             </div>
             <div className="pt-2.5">
-              <div className="mono text-[11px] text-muted-foreground">
+              <div className="mono text-[12px] text-muted-foreground">
                 {railLeadSplit?.kicker || "Featured"} · {fmtDate(railLeadArticle.date)}
               </div>
               <h3 className="mt-1 line-clamp-3 text-[14.5px] font-semibold leading-snug text-foreground underline decoration-transparent decoration-[1.5px] underline-offset-4 transition-[text-decoration-color] duration-200 group-hover:decoration-foreground/45">
@@ -65,14 +65,14 @@ export function HomeRightRail({
         )}
 
         <div className="divide-y divide-border/80 border-t border-border/80">
-          {railListArticles.slice(0, 3).map((art) => {
+          {railListArticles.slice(0, 3).map((art, idx) => {
             const thumb = art.image ? (eventArtUrl(art.image, 256) ?? art.image) : null;
             const split = splitNewsHeadline(art.title);
             return (
               <Link
                 key={art.seq}
                 href={`/news/${art.seq}`}
-                className="group -mx-1.5 flex items-start gap-3 rounded-lg px-1.5 py-2.5 text-foreground transition-colors duration-150 hover:bg-accent/55 hover:text-foreground"
+                className={`group -mx-1.5 flex items-start gap-3 rounded-lg px-1.5 py-2.5 text-foreground transition-colors duration-150 hover:bg-accent/55 hover:text-foreground ${idx >= 2 ? "max-lg:hidden" : ""}`}
               >
                 <div className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-md bg-zinc-950 ring-1 ring-white/5">
                   {thumb ? (
@@ -81,13 +81,13 @@ export function HomeRightRail({
                       alt=""
                       className="h-full w-full object-cover object-top transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.05]"
                       fallback={
-                        <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-[10px] font-semibold text-zinc-400">
+                        <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-[12px] font-semibold text-zinc-400">
                           PBA
                         </div>
                       }
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-[10px] font-semibold text-zinc-400">
+                    <div className="flex h-full w-full items-center justify-center bg-zinc-950 text-[12px] font-semibold text-zinc-400">
                       PBA
                     </div>
                   )}
@@ -96,7 +96,7 @@ export function HomeRightRail({
                   <h3 className="line-clamp-3 text-[12.5px] font-medium leading-snug text-foreground underline decoration-transparent decoration-1 underline-offset-3 transition-[text-decoration-color] duration-200 group-hover:decoration-foreground/45">
                     {split.headline}
                   </h3>
-                  <p className="mono mt-1 text-[11px] text-muted-foreground">
+                  <p className="mono mt-1 text-[12px] text-muted-foreground">
                     {fmtDate(art.date)}
                   </p>
                 </div>

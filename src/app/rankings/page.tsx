@@ -9,6 +9,7 @@ import { PLAYER_LEAGUES, leagueByCode } from "@/lib/normalize";
 import { cleanDisplayText, cleanPlayerName, grouped, wonCompact, pick } from "@/lib/format";
 import { asset, isRealAsset, warmInBackground } from "@/lib/pba/http";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { SectionNav } from "@/components/domain/section-nav";
 import { RankingTable, type RankingCutline } from "@/components/domain/ranking-table";
 import { PlayerAvatar, NationPlate } from "@/components/ui/media";
 import { Badge } from "@/components/ui/badge";
@@ -111,7 +112,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
   const activeSeasonLabel = seasons.find((s) => s.SeasonCode === season)?.SeasonTitle || season;
 
   const seasonAndEventFilters = (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       <FilterRow
         label="Season"
         basePath="/rankings"
@@ -207,6 +208,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
         title={`${league.name} Rankings`}
         description={`${metric === "prize" ? "Prize money" : "Ranking points"}${tourName ? ` · ${tourName}` : " · Full season"}`}
       >
+        <SectionNav group="standings" active="/rankings" />
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <FilterRow
@@ -242,7 +244,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                 <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
                 <span>Season &amp; Event</span>
               </span>
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
                 <span className="truncate">
                   {activeSeasonLabel}
                   {tourName ? ` · ${tourName}` : " · All events"}
@@ -305,7 +307,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <NationPlate code={row.NationCode} />
-                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                             {metric === "prize"
                               ? `${grouped(row.RankingPoint)} pts`
                               : wonCompact(row.Prize)}
@@ -316,7 +318,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <Badge
                         variant={index === 0 ? "default" : "secondary"}
-                        className="font-mono text-[11px] tabular-nums"
+                        className="font-mono text-[12px] tabular-nums"
                       >
                         {metric === "prize" ? wonCompact(row.Prize) : `${grouped(row.RankingPoint)}`}
                       </Badge>
@@ -366,6 +368,7 @@ export default async function RankingsPage({ searchParams }: PageProps) {
                 searchable
                 nationFilter
                 syncUrl
+                initialRows={32}
                 cutlines={cutlines}
                 className="rounded-none border-0"
               />

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";
 import { normalizeNationCode } from "@/lib/flag";
-import { formatPlayerName } from "@/lib/format";
+import { formatPlayerName, kstDay } from "@/lib/format";
 import {
   fetchSharedLiveFeed,
   getCachedLiveFeed,
@@ -16,7 +16,7 @@ import {
 import { HomeFeaturedLive } from "./home-featured-live";
 import { HomeFixturesCard } from "./home-fixtures-card";
 import type { HomeDaySlice, HomeFixtureRow, HomeLeadStory, HomeLiveCard } from "./home-types";
-import { reconcileFixtures } from "./home-fixture-model";
+import { anchorDays, reconcileFixtures } from "./home-fixture-model";
 
 function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLiveCard {
   const isTeam = Boolean(m.competition);
@@ -62,6 +62,7 @@ function liveMatchToCard(m: LiveMatch, idx: number, prev?: HomeLiveCard): HomeLi
         innings: s.innings,
         average: s.average ?? prevSide?.average ?? null,
         highRun: s.highRun ?? prevSide?.highRun ?? null,
+        ...(s.ball ? { ball: s.ball } : {}),
         ...(s.currentRun != null && s.currentRun > 0 ? { currentRun: s.currentRun } : {}),
       };
     }),
@@ -72,7 +73,7 @@ export function HomeArenaHub({
   initialLive,
   initialFeedReachable = true,
   initialFetchedAt = "",
-  days,
+  days: cachedDays,
   teamFallback,
   leadStories,
   leftRailSlot,
@@ -94,6 +95,25 @@ export function HomeArenaHub({
   const [refreshing, setRefreshing] = useState(false);
   const liveKeysSigRef = useRef<string>(initialLive.map((c) => c.key).sort().join("|"));
   const lastRouterRefreshRef = useRef(0);
+  const cachedToday = cachedDays.find((d) => d.key === "today")?.iso ?? "";
+  const [today, setToday] = useState(cachedToday);
+  const days = useMemo(() => anchorDays(cachedDays, today), [cachedDays, today]);
+
+  // The page is cached, so check the date in the browser and again on return to the tab.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = kstDay();
+      setToday(now);
+      if (now !== cachedToday && Date.now() - lastRouterRefreshRef.current > 15_000) {
+        lastRouterRefreshRef.current = Date.now();
+        router.refresh();
+      }
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [cachedToday, router]);
 
   const applyFeed = useCallback(
     (data: LiveFeed) => {
@@ -204,6 +224,9 @@ export function HomeArenaHub({
     };
   }, [todaySlice, tomorrowSlice]);
 
+  // On phones, results come before the news banner unless a live table or nothing at all is on.
+  const matchesFirst = !featured && reconciledDays.some((day) => day.rows.length > 0);
+
   return (
     <div className="wrap py-5 pb-12">
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[268px_minmax(0,1fr)_332px]">
@@ -215,18 +238,20 @@ export function HomeArenaHub({
         </aside>
 
         <div className="order-1 flex min-w-0 flex-col gap-6 lg:order-2">
-          <HomeFeaturedLive
-            liveCards={liveCards}
-            featured={featured}
-            feedReachable={feedReachable}
-            refreshing={refreshing}
-            onRefresh={() => refreshLive(true)}
-            onSelectKey={setFocusedKey}
-            upcomingToday={upcomingMatches}
-            upcomingDayLabel={upcomingDayLabel}
-            upcomingIso={upcomingIso}
-            leadStories={leadStories}
-          />
+          <div className={`min-w-0 ${matchesFirst ? "max-lg:order-2" : ""}`}>
+            <HomeFeaturedLive
+              liveCards={liveCards}
+              featured={featured}
+              feedReachable={feedReachable}
+              refreshing={refreshing}
+              onRefresh={() => refreshLive(true)}
+              onSelectKey={setFocusedKey}
+              upcomingToday={upcomingMatches}
+              upcomingDayLabel={upcomingDayLabel}
+              upcomingIso={upcomingIso}
+              leadStories={leadStories}
+            />
+          </div>
           <HomeFixturesCard
             days={reconciledDays}
             teamFallback={teamFallback}

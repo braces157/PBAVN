@@ -165,7 +165,7 @@ async function HistorySection({
             </dl>
             {recentForm.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                   Last {recentForm.length}
                 </span>
                 <span className="inline-flex items-center gap-1">
@@ -181,7 +181,7 @@ async function HistorySection({
                         href={href}
                         title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
                         className={cn(
-                          "mono inline-grid h-7 w-7 place-items-center rounded text-[10.5px] font-bold transition-opacity hover:no-underline hover:opacity-80 sm:h-5 sm:w-5",
+                          "mono inline-grid h-7 w-7 place-items-center rounded text-[12px] font-bold transition-opacity hover:no-underline hover:opacity-80 sm:h-5 sm:w-5",
                           won
                             ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                             : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
@@ -257,16 +257,16 @@ async function HistorySection({
                         <td colSpan={8}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span className="truncate text-[13px] font-semibold text-foreground">
+                              <span className="truncate text-[14px] font-semibold text-foreground">
                                 {group.title}
                               </span>
                               {tourDate && tourDate !== "—" && (
-                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                                   · {tourDate}
                                 </span>
                               )}
                             </div>
-                            <div className="flex shrink-0 items-center gap-2.5 font-mono text-[11px] tabular-nums">
+                            <div className="flex shrink-0 items-center gap-2.5 font-mono text-[12px] tabular-nums">
                               {stage && (
                                 <span
                                   className={cn(
@@ -301,7 +301,7 @@ async function HistorySection({
                             <td className="!text-left whitespace-nowrap text-xs font-medium text-muted-foreground">
                               {match.round || "—"}
                             </td>
-                            <td className="!text-left text-[13px] font-medium text-foreground">
+                            <td className="!text-left text-[14px] font-medium text-foreground">
                               {opponent?.memCode ? (
                                 <Link
                                   prefetch={false}
@@ -317,7 +317,7 @@ async function HistorySection({
                             <td className="!text-center">
                               <span
                                 className={cn(
-                                  "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
+                                  "inline-grid h-5 w-5 place-items-center rounded font-mono text-[12px] font-bold",
                                   outcome === "win"
                                     ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                     : outcome === "loss"
@@ -340,7 +340,7 @@ async function HistorySection({
                                 {isShootout && (
                                   <span
                                     title="Decided by sudden-death shootout (2–2 tie)"
-                                    className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase text-amber-800 dark:text-amber-300"
+                                    className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[12px] font-semibold uppercase text-amber-800 dark:text-amber-300"
                                   >
                                     SO
                                   </span>

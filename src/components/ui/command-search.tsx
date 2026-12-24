@@ -74,7 +74,7 @@ export function CommandSearch() {
         </span>
         <kbd
           aria-hidden="true"
-          className="mono pointer-events-none inline-flex h-5 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1.5 text-[10px] font-medium text-muted-foreground"
+          className="mono pointer-events-none inline-flex h-5 shrink-0 items-center gap-0.5 rounded border border-border bg-secondary px-1.5 text-[12px] font-medium text-muted-foreground"
         >
           ⌘K
         </kbd>

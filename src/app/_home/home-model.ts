@@ -5,7 +5,6 @@ import {
   shortDayLabel,
   shortClubName,
   formatLeaderValue,
-  leaderScaleFor,
 } from "./home-format";
 import { getPlayerNameIndex, resolveKoreanName } from "@/lib/pba/service";
 import type { DayMatch } from "@/lib/pba/matches-on-day";
@@ -235,6 +234,7 @@ function arenaModel(data: HomeData, players: PlayerIndex) {
             s.average ?? (useHome ? enriched?.homeAverage : useAway ? enriched?.awayAverage : null) ?? null,
           highRun:
             s.highRun ?? (useHome ? enriched?.homeHighRun : useAway ? enriched?.awayHighRun : null) ?? null,
+          ...(s.ball ? { ball: s.ball } : {}),
           ...(s.currentRun != null && s.currentRun > 0 ? { currentRun: s.currentRun } : {}),
         };
       }),
@@ -285,10 +285,10 @@ function tournamentRibbon({ liveEvents, upcomingEvents, completedEvents }: HomeD
 }
 
 const LEADER_LABELS: Record<string, { tab: string; label: string; hint: string }> = {
-  에버리지: { tab: "Avg", label: "Highest average", hint: "Pts per inning" },
-  하이런: { tab: "High run", label: "Best high run", hint: "Consecutive pts" },
+  에버리지: { tab: "Average", label: "Highest average", hint: "Points per inning" },
+  하이런: { tab: "Best run", label: "Best run", hint: "Points in one turn" },
   최다승: { tab: "Wins", label: "Most wins", hint: "Season match wins" },
-  공격성공률: { tab: "Attack", label: "Attack rate", hint: "Scoring innings %" },
+  공격성공률: { tab: "Shot %", label: "Shot success", hint: "Turns that scored" },
 };
 
 function seasonLeaders(leaders: RawTop5Row[], { fullNameByCode, photoFor }: PlayerIndex): SeasonLeaderCategory[] {
@@ -337,16 +337,12 @@ function seasonLeaders(leaders: RawTop5Row[], { fullNameByCode, photoFor }: Play
             num,
           };
         });
-      const best = top3[0]?.num ?? 0;
-      const { scaleMax, scaleLabels } = leaderScaleFor(category.key, category.unit, best);
       return {
         key: category.key,
         tab: LEADER_LABELS[category.key].tab,
         label: LEADER_LABELS[category.key].label,
         hint: LEADER_LABELS[category.key].hint,
         unit: category.unit,
-        scaleMax,
-        scaleLabels,
         leaders: top3,
       };
     })

@@ -77,7 +77,7 @@ export function LiveTableCard({
         <div className="flex min-w-0 items-center gap-2">
           <span className="font-mono text-xs font-semibold text-white">T{table.tableNo}</span>
           {table.roundLabel && (
-            <span className="truncate text-[11px] font-medium text-zinc-400">{table.roundLabel}</span>
+            <span className="truncate text-[12px] font-medium text-zinc-400">{table.roundLabel}</span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -86,32 +86,32 @@ export function LiveTableCard({
               kickoffIso={table.kickoffIso}
               venueTimeZone={venueTimeZone}
               mode={mode}
-              className="text-[11px] text-zinc-400"
+              className="text-[12px] text-zinc-400"
             />
           ) : table.kickoff ? (
-            <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+            <span className="font-mono text-[12px] tabular-nums text-zinc-500">
               {table.kickoff} {venueBadge}
             </span>
           ) : null}
 
           {!isScheduled && table.innings > 0 && (
-            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-zinc-300">
+            <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[12px] font-medium tabular-nums text-zinc-300">
               Inn {table.innings}
             </span>
           )}
 
           {isPaused ? (
-            <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wide text-amber-300">
               <PauseCircle className="size-3" aria-hidden="true" />
               Break
             </span>
           ) : isPlaying ? (
-            <span className="inline-flex items-center gap-1 rounded border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-red-400">
+            <span className="inline-flex items-center gap-1 rounded border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wide text-red-400">
               <span className="size-1.5 rounded-full bg-red-400" aria-hidden="true" />
               Live
             </span>
           ) : isScheduled ? (
-            <span className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide text-zinc-300">
+            <span className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800/90 px-1.5 py-0.5 font-mono text-[12px] font-medium uppercase tracking-wide text-zinc-300">
               <Clock className="size-2.5" aria-hidden="true" />
               {countdown ?? "Scheduled"}
             </span>
@@ -142,7 +142,7 @@ export function LiveTableCard({
                           ? "border border-zinc-700 bg-zinc-800"
                           : idx === 0
                             ? "border border-zinc-500 bg-zinc-200/80"
-                            : "bg-red-500/75",
+                            : "bg-yellow-400/80",
                     )}
                     title={
                       active
@@ -209,7 +209,7 @@ export function LiveTableCard({
                     </svg>
                   )}
                   {!isScheduled && player.currentRun > 0 && (
-                    <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-300">
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-emerald-300">
                       +{player.currentRun}
                     </span>
                   )}
@@ -229,7 +229,7 @@ export function LiveTableCard({
               </div>
 
               {!isScheduled && hasRichStats && (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pl-4 font-mono text-[11px] tabular-nums text-zinc-400">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pl-4 font-mono text-[12px] tabular-nums text-zinc-400">
                   <div className="flex items-center gap-3">
                     <span>
                       <span className="text-zinc-500">AVG</span> {formatAvg(player.average)}
@@ -247,13 +247,13 @@ export function LiveTableCard({
       </div>
 
       {isScheduled && (
-        <div className="border-t border-zinc-800/80 bg-zinc-900/50 px-3.5 py-1.5 text-[11px] text-zinc-500">
+        <div className="border-t border-zinc-800/80 bg-zinc-900/50 px-3.5 py-1.5 text-[12px] text-zinc-500">
           Pre-session assignment · live scoring starts at kickoff
         </div>
       )}
 
       {(watchLink || matchDetailHref) && (
-        <footer className="mt-auto flex items-center justify-between gap-2 border-t border-zinc-800/80 bg-zinc-900/70 px-3.5 py-2 text-[11px]">
+        <footer className="mt-auto flex items-center justify-between gap-2 border-t border-zinc-800/80 bg-zinc-900/70 px-3.5 py-2 text-[12px]">
           {watchLink ? (
             <a
               href={watchLink.href}
@@ -269,14 +269,14 @@ export function LiveTableCard({
               <Tv className="size-3 shrink-0" aria-hidden="true" />
               <span>{watchLink.label}</span>
               {watchLink.viewers > 0 && (
-                <span className="font-mono text-[10px] opacity-85">
+                <span className="font-mono text-[12px] opacity-85">
                   · {grouped(watchLink.viewers)}
                 </span>
               )}
               <ExternalLink className="size-2.5 shrink-0 opacity-75" aria-hidden="true" />
             </a>
           ) : (
-            <span className="font-mono text-[10.5px] text-zinc-500">
+            <span className="font-mono text-[12px] text-zinc-500">
               {table.source === "soop" ? "Live via SOOP" : "Cuesco live"}
             </span>
           )}
