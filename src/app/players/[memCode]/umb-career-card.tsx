@@ -103,7 +103,7 @@ export async function UmbCareerCard({
       {umbRanking && (
         <div className="grid grid-cols-2 divide-x divide-border/60">
           <div className="px-4 py-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               World rank
             </p>
             <p className="mt-1 font-mono text-xl font-semibold leading-none tabular-nums text-foreground">
@@ -114,7 +114,7 @@ export async function UmbCareerCard({
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               Ranking pts
             </p>
             <p className="mt-1 font-mono text-xl font-semibold leading-none tabular-nums text-foreground">
@@ -166,7 +166,7 @@ export async function UmbCareerCard({
                   href={href}
                   className="block px-4 py-2.5 transition-colors hover:bg-secondary/40 hover:no-underline"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
                     <span className="truncate">{eventTitle}</span>
                     {match.stageName && (
                       <span className="mono shrink-0 uppercase">{match.stageName}</span>
@@ -177,7 +177,7 @@ export async function UmbCareerCard({
                       {badge && (
                         <span
                           className={cn(
-                            "mono inline-grid h-4 w-4 shrink-0 place-items-center rounded text-[10px] font-bold",
+                            "mono inline-grid h-4 w-4 shrink-0 place-items-center rounded text-[12px] font-bold",
                             badge.className,
                           )}
                         >
@@ -190,14 +190,14 @@ export async function UmbCareerCard({
                     </div>
                     <div className="mono flex shrink-0 items-center gap-2 text-xs tabular-nums">
                       {isUnplayed ? (
-                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                        <span className="text-[12px] font-medium text-amber-700 dark:text-amber-400">
                           Upcoming
                         </span>
                       ) : (
                         <>
                           <span className="font-semibold text-foreground">{scoreLine}</span>
                           {self && self.average !== null && self.average > 0 && (
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-[12px] text-muted-foreground">
                               {average(self.average)}
                             </span>
                           )}

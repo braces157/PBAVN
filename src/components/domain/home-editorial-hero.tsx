@@ -121,7 +121,7 @@ export function HomeEditorialHero({
       />
 
       {/* Minimum height keeps card rhythm calm while allowing zoomed text to expand without clipping */}
-      <div className="pointer-events-none relative z-10 flex min-h-[252px] flex-col justify-between p-3.5 sm:min-h-[404px] sm:p-6">
+      <div className="pointer-events-none relative z-10 flex min-h-[196px] flex-col justify-between p-3.5 sm:min-h-[404px] sm:p-6">
         {/* Top row: status + subtle story switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           {!feedReachable ? (
@@ -134,7 +134,7 @@ export function HomeEditorialHero({
                   onClick={onRefresh}
                   disabled={refreshing}
                   aria-label="Retry live scores"
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200 transition-colors hover:bg-amber-400/30 disabled:opacity-60"
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[12px] font-semibold text-amber-200 transition-colors hover:bg-amber-400/30 disabled:opacity-60"
                 >
                   <RefreshCw className={`size-3 ${refreshing ? "animate-spin" : ""}`} />
                   <span>{refreshing ? "Syncing" : "Retry"}</span>
@@ -142,7 +142,7 @@ export function HomeEditorialHero({
               )}
             </div>
           ) : nextClock ? (
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md sm:text-xs">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[12px] font-medium text-zinc-100 ring-1 ring-white/15 backdrop-blur-md sm:text-xs">
               <Clock className="size-3 shrink-0 text-sky-300 sm:size-3.5" />
               <span className="truncate" suppressHydrationWarning>
                 {isTomorrow ? (

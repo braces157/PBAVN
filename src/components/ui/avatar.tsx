@@ -5,7 +5,7 @@ import { cn } from "./primitives";
 
 const SIZES = {
   xs: "h-6 w-6 text-[9.5px]",
-  sm: "h-8 w-8 text-[10.5px]",
+  sm: "h-8 w-8 text-[12px]",
   md: "h-11 w-11 text-xs",
   lg: "h-14 w-14 text-sm",
   xl: "h-20 w-20 text-lg",

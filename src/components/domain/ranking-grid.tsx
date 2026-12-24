@@ -104,6 +104,7 @@ export function RankingGrid({
   nationFilter = false,
   syncUrl = false,
   cutlines = [],
+  initialRows,
 }: {
   rows: Standing[];
   metric?: "prize" | "point";
@@ -115,6 +116,7 @@ export function RankingGrid({
   nationFilter?: boolean;
   syncUrl?: boolean;
   cutlines?: RankingCutline[];
+  initialRows?: number;
 }) {
   return (
     <DataTable
@@ -131,6 +133,7 @@ export function RankingGrid({
         searchable,
         searchPlaceholder: "Search player in table (EN / KO)…",
         nationFilter,
+        initialRows,
       }}
     />
   );

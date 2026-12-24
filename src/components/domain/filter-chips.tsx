@@ -133,7 +133,7 @@ export function FilterChips({
           >
             <span className="max-w-[200px] truncate">{option.label}</span>
             {typeof option.count === "number" && (
-              <span className="mono text-[11px] text-muted-foreground">
+              <span className="mono text-[12px] text-muted-foreground">
                 {option.count}
               </span>
             )}

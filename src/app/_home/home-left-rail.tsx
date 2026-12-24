@@ -40,8 +40,8 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
 
         {ribbonEvents.length > 0 && (
           <ul className="divide-y divide-border/80">
-            {ribbonEvents.slice(0, 4).map((ev) => (
-              <li key={ev.id}>
+            {ribbonEvents.slice(0, 4).map((ev, idx) => (
+              <li key={ev.id} className={idx >= 3 ? "max-lg:hidden" : undefined}>
                 <Link
                   href={`/schedule/${ev.id}`}
                   className="group -mx-0.5 flex items-start gap-2.5 rounded-md px-1.5 py-2.5 text-foreground transition-colors duration-150 hover:bg-accent/60 hover:text-foreground"
@@ -52,10 +52,10 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1.5px]">
+                    <div className="line-clamp-2 text-[14px] font-medium leading-snug text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[1.5px]">
                       {shortTourTitle(ev.title)}
                     </div>
-                    <div className="mono mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="mono mt-0.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">
                       <span className="font-medium text-foreground/80">
                         {leagueShort(ev.league) || mapCircuit(ev.league)}
                       </span>
@@ -81,7 +81,7 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
               <Link
                 key={item.href}
                 href={item.href}
-                className="flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[11.5px] font-medium text-muted-foreground transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground active:scale-[0.98]"
+                className="flex items-center gap-1.5 rounded-md border border-border/80 bg-secondary/40 px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground transition-[background-color,border-color,color,transform] duration-150 hover:border-foreground/20 hover:bg-accent hover:text-foreground active:scale-[0.98]"
               >
                 <Icon className="size-3 shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -133,7 +133,7 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
 
         {standings.length > 0 ? (
           <>
-            <div className="mb-1 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 px-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+            <div className="mb-1 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 px-1 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
               <span className="text-center">#</span>
               <span>Club</span>
               <span className="text-right">W-L</span>
@@ -147,10 +147,10 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
               return (
                 <li
                   key={team.code}
-                  className="group/team -mx-0.5 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 rounded-md px-1.5 py-2 transition-colors duration-150 hover:bg-accent/60"
+                  className={`group/team -mx-0.5 grid grid-cols-[16px_minmax(0,1fr)_36px_26px] items-center gap-2 rounded-md px-1.5 py-2 transition-colors duration-150 hover:bg-accent/60 ${idx >= 4 ? "max-lg:hidden" : ""}`}
                 >
                   <span
-                    className={`mono text-center text-[11px] ${
+                    className={`mono text-center text-[12px] ${
                       team.rank <= 3
                         ? "font-semibold text-foreground"
                         : "font-medium text-muted-foreground"
@@ -160,7 +160,7 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
                   </span>
                   <Link
                     href={`/teams/${encodeURIComponent(team.code)}`}
-                    className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-foreground hover:text-foreground"
+                    className="flex min-w-0 items-center gap-2 text-[14px] font-medium text-foreground hover:text-foreground"
                   >
                     {logo ? (
                       <SafeImage
@@ -182,7 +182,7 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
                       {clubLabel}
                     </span>
                   </Link>
-                  <span className="mono text-right text-[11px] text-muted-foreground">
+                  <span className="mono text-right text-[12px] text-muted-foreground">
                     {team.wins}-{team.losses}
                   </span>
                   <span className="mono text-right text-xs font-semibold text-foreground">

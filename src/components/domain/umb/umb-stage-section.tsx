@@ -34,7 +34,7 @@ export function UmbStageSection({
       {groups.map((grp, idx) => (
         <div key={grp.label ?? `stage-${idx}`} className="space-y-2.5">
           {grp.label && (
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
               {grp.label}
             </h3>
           )}

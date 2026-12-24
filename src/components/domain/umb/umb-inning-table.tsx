@@ -31,7 +31,7 @@ export function UmbInningTable({
           {secondName}.
         </caption>
         <thead>
-          <tr className="border-b border-border bg-secondary text-[11px] font-bold">
+          <tr className="border-b border-border bg-secondary text-[12px] font-bold">
             <th
               scope="col"
               className="sticky left-0 z-10 w-12 border-r border-border/70 bg-secondary px-2.5 py-2 text-left text-muted-foreground"
@@ -55,7 +55,7 @@ export function UmbInningTable({
               </span>
             </th>
           </tr>
-          <tr className="bg-secondary/75 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+          <tr className="bg-secondary/75 font-mono text-[12px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
             <th
               scope="col"
               className="sticky left-0 z-10 border-r border-border/70 bg-secondary px-2.5 py-1.5 text-left"
@@ -179,7 +179,7 @@ export function UmbInningTable({
         </tbody>
 
         <tfoot>
-          <tr className="border-t-2 border-border bg-secondary/60 font-mono text-[11px] font-semibold tabular-nums">
+          <tr className="border-t-2 border-border bg-secondary/60 font-mono text-[12px] font-semibold tabular-nums">
             <th
               scope="row"
               className="sticky left-0 z-10 border-r border-border/70 bg-secondary/90 px-2.5 py-2 text-left text-muted-foreground"

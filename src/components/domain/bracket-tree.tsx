@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildBracketTree } from "@/lib/bracket-tree";
 import type { BracketMatch } from "@/lib/pba/bracket-parse";
+import type { PlayerCard } from "@/lib/pba/player-cards";
 import { BracketCanvas } from "./bracket-canvas";
 import { BracketControls } from "./bracket-controls";
 import { BracketProgress } from "./bracket-progress";
@@ -19,6 +20,7 @@ export function BracketTree({
   livePstCodes = [],
   initialShowAll = false,
   playerAliases = {},
+  players = {},
 }: {
   matches: BracketMatch[];
   tourCode: string;
@@ -28,6 +30,7 @@ export function BracketTree({
   livePstCodes?: string[];
   initialShowAll?: boolean;
   playerAliases?: Record<string, string[]>;
+  players?: Record<string, PlayerCard>;
 }) {
   const tree = useMemo(
     () => buildBracketTree(matches, { league, entrants }),
@@ -65,12 +68,13 @@ export function BracketTree({
     }
   }
 
-  const shared = { tree, league, tourCode, eventSeq, tracedNodes: trace.tracedNodes, liveSet };
+  const shared = { tree, league, tourCode, eventSeq, tracedNodes: trace.tracedNodes, liveSet, players };
   return (
     <div ref={trace.rootRef} className="space-y-4">
       <BracketProgress
         tree={tree}
         matches={matches}
+        players={players}
         activeRound={viewMode === "list" ? listRound : null}
         onRound={openRound}
       />

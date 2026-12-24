@@ -42,7 +42,7 @@ export function UmbDirectoryTable({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-border bg-secondary/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border bg-secondary/50 text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
               <UmbSortableHeader
                 className="w-[46px] px-2.5 py-2.5 sm:w-[68px] sm:px-4"
                 label="Rank"
@@ -135,14 +135,14 @@ export function UmbDirectoryTable({
                             <Link
                               href={`/players/${encodeURIComponent(p.pbaMemCode)}`}
                               prefetch={false}
-                              className="inline-flex shrink-0 items-center rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
+                              className="inline-flex shrink-0 items-center rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
                               title="Open PBA Tour profile"
                             >
                               PBA ↗
                             </Link>
                           )}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
                           <span className="inline-flex items-center gap-1 sm:hidden">
                             <UmbCountryFlag code={iso2} />
                             <span className="font-mono">{iso2 || p.nationality}</span>

@@ -122,7 +122,7 @@ export async function ProfileMatchHistory({
                       href={href}
                       title={`${won ? "Win" : "Loss"} vs ${opp?.name ?? "Opponent"} (${own?.sets ?? "–"}–${opp?.sets ?? "–"}) · ${m.round}`}
                       className={cn(
-                        "mono inline-grid size-7 place-items-center rounded text-[10.5px] font-bold transition-opacity hover:no-underline hover:opacity-80 sm:size-5 sm:text-[10px]",
+                        "mono inline-grid size-7 place-items-center rounded text-[12px] font-bold transition-opacity hover:no-underline hover:opacity-80 sm:size-5",
                         won
                           ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
@@ -143,7 +143,7 @@ export async function ProfileMatchHistory({
     >
       {failures.length > 0 && <DataStatus failures={failures} className="m-3" />}
       {hasSeasonGap && (
-        <p className="border-b border-border/60 bg-secondary/40 px-4 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
+        <p className="border-b border-border/60 bg-secondary/40 px-4 py-2 text-[12px] leading-relaxed text-muted-foreground">
           Showing {played.length} indexed bracket {played.length === 1 ? "match" : "matches"} ({wins}W–{losses}L) out of{" "}
           {seasonMatches} official season {seasonMatches === 1 ? "match" : "matches"}
           {typeof seasonWins === "number" && typeof seasonLosses === "number"
@@ -210,7 +210,7 @@ export async function ProfileMatchHistory({
                         <span className="text-[12.5px] font-bold leading-snug text-foreground">
                           {group.title}
                         </span>
-                        <span className="tnum shrink-0 text-[11px] font-semibold text-muted-foreground">
+                        <span className="tnum shrink-0 text-[12px] font-semibold text-muted-foreground">
                           {groupWins}W–{groupLosses}L
                         </span>
                       </div>
@@ -243,7 +243,7 @@ export async function ProfileMatchHistory({
       )}
 
       {!everyTourFailed && history.partial && (
-        <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+        <p className="border-t border-border px-4 py-2 text-[12px] text-muted-foreground">
           The search was capped partway through this season, so some rows may be missing.
         </p>
       )}
@@ -264,7 +264,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
       <td className="!text-left whitespace-nowrap text-xs font-medium text-muted-foreground">
         {match.round || "—"}
       </td>
-      <td className="!text-left text-[13px] font-semibold text-foreground">
+      <td className="!text-left text-[14px] font-semibold text-foreground">
         {opponent?.memCode ? (
           <Link
             prefetch={false}
@@ -280,7 +280,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
       <td className="!text-center">
         <span
           className={cn(
-            "inline-grid h-5 w-5 place-items-center rounded font-mono text-[11px] font-bold",
+            "inline-grid h-5 w-5 place-items-center rounded font-mono text-[12px] font-bold",
             outcome === "win"
               ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
               : outcome === "loss"
@@ -303,7 +303,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
           {isShootout && (
             <span
               title="Decided by sudden-death shootout (2–2 tie)"
-              className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.04em] text-amber-800 dark:text-amber-300"
+              className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-amber-800 dark:text-amber-300"
             >
               SO
             </span>

@@ -1,5 +1,5 @@
+import { BALL_TONES } from "./ball-tones";
 import { cn } from "@/components/ui/primitives";
-import { SERIES_VISUALS } from "./progression-legend";
 import { ShotChips } from "./shot-chips";
 import type { InningInspection } from "./use-inning-inspection";
 import type { ProgressionModel } from "./progression-model";
@@ -18,24 +18,24 @@ export function ProgressionReadout({ model, inspection }: {
         aria-live="polite"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="mono rounded bg-secondary px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
-            {inspected !== null ? `Inn ${inspected}` : `Final · ${totalInnings} inn`}
+          <span className="mono rounded bg-secondary px-1.5 py-0.5 text-[12px] font-semibold text-foreground">
+            {inspected !== null ? `Inning ${inspected}` : `Final · ${totalInnings} innings`}
           </span>
           {series.map((line, index) => {
-            const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+            const visual = BALL_TONES[line.ball];
             const detail = inspectedDetails?.[index] ?? null;
             const val = detail ? detail.val : (line.values.at(-1) ?? 0);
             const run = detail ? detail.run : null;
             const banks = detail ? detail.banks : 0;
             return (
               <span key={`${line.name}-${index}`} className="inline-flex items-center gap-1.5">
-                <span className={cn("inline-block size-2 shrink-0 rounded-full", visual.ballDot)} aria-hidden="true" />
-                <span className={cn("font-semibold", line.tone ?? visual.text)}>{line.name}</span>
+                <span className={cn("inline-block size-2 shrink-0 rounded-full", visual.dot)} aria-hidden="true" />
+                <span className={cn("font-semibold", visual.text)}>{line.name}</span>
                 {run !== null ? (
                   <span className="mono inline-flex items-center gap-1 tabular-nums text-foreground">
                     <span className={run > 0 ? "font-semibold" : "text-muted-foreground"}>+{run}</span>
                     {banks > 0 && (
-                      <span className="rounded bg-amber-500/15 px-1 py-px text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                      <span className="rounded bg-sky-500/15 px-1 py-px text-[12px] font-bold text-sky-800 dark:text-sky-300">
                         {banks > 1 ? `${banks}×2P` : "2P"}
                       </span>
                     )}
@@ -63,7 +63,7 @@ export function ProgressionReadout({ model, inspection }: {
           })}
         </div>
         {target !== null && target > 0 && (
-          <span className="mono shrink-0 text-[11px] font-medium text-muted-foreground">
+          <span className="mono shrink-0 text-[12px] font-medium text-muted-foreground">
             Target {target}
           </span>
         )}
@@ -72,14 +72,14 @@ export function ProgressionReadout({ model, inspection }: {
       {inspected !== null && inspectedDetails && (
         <div className="mb-2 flex flex-col gap-1.5 rounded-md border border-border/80 bg-card/85 px-2.5 py-2 sm:hidden">
           {series.map((line, index) => {
-            const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+            const visual = BALL_TONES[line.ball];
             const detail = inspectedDetails[index];
             return (
               <div key={`m-shot-${line.name}-${index}`} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="inline-flex items-center gap-1.5 text-[11px]">
-                  <span className={cn("inline-block size-1.5 shrink-0 rounded-full", visual.ballDot)} aria-hidden="true" />
-                  <span className={cn("font-semibold", line.tone ?? visual.text)}>{line.name}</span>
-                  <span className="mono text-[10px] tabular-nums text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 text-[12px]">
+                  <span className={cn("inline-block size-1.5 shrink-0 rounded-full", visual.dot)} aria-hidden="true" />
+                  <span className={cn("font-semibold", visual.text)}>{line.name}</span>
+                  <span className="mono text-[12px] tabular-nums text-muted-foreground">
                     {detail.prev}→{detail.val}
                   </span>
                 </span>

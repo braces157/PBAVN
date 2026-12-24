@@ -6,7 +6,7 @@ import { federationLabel, safeHttpsImageUrl, umbFlagCode } from "./umb-format";
 
 const AVATAR_SIZES = {
   xs: "h-6 w-6 text-[9.5px]",
-  sm: "h-8 w-8 text-[10.5px]",
+  sm: "h-8 w-8 text-[12px]",
   md: "h-11 w-11 text-xs",
   lg: "h-14 w-14 text-sm",
   xl: "h-20 w-20 text-lg",
@@ -56,7 +56,7 @@ export function UmbPlayerAvatar({
 }
 
 const LOGO_SIZES = {
-  sm: "h-9 w-9 text-[10px]",
+  sm: "h-9 w-9 text-[12px]",
   md: "h-11 w-11 text-xs",
   lg: "h-14 w-14 text-sm",
 } as const;
@@ -132,7 +132,7 @@ export function UmbCountryPlate({
     <span
       title={federationLabel(normalized)}
       className={cn(
-        "tnum inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.03em]",
+        "tnum inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-[0.03em]",
         dark
           ? "border-zinc-700 bg-zinc-900 text-zinc-200"
           : "border-border bg-secondary text-foreground",

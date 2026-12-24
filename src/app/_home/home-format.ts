@@ -80,32 +80,3 @@ export const formatLeaderValue = (value: number, unit: "avg" | "int" | "pct") =>
   if (unit === "pct") return `${value.toFixed(1)}%`;
   return grouped(value);
 };
-
-export const leaderScaleFor = (
-  key: string,
-  unit: "avg" | "int" | "pct",
-  best: number,
-): { scaleMax: number; scaleLabels: [string, string, string] } => {
-  if (unit === "pct") {
-    return { scaleMax: 100, scaleLabels: ["0%", "50%", "100%"] };
-  }
-  if (unit === "avg") {
-    const max = Math.max(2, Math.ceil((best || 1.5) * 2) / 2);
-    return {
-      scaleMax: max,
-      scaleLabels: ["0", (max / 2).toFixed(1), `${max.toFixed(1)} avg`],
-    };
-  }
-  if (key === "하이런") {
-    const max = Math.max(15, Math.ceil((best || 15) / 5) * 5);
-    return {
-      scaleMax: max,
-      scaleLabels:
-        max === 15
-          ? ["0", "8", "15 set"]
-          : ["0", String(Math.round(max / 2)), `${max} pts`],
-    };
-  }
-  const max = Math.max(10, Math.ceil((best || 10) / 10) * 10);
-  return { scaleMax: max, scaleLabels: ["0", String(max / 2), `${max} W`] };
-};

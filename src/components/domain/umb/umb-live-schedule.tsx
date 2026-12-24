@@ -172,7 +172,7 @@ export function LiveSchedule({
                   ? ` of ${schedulePool.length}`
                   : ""}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground" suppressHydrationWarning>
+              <span className="font-mono text-[12px] text-muted-foreground" suppressHydrationWarning>
                 · {activeTzBadge}
               </span>
             </div>
@@ -205,7 +205,7 @@ export function LiveSchedule({
                 )}
               >
                 <span>All days</span>
-                <span className="font-mono text-[10px]">
+                <span className="font-mono text-[12px]">
                   {countryFilteredPool.length}
                 </span>
               </button>
@@ -241,7 +241,7 @@ export function LiveSchedule({
                       />
                     )}
                     <span>{d.header.shortLabel}</span>
-                    <span className="font-mono text-[10px]">{d.count}</span>
+                    <span className="font-mono text-[12px]">{d.count}</span>
                   </button>
                 );
               })}
@@ -287,7 +287,7 @@ export function LiveSchedule({
                     >
                       <UmbCountryFlag code={code} />
                       <span>{code}</span>
-                      <span className="font-mono text-[10px] opacity-80">{count}</span>
+                      <span className="font-mono text-[12px] opacity-80">{count}</span>
                     </button>
                   );
                 })}
@@ -308,8 +308,8 @@ export function LiveSchedule({
                       )}
                     >
                       <UmbCountryFlag code={code} />
-                      <span className="font-mono text-[10.5px]">{code}</span>
-                      <span className="font-mono text-[10px] opacity-70">{count}</span>
+                      <span className="font-mono text-[12px]">{code}</span>
+                      <span className="font-mono text-[12px] opacity-70">{count}</span>
                     </button>
                   );
                 })}
@@ -339,7 +339,7 @@ export function LiveSchedule({
                       )}
                     >
                       <span>{opt.label}</span>
-                      <span className="font-mono text-[10px] opacity-75">{opt.count}</span>
+                      <span className="font-mono text-[12px] opacity-75">{opt.count}</span>
                     </button>
                   ))}
               </div>

@@ -2,11 +2,12 @@ import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import { roundFormatHint, shortRoundLabel, type BracketTreeData, type BracketSection } from "@/lib/bracket-tree";
 import { cn } from "@/components/ui/primitives";
 import { BracketCard } from "./bracket-card";
+import type { PlayerCard } from "@/lib/pba/player-cards";
 import { sectionColumn } from "./bracket-view-model";
 import { useBracketPan } from "./use-bracket-pan";
 
 export function BracketCanvas({
-  tree, activeSection, league, tourCode, eventSeq, tracedNodes, liveSet, compact, setCompact, setSectionId,
+  tree, activeSection, league, tourCode, eventSeq, tracedNodes, liveSet, players, compact, setCompact, setSectionId,
 }: {
   tree: BracketTreeData;
   activeSection: BracketSection;
@@ -15,6 +16,7 @@ export function BracketCanvas({
   eventSeq: string;
   tracedNodes: Set<string>;
   liveSet: Set<string>;
+  players: Record<string, PlayerCard>;
   compact: boolean;
   setCompact: (compact: boolean) => void;
   setSectionId: (sectionId: string) => void;
@@ -30,7 +32,7 @@ export function BracketCanvas({
           <span className="text-muted-foreground">
             · {activeSection.rounds.map((size) => shortRoundLabel(size)).join(" → ")}
           </span>
-          <span className="hidden text-[11px] text-muted-foreground lg:inline">
+          <span className="hidden text-[12px] text-muted-foreground lg:inline">
             · Drag or pan horizontally · Click any match for scorecard
           </span>
         </div>
@@ -42,7 +44,7 @@ export function BracketCanvas({
             aria-pressed={compact}
             title={compact ? "Switch back to standard 100% bracket density" : "Switch to compact 75% overview density"}
             className={cn(
-              "inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors sm:min-h-[30px]",
+              "inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[12px] font-medium transition-colors sm:min-h-[30px]",
               compact
                 ? "border-foreground bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -122,10 +124,10 @@ export function BracketCanvas({
                     )}
                   >
                     <div className="flex items-baseline justify-between gap-2 rounded-lg border border-border/80 bg-secondary/70 px-3 py-1.5">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                      <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-foreground">
                         {shortRoundLabel(size)}
                       </span>
-                      <span className="truncate text-[10px] text-muted-foreground">
+                      <span className="truncate text-[12px] text-muted-foreground">
                         {format ?? `${nodes.filter((n) => n.decided).length}/${nodes.length}`}
                       </span>
                     </div>
@@ -163,6 +165,7 @@ export function BracketCanvas({
                             node={node}
                             tourCode={tourCode}
                             eventSeq={eventSeq}
+                            players={players}
                             highlighted={isHighlighted}
                             dimmed={isDimmed}
                             isLive={isLive}
@@ -203,7 +206,7 @@ export function BracketCanvas({
                   onClick={() => setSectionId("finals")}
                   className="cursor-pointer rounded-xl border border-dashed border-border bg-secondary/40 px-4 py-3 text-left transition-colors hover:border-foreground/40 hover:bg-secondary"
                 >
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Next stage
                   </p>
                   <p className="mt-1 text-xs font-semibold text-foreground">

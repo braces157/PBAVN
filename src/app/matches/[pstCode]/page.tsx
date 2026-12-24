@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { IN_PLAY, getScorecard, getSetInnings } from "@/lib/pba/scoreboard";
+import { getPlayerCards } from "@/lib/pba/player-cards";
 import { getTourTitleIndex, resolveMatchPlayerCodes } from "@/lib/pba/service";
 import {
   analyseSet,
@@ -17,6 +18,9 @@ import {
 import { youtubeWatchUrl } from "@/lib/format";
 import { MatchHeader, MatchTotals } from "@/components/domain/match/match-summary";
 import { LiveMatchRefresher } from "@/components/domain/match/live-match-refresher";
+import { matchBalls } from "@/lib/ball";
+import { matchHighlights } from "@/lib/match-highlights";
+import { MatchHighlights } from "@/components/domain/match/match-highlights";
 import { ScorecardSets } from "@/components/domain/match/set-panel";
 import { ShotVod } from "@/components/domain/match/shot-vod";
 import { findReplay, replayPath } from "@/lib/replay-store";
@@ -75,7 +79,7 @@ const settledScorecard = unstable_cache(async (pstCode: string) => {
     throw new IncompleteScorecard(card);
   }
   return card;
-}, ["pba-scorecard-v1"], { revalidate: 300 });
+}, ["pba-scorecard-v2"], { revalidate: 300 });
 
 const loadMatch = cache(async (pstCode: string, live: boolean): Promise<LoadedMatch> => {
   if (live || process.env.PBA_OFFLINE === "1") return readScorecard(pstCode, IN_PLAY);
@@ -238,8 +242,14 @@ export default async function MatchPage({
   const rows = isSyntheticLive ? [...liveRows, ...extraBaseRows] : baseRows;
   const names = analysed[0].sides.map((side) => side.name);
   const playerCodes = await resolveMatchPlayerCodes(names);
+  const cards = await getPlayerCards(playerCodes);
+  const fullNames = names.map((name, index) => cards[playerCodes[index] ?? ""]?.name ?? name);
+  const photos = playerCodes.map((code) => cards[code ?? ""]?.photo ?? null);
   const covered = summary.coveredSets;
-  const pointsFormat = isSingleGamePointsMatch(analysed);
+  const namedSets = analysed.map((set) => ({
+    ...set,
+    sides: set.sides.map((side) => ({ ...side, name: fullNames[side.index] ?? side.name })),
+  }));
   const shareScore = matchScoreLabel(analysed, summary);
 
   return (
@@ -260,7 +270,7 @@ export default async function MatchPage({
             </Link>
           )}
           {context.title ? (
-            <>
+            <span className="hidden items-center gap-1.5 sm:inline-flex">
               <span aria-hidden="true" className="text-border">/</span>
               {context.eventSeq ? (
                 <Link href={`/schedule/${context.eventSeq}`} className="transition-colors hover:text-foreground">
@@ -269,7 +279,7 @@ export default async function MatchPage({
               ) : (
                 <span className="text-foreground">{context.title}</span>
               )}
-            </>
+            </span>
           ) : (
             <>
               <span aria-hidden="true" className="text-border">/</span>
@@ -286,11 +296,9 @@ export default async function MatchPage({
           <span className="font-mono tabular-nums text-muted-foreground">#{pstCode}</span>
         </div>
         <div className="flex items-center gap-3">
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {pointsFormat
-              ? `${analysed[0].target} pts format${analysed[0].innings > 0 ? ` · ${analysed[0].innings} innings` : ""}`
-              : `${analysed.length} sets${covered > 0 ? ` · ${covered} with inning sheet` : ""}`}
-          </span>
+          {covered < analysed.length && (
+            <span>Inning detail for {covered} of {analysed.length} sets</span>
+          )}
           <ShareButton
             title={`${names.join(" vs ")} (${shareScore}) — PBA Hub`}
             text={`Match scorecard: ${names.join(" vs ")} (${shareScore})`}
@@ -298,33 +306,39 @@ export default async function MatchPage({
         </div>
       </nav>
 
+      <div className="mb-5 space-y-4">
+        <MatchHeader
+          analysed={analysed}
+          summary={summary}
+          round={context.round}
+          eventTitle={context.title}
+          eventHref={context.eventSeq ? `/schedule/${context.eventSeq}` : null}
+          officialUrl={`${OFFICIAL}?PSTCode=${encodeURIComponent(pstCode)}`}
+          watchUrl={context.watch}
+          live={context.live}
+          liveControls={context.live ? <LiveMatchRefresher syncedAt={new Date().toISOString()} /> : undefined}
+          setNav={null}
+          playerCodes={playerCodes}
+          photos={photos}
+          fullNames={fullNames}
+        />
+        {!context.live && <MatchHighlights items={matchHighlights(namedSets)} />}
+      </div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 space-y-4">
-          <MatchHeader
-            analysed={analysed}
-            summary={summary}
-            round={context.round}
-            eventTitle={context.title}
-            eventHref={context.eventSeq ? `/schedule/${context.eventSeq}` : null}
-            officialUrl={`${OFFICIAL}?PSTCode=${encodeURIComponent(pstCode)}`}
-            watchUrl={context.watch}
-            live={context.live}
-            liveControls={context.live ? <LiveMatchRefresher syncedAt={new Date().toISOString()} /> : undefined}
-            setNav={null}
-            playerCodes={playerCodes}
-          />
+        <div className="min-w-0">
 
           {!context.live && (replayPath(pstCode) || await findReplay(pstCode)) ? (
             <ShotVod key={pstCode} code={pstCode} sets={analysed}>
-              <ScorecardSets sets={analysed} live={false} />
+              <ScorecardSets sets={namedSets} live={false} />
             </ShotVod>
           ) : (
-            <ScorecardSets sets={analysed} live={context.live} />
+            <ScorecardSets sets={namedSets} live={context.live} />
           )}
         </div>
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <MatchTotals rows={rows} names={names} />
+          <MatchTotals rows={rows} names={fullNames} balls={matchBalls(analysed).balls} />
         </aside>
       </div>
     </div>

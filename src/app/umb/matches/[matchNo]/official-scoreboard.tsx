@@ -136,7 +136,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                 {p1.highRun2 > 0 ? `/${p1.highRun2}` : ""}
               </span>
               {p1.brokeFirst && (
-                <span className="rounded bg-secondary px-1.5 py-px font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <span className="rounded bg-secondary px-1.5 py-px font-mono text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
                   Break
                 </span>
               )}
@@ -144,7 +144,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                 <Link
                   href={`/players/${encodeURIComponent(pbaCode1)}`}
                   prefetch={false}
-                  className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                  className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                 >
                   PBA ↗
                 </Link>
@@ -160,7 +160,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                 <span className="font-mono text-2xl font-bold leading-none tracking-wider text-muted-foreground sm:text-3xl">
                   VS
                 </span>
-                <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                <span className="mt-1 font-mono text-[12px] font-medium uppercase tracking-widest text-muted-foreground">
                   Scheduled
                 </span>
               </>
@@ -186,21 +186,21 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                     className={cn(
                       "text-3xl leading-none sm:text-4xl",
                       p2Won
-                        ? "font-bold text-red-700 dark:text-red-400"
+                        ? "font-bold text-yellow-700 dark:text-yellow-400"
                         : p1Won
                           ? "font-semibold text-muted-foreground"
-                          : "font-semibold text-red-700 dark:text-red-400",
+                          : "font-semibold text-yellow-700 dark:text-yellow-400",
                     )}
                   >
                     {p2.score}
                   </span>
                 </div>
                 {hasShootout ? (
-                  <span className="mt-1 font-mono text-[10.5px] font-semibold text-amber-800 dark:text-amber-300">
+                  <span className="mt-1 font-mono text-[12px] font-semibold text-amber-800 dark:text-amber-300">
                     Shootout {p1.extScore}–{p2.extScore}
                   </span>
                 ) : (
-                  <span className="mt-1 font-mono text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+                  <span className="mt-1 font-mono text-[12px] font-medium uppercase tracking-widest text-muted-foreground">
                     {totalInningsLabel > 0
                       ? `${totalInningsLabel} innings`
                       : isLive
@@ -221,7 +221,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                   href={`/umb/players/${p2.playerNo}`}
                   prefetch={false}
                   className={cn(
-                    "truncate text-base text-red-700 hover:underline dark:text-red-400 sm:text-lg",
+                    "truncate text-base text-yellow-700 hover:underline dark:text-yellow-400 sm:text-lg",
                     p2Won ? "font-bold" : "font-semibold",
                   )}
                 >
@@ -232,7 +232,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                   href={`/players/${encodeURIComponent(pbaCode2)}`}
                   prefetch={false}
                   className={cn(
-                    "truncate text-base text-red-700 hover:underline dark:text-red-400 sm:text-lg",
+                    "truncate text-base text-yellow-700 hover:underline dark:text-yellow-400 sm:text-lg",
                     p2Won ? "font-bold" : "font-semibold",
                   )}
                 >
@@ -241,7 +241,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
               ) : (
                 <span
                   className={cn(
-                    "truncate text-base text-red-700 dark:text-red-400 sm:text-lg",
+                    "truncate text-base text-yellow-700 dark:text-yellow-400 sm:text-lg",
                     p2Won ? "font-bold" : "font-semibold",
                   )}
                 >
@@ -251,7 +251,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
               <UmbCountryFlag code={p2.nationality} />
               <span
                 className={cn("inline-block size-2.5 shrink-0 rounded-full", BALL_DOTS[1])}
-                title="Red cue ball"
+                title="Yellow cue ball"
                 aria-hidden="true"
               />
             </div>
@@ -261,13 +261,13 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                 <Link
                   href={`/players/${encodeURIComponent(pbaCode2)}`}
                   prefetch={false}
-                  className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                  className="rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                 >
                   PBA ↗
                 </Link>
               )}
               {p2.brokeFirst && (
-                <span className="rounded bg-secondary px-1.5 py-px font-mono text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                <span className="rounded bg-secondary px-1.5 py-px font-mono text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
                   Break
                 </span>
               )}
@@ -313,7 +313,7 @@ export function OfficialScoreboard({ detail }: { detail: MatchDetail }) {
                   : `Watch on SOOP (${effectiveLiveId})`}
               </span>
               {streamViewers > 0 && (
-                <span className="font-mono text-[10.5px] opacity-85">
+                <span className="font-mono text-[12px] opacity-85">
                   · {streamViewers.toLocaleString("en-US")}
                 </span>
               )}

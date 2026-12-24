@@ -15,7 +15,7 @@ export function SeasonStats({ model }: { model: ProfileModel }) {
     <div id="season" className="scroll-mt-24 space-y-4">
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
             Season statistics
           </p>
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{seasonTitle}</h2>
@@ -101,7 +101,7 @@ export function SeasonStats({ model }: { model: ProfileModel }) {
                   field={fieldSize}
                 />
               </ul>
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 bg-secondary/40 px-4 py-2 text-[11px] text-muted-foreground">
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 bg-secondary/40 px-4 py-2 text-[12px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="h-1.5 w-3 rounded-full bg-amber-500" />
                   Top 3

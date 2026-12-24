@@ -22,8 +22,7 @@ export function HomeFixturesCard({
   heroLiveKeys?: Set<string>;
   onRequestLiveRefresh?: () => void;
 }) {
-  const initialDayKey = pickDefaultDayKey(days);
-  const [dayKey, setDayKey] = useState<HomeDaySlice["key"]>(initialDayKey);
+  const [dayKey, setDayKey] = useState<HomeDaySlice["key"]>("today");
   const [userPickedDay, setUserPickedDay] = useState(false);
   const [circuit, setCircuit] = useState<CircuitFilter>("ALL");
   const [nation, setNation] = useState<string>("ALL");
@@ -34,8 +33,7 @@ export function HomeFixturesCard({
   const { t } = useLocale();
 
   const todayCount = days.find((d) => d.key === "today")?.rows.length ?? 0;
-  const effectiveDayKey: HomeDaySlice["key"] =
-    !userPickedDay && dayKey !== "today" && todayCount > 0 ? "today" : dayKey;
+  const effectiveDayKey = userPickedDay ? dayKey : pickDefaultDayKey(days);
 
   const activeDay = useMemo(
     () => days.find((d) => d.key === effectiveDayKey) ?? days[1] ?? days[0],
@@ -141,7 +139,7 @@ export function HomeFixturesCard({
               >
                 <span>{t(d.shortLabel)}</span>
                 {d.rows.length > 0 && (
-                  <span className="mono text-[11px] text-muted-foreground">{d.rows.length}</span>
+                  <span className="mono text-[12px] text-muted-foreground">{d.rows.length}</span>
                 )}
               </button>
             );

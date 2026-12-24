@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { preconnect } from "react-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import type { AnalysedSet } from "@/lib/match";
 import { checkedReplay, shotVideoUrls, type Shot } from "@/lib/replay";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -30,6 +30,10 @@ const ReplayShots = createContext<ReplayState>({
   select: () => {},
 });
 
+export function useHasReplays() {
+  return useContext(ReplayShots).firstByTurn.size > 0;
+}
+
 export function TurnVideo({ set, inning, player, children }: {
   set: AnalysedSet; inning: number; player: 0 | 1; children: React.ReactNode;
 }) {
@@ -40,10 +44,11 @@ export function TurnVideo({ set, inning, player, children }: {
     <button
       type="button"
       onClick={(event) => select(shot, event.currentTarget)}
-      className="cursor-pointer rounded-md px-1 text-left underline decoration-[var(--pba)]/45 decoration-dotted underline-offset-4 ring-offset-2 transition hover:bg-[var(--pba)]/10 hover:decoration-[var(--pba)] focus:outline-none focus:ring-2 focus:ring-[var(--pba)]"
+      className="-my-1 inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-1 text-left transition hover:bg-[var(--pba)]/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pba)]"
       aria-label={`Watch inning ${inning} replay`}
       title={`Play inning ${inning} replay`}
     >
+      <Play className="size-3 shrink-0 fill-current text-[var(--pba)]" aria-hidden="true" />
       {children}
     </button>
   );
@@ -259,7 +264,7 @@ export function ShotVod({ code, sets, children }: {
               >
                 <ChevronRight size={16} />
               </button>
-              <span className="ml-1 hidden text-[11px] text-muted-foreground sm:inline">← →</span>
+              <span className="ml-1 hidden text-[12px] text-muted-foreground sm:inline">← →</span>
             </div>
             {selected && (
               <a

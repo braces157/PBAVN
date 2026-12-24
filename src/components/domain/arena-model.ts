@@ -81,5 +81,4 @@ export function formatBoutPlayers(raw: string | null | undefined): string {
     .join(", ");
 }
 
-export const WHITE_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full border border-zinc-600/80 bg-white shadow-xs dark:border-white/40";
-export const RED_BALL_DOT = "inline-block size-2.5 shrink-0 rounded-full bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500";
+export const BALL_DOT = "inline-block size-3 shrink-0 rounded-full";

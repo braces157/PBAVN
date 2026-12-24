@@ -41,7 +41,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
             {isShootout && (
               <span
                 title="Decided by sudden-death shootout (2–2 tie)"
-                className="rounded bg-secondary px-1 py-0.5 text-[9.5px] font-semibold uppercase text-foreground"
+                className="rounded bg-secondary px-1 py-0.5 text-[12px] font-semibold uppercase text-foreground"
               >
                 SO
               </span>
@@ -54,7 +54,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
             className="text-xs font-medium text-muted-foreground"
           />
         )}
-        <span className="text-[11px] text-muted-foreground sm:hidden">
+        <span className="text-[12px] text-muted-foreground sm:hidden">
           {roundLabel}
         </span>
       </div>
@@ -63,7 +63,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
         <div className="flex min-w-0 items-center justify-end gap-2 text-right">
           <span
             title={homeLabel}
-            className={`truncate text-[13.5px] ${
+            className={`truncate text-[14px] ${
               isFinal && row.homeWon
                 ? "font-semibold text-foreground"
                 : isFinal && row.awayWon
@@ -82,12 +82,12 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
           ) : isLive && row.homeLivePoints != null && row.awayLivePoints != null ? (
             <>
               <span className="inline-flex min-w-[64px] items-center justify-center gap-1 rounded bg-red-600/15 px-2 py-0.5 text-[12.5px] font-semibold text-red-700 dark:bg-red-500/20 dark:text-red-400">
-                <span className="text-[10px] font-medium opacity-90">
+                <span className="text-[12px] font-medium opacity-90">
                   {row.liveSetNo ? `Set ${row.liveSetNo}:` : "Pts:"}
                 </span>
                 <span>{row.homeLivePoints}–{row.awayLivePoints}</span>
               </span>
-              <span className="text-[10px] font-medium text-muted-foreground">
+              <span className="text-[12px] font-medium text-muted-foreground">
                 Sets: {row.homeScore ?? 0}–{row.awayScore ?? 0}
               </span>
             </>
@@ -101,7 +101,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
                       : "Points format match"
                     : undefined
                 }
-                className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13.5px] font-semibold ${
+                className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[14px] font-semibold ${
                   isLive
                     ? "bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
                     : "bg-secondary/80 text-foreground"
@@ -127,7 +127,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
                   {row.awayScore ?? 0}
                 </span>
               </span>
-              <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                 {row.isPointsFormat ? "pts" : "sets"}
               </span>
             </>
@@ -138,7 +138,7 @@ export function HomeFixtureLine({ row, roundLabel, date }: {
           {awayNation && <i className={flagClass(awayNation)} aria-hidden="true" />}
           <span
             title={awayLabel}
-            className={`truncate text-[13.5px] ${
+            className={`truncate text-[14px] ${
               isFinal && row.awayWon
                 ? "font-semibold text-foreground"
                 : isFinal && row.homeWon

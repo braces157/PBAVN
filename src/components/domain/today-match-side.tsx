@@ -26,7 +26,7 @@ export function SideRow({
       {nation && <i className={flagClass(nation)} aria-hidden="true" />}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-[13px] leading-none",
+          "min-w-0 flex-1 truncate text-[14px] leading-none",
           highlighted
             ? "font-semibold text-[var(--pba)]"
             : won
@@ -39,7 +39,7 @@ export function SideRow({
         {name}
       </span>
       {average !== null && (
-        <span className="tnum hidden shrink-0 text-[11px] text-muted-foreground sm:inline">
+        <span className="tnum hidden shrink-0 text-[12px] text-muted-foreground sm:inline">
           <abbr title="Points per inning (Average)" className="cursor-help no-underline">
             AVG
           </abbr>{" "}

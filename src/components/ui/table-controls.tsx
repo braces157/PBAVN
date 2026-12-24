@@ -95,7 +95,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
                 type="button"
                 onClick={() => setNation("")}
                 className={cn(
-                  "inline-flex min-h-[38px] cursor-pointer items-center rounded-md border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
+                  "inline-flex min-h-[38px] cursor-pointer items-center rounded-md border px-2.5 py-1 text-[12px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
                   nation === ""
                     ? "border-foreground bg-foreground text-background"
                     : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -109,7 +109,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
                   type="button"
                   onClick={() => setNation((curr) => (curr === code ? "" : code))}
                   className={cn(
-                    "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
+                    "inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[12px] font-medium whitespace-nowrap transition-colors sm:min-h-[32px] sm:px-2",
                     nation === code
                       ? "border-foreground bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -126,7 +126,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
                   value={selectedIsExtra ? nation : ""}
                   onChange={(e) => setNation(e.target.value)}
                   className={cn(
-                    "min-h-[38px] cursor-pointer rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors sm:min-h-[32px]",
+                    "min-h-[38px] cursor-pointer rounded-md border px-2 py-1 font-mono text-[12px] font-medium transition-colors sm:min-h-[32px]",
                     selectedIsExtra
                       ? "border-foreground bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -142,7 +142,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
               )}
             </div>
           )}
-          <span className="mono ml-auto shrink-0 text-[11px] text-muted-foreground">
+          <span className="mono ml-auto shrink-0 text-[12px] text-muted-foreground">
             {isFiltered
               ? `Showing ${rowCount.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}`
               : `${rows.length.toLocaleString("en-US")} rows`}
@@ -158,7 +158,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
         >
           {hiddenSortable.length > 0 && (
             <div className={cn("no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible", mobileSortHideClass)}>
-              <span className="mr-0.5 shrink-0 text-[11px] font-medium text-muted-foreground">Sort</span>
+              <span className="mr-0.5 shrink-0 text-[12px] font-medium text-muted-foreground">Sort</span>
               {hiddenSortable.map((column) => {
                 const active = sort?.id === column.id;
                 return (
@@ -168,7 +168,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
                     onClick={() => toggle(column)}
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:py-0.5",
+                      "inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors sm:min-h-[32px] sm:px-2 sm:py-0.5",
                       active
                         ? "border-foreground bg-foreground text-background"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -185,7 +185,7 @@ export function TableControls({ payload, controls, rowCount, hideSortBar }: {
             <button
               type="button"
               onClick={resetOrder}
-              className="ml-auto inline-flex min-h-[34px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px] sm:px-2 sm:py-0.5"
+              className="ml-auto inline-flex min-h-[34px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md border border-border bg-background px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-[32px] sm:px-2 sm:py-0.5"
             >
               Reset order
             </button>

@@ -315,16 +315,16 @@ function LeadPressCard({
           <div className="flex flex-wrap items-center gap-2">
             <ArticleTag label={tag.label} />
             {visibleKicker && (
-              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[12px] font-medium text-muted-foreground">
                 {visibleKicker}
               </span>
             )}
             {article.featured && (
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
+              <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
               </span>
             )}
-            <span className="font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="font-mono text-[12px] font-medium tabular-nums text-muted-foreground">
               {fmtDate(article.date)}
             </span>
           </div>
@@ -388,16 +388,16 @@ function PressCard({
           <div className="flex flex-wrap items-center gap-2">
             <ArticleTag label={tag.label} />
             {visibleKicker && (
-              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[12px] font-medium text-muted-foreground">
                 {visibleKicker}
               </span>
             )}
             {article.featured && (
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
+              <span className="font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Featured
               </span>
             )}
-            <span className="font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+            <span className="font-mono text-[12px] font-medium tabular-nums text-muted-foreground">
               {fmtDate(article.date)}
             </span>
           </div>
@@ -415,7 +415,7 @@ function PressCard({
             </p>
           )}
         </div>
-        <p className="font-mono text-[11px] tabular-nums text-muted-foreground">{grouped(article.views)} views</p>
+        <p className="font-mono text-[12px] tabular-nums text-muted-foreground">{grouped(article.views)} views</p>
       </div>
     </Link>
   );

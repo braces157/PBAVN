@@ -257,12 +257,12 @@ export function TeamBoutList({
                       <KickoffTime
                         clock={day ? `${day} ${clock}` : clock}
                         date={day}
-                        className="tnum font-mono text-[11px] text-muted-foreground"
+                        className="tnum font-mono text-[12px] text-muted-foreground"
                       />
                     );
                   }
                   return (
-                    <span className="tnum font-mono text-[11px] text-muted-foreground">
+                    <span className="tnum font-mono text-[12px] text-muted-foreground">
                       {bout.playedAt}
                     </span>
                   );
@@ -308,7 +308,7 @@ export function TeamBoutList({
                     >
                       <span
                         className={cn(
-                          "w-5 shrink-0 text-center font-mono text-[11px] font-bold",
+                          "w-5 shrink-0 text-center font-mono text-[12px] font-bold",
                           side.won ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground",
                         )}
                       >
@@ -316,7 +316,7 @@ export function TeamBoutList({
                       </span>
                       <span
                         className={cn(
-                          "min-w-0 flex-1 text-[13px]",
+                          "min-w-0 flex-1 text-[14px]",
                           side.won ? "font-semibold text-foreground" : "text-muted-foreground",
                         )}
                       >
@@ -344,12 +344,12 @@ export function TeamBoutList({
                           );
                         })}
                         {clubLabel && (
-                          <span className="ml-2 hidden text-[11px] font-normal text-muted-foreground sm:inline">
+                          <span className="ml-2 hidden text-[12px] font-normal text-muted-foreground sm:inline">
                             {clubLabel}
                           </span>
                         )}
                       </span>
-                      <span className="tnum font-mono text-[13.5px] font-semibold text-foreground">
+                      <span className="tnum font-mono text-[14px] font-semibold text-foreground">
                         {side.points ?? "—"}P / {side.innings ?? "—"}
                       </span>
                       <span className="tnum w-14 text-right font-mono text-xs text-muted-foreground">
@@ -447,7 +447,7 @@ export function TeamBoutList({
                           </tbody>
                         </table>
                       </div>
-                      <p className="border-t border-border bg-secondary/20 px-4 py-2 text-[11px] text-muted-foreground">
+                      <p className="border-t border-border bg-secondary/20 px-4 py-2 text-[12px] text-muted-foreground">
                         1P/2P = single-point / bank-shot conversions; Score = points in inning; Total = cumulative score.
                       </p>
                     </div>

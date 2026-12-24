@@ -17,7 +17,7 @@ export function ArenaQueue({ nextBatch }: {
             href={item.href}
             className="block rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 transition-colors hover:border-zinc-700 hover:bg-zinc-900"
           >
-            <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-zinc-400">
+            <div className="mb-2 flex items-center justify-between text-[12px] font-medium text-zinc-400">
               <span className="text-amber-400">Table {idx + 1} · {item.circuit}</span>
               <span className="mono text-zinc-200" title={kickoff.title} suppressHydrationWarning>
                 {kickoff.primary}
@@ -29,7 +29,7 @@ export function ArenaQueue({ nextBatch }: {
             <div className="mt-0.5 truncate text-sm font-medium text-zinc-300">
               {displaySideName(item.away, isTeam, "Player 2")}
             </div>
-            <div className="mt-1.5 text-[11px] text-zinc-400">{item.round}</div>
+            <div className="mt-1.5 text-[12px] text-zinc-400">{item.round}</div>
           </Link>
         );
       })}

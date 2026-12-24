@@ -109,7 +109,7 @@ export function HomeRankingsCard({
                 type="button"
                 aria-pressed={on}
                 onClick={() => selectTab(item.key)}
-                className={`relative z-10 inline-flex min-h-[38px] cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors duration-200 sm:min-h-[32px] sm:px-2 sm:text-[11px] ${
+                className={`relative z-10 inline-flex min-h-[38px] cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors duration-200 sm:min-h-[32px] sm:px-2 sm:text-[12px] ${
                   on ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -223,7 +223,7 @@ export function HomeRankingsCard({
                 className="group/name block min-w-0 text-white hover:text-white"
               >
                 {leaderParts.given && (
-                  <span className="block truncate text-[13px] font-medium text-zinc-300 transition-colors duration-200 group-hover/name:text-zinc-100">
+                  <span className="block truncate text-[14px] font-medium text-zinc-300 transition-colors duration-200 group-hover/name:text-zinc-100">
                     {leaderParts.given}
                   </span>
                 )}
@@ -264,7 +264,7 @@ export function HomeRankingsCard({
             </div>
           </div>
 
-          <ul className="min-h-[287px] divide-y divide-border/80">
+          <ul className="lg:min-h-[287px] divide-y divide-border/80">
             {rest.map((row, idx) => {
               const displayName = formatPlayerName(row.name);
               return (
@@ -272,7 +272,7 @@ export function HomeRankingsCard({
                   key={`${tab}-${row.code}-${row.rank}`}
                   className={`group/row -mx-0.5 grid grid-cols-[18px_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md px-1.5 py-2 transition-colors duration-150 hover:bg-accent/65 ${
                     hasSwitched ? "home-row-enter" : ""
-                  }`}
+                  } ${idx >= 4 ? "max-lg:hidden" : ""}`}
                   style={hasSwitched ? { animationDelay: `${idx * 18}ms` } : undefined}
                 >
                   <span
@@ -302,7 +302,7 @@ export function HomeRankingsCard({
                         />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/row:translate-x-[1.5px]">
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/row:translate-x-[1.5px]">
                       {displayName}
                     </span>
                   </Link>

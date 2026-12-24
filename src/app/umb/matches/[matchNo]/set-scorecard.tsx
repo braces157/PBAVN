@@ -1,4 +1,4 @@
-import { setProgress, PLAYER_TONES } from "@/components/domain/umb/umb-match-presentation";
+import { setProgress } from "@/components/domain/umb/umb-match-presentation";
 import { UmbProgressionChart } from "@/components/domain/umb/umb-progression-chart";
 import { Card } from "@/components/ui/card";
 import { UmbInningTable } from "@/components/domain/umb/umb-inning-table";
@@ -35,7 +35,7 @@ export function SetScorecard({ detail }: { detail: MatchDetail }) {
               {recordSets.length > 1 ? `Set ${set.setNo}` : "Score Progression & Inning Sheet"}
             </h2>
             {inferredTarget && (
-              <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
                 Race to {inferredTarget}
               </span>
             )}
@@ -54,19 +54,19 @@ export function SetScorecard({ detail }: { detail: MatchDetail }) {
                 name: name1,
                 values: first.values,
                 runs: first.runs,
-                tone: PLAYER_TONES[0],
+                ball: "white",
               },
               {
                 name: name2,
                 values: second.values,
                 runs: second.runs,
-                tone: PLAYER_TONES[1],
+                ball: "yellow",
               },
             ]}
           />
 
           <div>
-            <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
               Inning-by-Inning Sheet
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">

@@ -11,11 +11,7 @@ import { UmbKickoffTime, useUmbTzMode } from "./umb-time";
 import { formatAvg, formatUmbCountdown, formatUmbPlayerName, parseUmbKickoffDate } from "./umb-format";
 import { BroadcastStrip } from "./umb-broadcast-strip";
 import { type LiveMatchProps } from "./umb-live-match-model";
-
-const BALL_DOTS = [
-  "bg-white border border-zinc-500 shadow-xs",
-  "bg-red-500 ring-1 ring-red-400/40",
-];
+import { BALL_DOTS } from "./umb-match-presentation";
 
 export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isActive, currentInning, stageTarget }: {
   match: LiveMatchProps;
@@ -77,7 +73,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
               `${name1} vs ${name2}`
             )}
           </h1>
-          <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-zinc-200">
+          <span className="rounded border border-zinc-700 bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[12px] font-medium text-zinc-200">
             {stageLabel}
           </span>
           {groupName && (
@@ -89,7 +85,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
             </span>
           )}
           {stageTarget && (
-            <span className="hidden rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400 sm:inline">
+            <span className="hidden rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-wider text-zinc-400 sm:inline">
               Race to {stageTarget}
             </span>
           )}
@@ -97,23 +93,23 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
 
         <div className="flex flex-wrap items-center gap-2">
           {isPaused ? (
-            <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wide text-amber-300">
               <PauseCircle className="size-3" aria-hidden="true" />
               Break
             </span>
           ) : isActive ? (
-            <span className="inline-flex items-center gap-1.5 rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-wide text-red-400">
+            <span className="inline-flex items-center gap-1.5 rounded border border-red-500/40 bg-red-500/15 px-2 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wide text-red-400">
               <Radio className="size-3" aria-hidden="true" />
               Live · 15s
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-[10.5px] font-medium uppercase tracking-wide text-zinc-300">
+            <span className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 font-mono text-[12px] font-medium uppercase tracking-wide text-zinc-300">
               <Clock className="size-3" aria-hidden="true" />
               {countdown ?? "Upcoming"}
             </span>
           )}
 
-          <span className="font-mono text-[11px] tabular-nums text-zinc-400" suppressHydrationWarning>
+          <span className="font-mono text-[12px] tabular-nums text-zinc-400" suppressHydrationWarning>
             {syncedLabel}
           </span>
 
@@ -201,13 +197,13 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                   </svg>
                 )}
                 {isActive && p1Run > 0 && (
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-300">
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-emerald-300">
                     +{p1Run}
                   </span>
                 )}
               </div>
 
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[12px] tabular-nums text-zinc-400">
                 <span>
                   AVG <strong className="text-zinc-200">{formatAvg(liveP1.average)}</strong>
                 </span>
@@ -220,7 +216,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                 </span>
                 {alignedSides[0] && <TimeoutPips used={p1To} />}
                 {liveP1.brokeFirst && (
-                  <span className="rounded bg-zinc-800 px-1.5 py-px text-[10px] uppercase tracking-wide text-zinc-300">
+                  <span className="rounded bg-zinc-800 px-1.5 py-px text-[12px] uppercase tracking-wide text-zinc-300">
                     Break
                   </span>
                 )}
@@ -228,7 +224,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                   <Link
                     href={`/players/${encodeURIComponent(pbaCode1)}`}
                     prefetch={false}
-                    className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-px text-[10px] font-semibold text-blue-300 hover:underline"
+                    className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-px text-[12px] font-semibold text-blue-300 hover:underline"
                   >
                     PBA ↗
                   </Link>
@@ -254,7 +250,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                 <span className="font-mono text-3xl font-bold leading-none tracking-wider text-zinc-400">
                   VS
                 </span>
-                <span className="mt-1.5 font-mono text-[10px] uppercase tracking-widest text-zinc-400">
+                <span className="mt-1.5 font-mono text-[12px] uppercase tracking-widest text-zinc-400">
                   {kickoffIso || datetime ? (
                     <UmbKickoffTime
                       kickoffIso={kickoffIso}
@@ -284,18 +280,18 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                   <span
                     className={cn(
                       "text-4xl font-bold leading-none sm:text-5xl",
-                      p2AtTable ? "text-red-400" : "text-red-400/90",
+                      p2AtTable ? "text-yellow-400" : "text-yellow-400/90",
                     )}
                   >
                     {liveP2.score}
                   </span>
                 </div>
                 {hasShootout ? (
-                  <span className="mt-1.5 font-mono text-[10.5px] font-semibold text-amber-300">
+                  <span className="mt-1.5 font-mono text-[12px] font-semibold text-amber-300">
                     Shootout {liveP1.extScore}–{liveP2.extScore}
                   </span>
                 ) : (
-                  <span className="mt-1.5 font-mono text-[10.5px] font-medium uppercase tracking-widest text-zinc-400">
+                  <span className="mt-1.5 font-mono text-[12px] font-medium uppercase tracking-widest text-zinc-400">
                     {currentInning > 0 ? `Inning ${currentInning}` : "In play"}
                     {stageTarget ? ` · to ${stageTarget}` : ""}
                   </span>
@@ -317,7 +313,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
             <div className="min-w-0 flex-1 sm:text-right">
               <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
                 {isActive && p2Run > 0 && (
-                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-emerald-300">
+                  <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-emerald-300">
                     +{p2Run}
                   </span>
                 )}
@@ -335,12 +331,12 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                   <Link
                     href={`/umb/players/${liveP2.playerNo}`}
                     prefetch={false}
-                    className="truncate text-base font-semibold text-red-400 hover:underline"
+                    className="truncate text-base font-semibold text-yellow-400 hover:underline"
                   >
                     {name2}
                   </Link>
                 ) : (
-                  <span className="truncate text-base font-semibold text-red-400">{name2}</span>
+                  <span className="truncate text-base font-semibold text-yellow-400">{name2}</span>
                 )}
                 <UmbCountryFlag code={liveP2.nationality} />
                 <span
@@ -348,23 +344,23 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
                     "inline-block size-2.5 shrink-0 rounded-full",
                     p2AtTable ? "bg-emerald-400 ring-2 ring-emerald-400/35" : BALL_DOTS[1],
                   )}
-                  title={p2AtTable ? "At the table" : "Red cue ball"}
+                  title={p2AtTable ? "At the table" : "Yellow cue ball"}
                   aria-hidden="true"
                 />
               </div>
 
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-zinc-400 sm:justify-end">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[12px] tabular-nums text-zinc-400 sm:justify-end">
                 {pbaCode2 && (
                   <Link
                     href={`/players/${encodeURIComponent(pbaCode2)}`}
                     prefetch={false}
-                    className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-px text-[10px] font-semibold text-blue-300 hover:underline"
+                    className="rounded border border-blue-500/40 bg-blue-500/15 px-1.5 py-px text-[12px] font-semibold text-blue-300 hover:underline"
                   >
                     PBA ↗
                   </Link>
                 )}
                 {liveP2.brokeFirst && (
-                  <span className="rounded bg-zinc-800 px-1.5 py-px text-[10px] uppercase tracking-wide text-zinc-300">
+                  <span className="rounded bg-zinc-800 px-1.5 py-px text-[12px] uppercase tracking-wide text-zinc-300">
                     Break
                   </span>
                 )}
@@ -413,7 +409,7 @@ export function LiveScoreboard({ match, live, alignedSides, liveP1, liveP2, isAc
           {isActive && stageTarget && (
             <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="ml-auto h-full rounded-full bg-red-500 transition-all duration-300"
+                className="ml-auto h-full rounded-full bg-yellow-400 transition-all duration-300"
                 style={{ width: `${Math.min(100, Math.round((liveP2.score / stageTarget) * 100))}%` }}
               />
             </div>

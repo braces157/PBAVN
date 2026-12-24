@@ -195,19 +195,19 @@ function PlayerAutocomplete({
                   >
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-foreground">{row.e || row.k}</span>
-                      {row.k && <span className="block truncate text-[11px] text-muted-foreground">{row.k}</span>}
+                      {row.k && <span className="block truncate text-[12px] text-muted-foreground">{row.k}</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {disabled ? (
-                        <Badge variant="secondary" className="text-[10px]">
+                        <Badge variant="secondary" className="text-[12px]">
                           Selected
                         </Badge>
                       ) : (
                         <>
                           {row.r && row.r > 0 ? (
-                            <span className="mono text-[10.5px] text-muted-foreground">#{row.r}</span>
+                            <span className="mono text-[12px] text-muted-foreground">#{row.r}</span>
                           ) : null}
-                          <Badge variant="outline" className="text-[10px]">
+                          <Badge variant="outline" className="text-[12px]">
                             {circuitLabel(row.l)}
                           </Badge>
                         </>

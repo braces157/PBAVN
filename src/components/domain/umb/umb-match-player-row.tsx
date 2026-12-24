@@ -74,7 +74,7 @@ export function UmbMatchPlayerRow({
                 href={`/umb/players/${player.playerNo}`}
                 prefetch={false}
                 className={cn(
-                  "truncate text-[13px] hover:text-[var(--pba)] hover:underline",
+                  "truncate text-[14px] hover:text-[var(--pba)] hover:underline",
                   won || isHighlighted
                     ? "font-semibold text-foreground"
                     : otherWon
@@ -88,7 +88,7 @@ export function UmbMatchPlayerRow({
             ) : (
               <span
                 className={cn(
-                  "truncate text-[13px]",
+                  "truncate text-[14px]",
                   won || isHighlighted
                     ? "font-semibold text-foreground"
                     : otherWon
@@ -102,7 +102,7 @@ export function UmbMatchPlayerRow({
             )}
             {player.brokeFirst && (
               <span
-                className="rounded bg-secondary px-1 py-px font-mono text-[9.5px] font-medium uppercase tracking-wide text-muted-foreground"
+                className="rounded bg-secondary px-1 py-px font-mono text-[12px] font-medium uppercase tracking-wide text-muted-foreground"
                 title="Broke first"
               >
                 Break
@@ -112,7 +112,7 @@ export function UmbMatchPlayerRow({
               <Link
                 href={`/players/${encodeURIComponent(pbaCode)}`}
                 prefetch={false}
-                className="inline-flex shrink-0 items-center rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
+                className="inline-flex shrink-0 items-center rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] transition-colors hover:bg-[var(--pba)]/20 hover:no-underline"
                 title="View PBA Tour profile"
               >
                 PBA ↗
@@ -120,7 +120,7 @@ export function UmbMatchPlayerRow({
             )}
           </div>
           {showStats && (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 font-mono text-[12px] tabular-nums text-muted-foreground">
               <span>{player.innings} inn</span>
               <span>AVG {formatAvg(player.average)}</span>
               <span>HR {hrLabel}</span>

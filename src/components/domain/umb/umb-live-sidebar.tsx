@@ -37,7 +37,7 @@ export function LiveSidebar({ activeTournament, officialStreams }: {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {stream.official && <LiveChip label="Official" />}
-                      <span className="font-mono text-[11px] text-muted-foreground">
+                      <span className="font-mono text-[12px] text-muted-foreground">
                         {stream.liveId}
                       </span>
                     </div>
@@ -46,7 +46,7 @@ export function LiveSidebar({ activeTournament, officialStreams }: {
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-mono text-[12px] tabular-nums text-muted-foreground">
                       <Eye className="size-3" aria-hidden="true" />
                       {grouped(stream.viewers)}
                     </span>

@@ -66,7 +66,7 @@ export function ScheduleMatchRow({
         isLive && "bg-red-500/[0.03]",
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5">
           {isLive ? (
             <LiveChip label={liveTable?.status === "paused" ? "Break" : match.tableNo > 0 ? `Live · T${match.tableNo}` : "Live"} />
@@ -86,7 +86,7 @@ export function ScheduleMatchRow({
           )}
 
           {countdown && (
-            <Chip tone="amber" className="font-mono text-[10.5px]">
+            <Chip tone="amber" className="font-mono text-[12px]">
               {countdown}
             </Chip>
           )}
@@ -182,7 +182,7 @@ export function ScheduleMatchRow({
               <div className="flex min-w-0 items-center gap-2">
                 {tbd ? (
                   <span className="inline-flex items-center gap-1.5 text-xs italic text-muted-foreground">
-                    <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[10px] not-italic">
+                    <span className="rounded border border-dashed border-border px-1.5 py-px font-mono text-[12px] not-italic">
                       TBD
                     </span>
                     <span>Qualifier</span>
@@ -211,7 +211,7 @@ export function ScheduleMatchRow({
                         <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
-                            "truncate text-[13px] group-hover:text-[var(--pba)] group-hover:underline",
+                            "truncate text-[14px] group-hover:text-[var(--pba)] group-hover:underline",
                             won || isHighlightedCountry
                               ? "font-semibold text-foreground"
                               : otherWon
@@ -232,7 +232,7 @@ export function ScheduleMatchRow({
                         <UmbCountryFlag code={pl.nationality} />
                         <span
                           className={cn(
-                            "truncate text-[13px]",
+                            "truncate text-[14px]",
                             won || isHighlightedCountry
                               ? "font-semibold text-foreground"
                               : otherWon
@@ -246,7 +246,7 @@ export function ScheduleMatchRow({
                       </>
                     )}
                     {liveSide && liveSide.currentRun > 0 && (
-                      <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-px font-mono text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-300">
+                      <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-px font-mono text-[12px] font-semibold text-emerald-800 dark:text-emerald-300">
                         +{liveSide.currentRun}
                       </span>
                     )}
@@ -254,7 +254,7 @@ export function ScheduleMatchRow({
                       <Link
                         href={`/players/${encodeURIComponent(pbaCode)}`}
                         prefetch={false}
-                        className="shrink-0 rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                        className="shrink-0 rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                         title="View PBA Tour profile"
                       >
                         PBA ↗
@@ -266,7 +266,7 @@ export function ScheduleMatchRow({
 
               {!tbd && (finished || isLive) && (
                 <div className="flex shrink-0 items-baseline gap-2 font-mono tabular-nums">
-                  <span className="text-[11px] text-muted-foreground">
+                  <span className="text-[12px] text-muted-foreground">
                     {formatAvg(liveSide?.average ?? pl?.average)}
                   </span>
                   <span
@@ -277,7 +277,7 @@ export function ScheduleMatchRow({
                   >
                     {liveSide ? liveSide.score : (pl?.score ?? 0)}
                     {(pl?.extScore ?? 0) > 0 && (
-                      <span className="ml-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="ml-0.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400">
                         ({pl.extScore})
                       </span>
                     )}

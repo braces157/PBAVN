@@ -174,7 +174,7 @@ export function UmbHubSchedulePreview({
                 >
                   <UmbCountryFlag code={code} />
                   <span>{code}</span>
-                  <span className="font-mono text-[10px]">{count}</span>
+                  <span className="font-mono text-[12px]">{count}</span>
                 </button>
               );
             })}
@@ -194,8 +194,8 @@ export function UmbHubSchedulePreview({
                   )}
                 >
                   <UmbCountryFlag code={code} />
-                  <span className="font-mono text-[10.5px]">{code}</span>
-                  <span className="font-mono text-[10px]">{count}</span>
+                  <span className="font-mono text-[12px]">{code}</span>
+                  <span className="font-mono text-[12px]">{count}</span>
                 </button>
               );
             })}
@@ -258,7 +258,7 @@ export function UmbHubSchedulePreview({
                         />
                       )}
                     </p>
-                    <p className="truncate text-[11px] text-muted-foreground">
+                    <p className="truncate text-[12px] text-muted-foreground">
                       {stage.label}
                       {m.tableNo > 0 ? ` · T${m.tableNo}` : ""}
                     </p>

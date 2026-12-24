@@ -44,7 +44,7 @@ export function UmbTournamentMatchCard({
         live ? "border-red-500/40" : "border-border hover:border-foreground/20",
       )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-secondary/35 px-3.5 py-2 text-[11px] text-muted-foreground">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-secondary/35 px-3.5 py-2 text-[12px] text-muted-foreground">
         <div className="flex flex-wrap items-center gap-1.5">
           {live ? (
             <LiveChip label="Live" />

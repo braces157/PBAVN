@@ -1,3 +1,5 @@
+import { inferDrawSize } from "@/lib/bracket-tree";
+import { fullPlayerName } from "@/lib/pba/player-cards";
 import type { BracketMatch } from "@/lib/pba/bracket";
 import { getPlayerNameIndex, resolveKoreanName, resolvePlayerAliases, resolvePlayerCode } from "@/lib/pba/service";
 import type { TeamFixture } from "@/lib/pba/team-matches";
@@ -94,7 +96,7 @@ export function eventModel(data: EventData) {
             : null;
         const avgPart = winner.average !== null ? `Final AVG ${winner.average.toFixed(3)}` : null;
         completedChampion = {
-          name: cleanWinner,
+          name: fullPlayerName(code) ?? cleanWinner,
           href: code ? `/players/${encodeURIComponent(code)}` : null,
           meta: [scorePart, avgPart].filter(Boolean).join(" · ") || null,
           eyebrow: "Tournament champion",
@@ -103,7 +105,7 @@ export function eventModel(data: EventData) {
     }
   }
 
-  const maxBracket = matches.reduce((max, match) => Math.max(max, match.bracketSize), 0);
+  const drawSize = matches.length > 0 ? inferDrawSize(matches, entry.league, entry.entrants.players) : 0;
   const completedDrawLabel = isTeamLeague
     ? teamEvent
       ? `${teamEvent.standings.length} clubs · Round ${teamEvent.round.라운드}`
@@ -111,7 +113,7 @@ export function eventModel(data: EventData) {
         ? `${entry.entrants.teams} clubs`
         : "Team League round"
     : [
-        maxBracket ? `${maxBracket}-player knockout` : null,
+        drawSize ? `${drawSize}-player knockout` : null,
         entry.entrants.players ? `${grouped(entry.entrants.players)} entrants` : null,
       ]
         .filter(Boolean)

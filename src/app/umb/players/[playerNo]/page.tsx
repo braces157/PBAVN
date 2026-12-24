@@ -196,7 +196,7 @@ async function PlayerDetailsSection({
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {live && <LiveChip label="Live" />}
-                            <span className="inline-flex items-center gap-1 font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                            <span className="inline-flex items-center gap-1 font-mono text-[12px] tabular-nums text-muted-foreground">
                               <Calendar className="size-3" aria-hidden="true" />
                               {formatUmbDateRange(t.startDate, t.endDate)}
                             </span>
@@ -205,7 +205,7 @@ async function PlayerDetailsSection({
                             {t.titleEn}
                           </p>
                           {(t.cityEn || t.countryCode) && (
-                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-muted-foreground">
                               <UmbCountryFlag code={t.countryCode} />
                               <MapPin className="size-2.5" aria-hidden="true" />
                               <span>{t.cityEn || t.countryCode}</span>

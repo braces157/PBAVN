@@ -147,7 +147,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
           <span className="text-border">/</span>
           <span className="text-foreground">No {gameNo}</span>
         </nav>
-        <div className="mb-5 flex flex-col gap-2">
+        <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2">
           <FilterRow
             label="Season"
             basePath={`/teams/matches/${gameNo}`}
@@ -362,7 +362,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
                     <div className="flex min-w-0 flex-1 items-center gap-3">{clubContent}</div>
                   )}
                   {side.won && (
-                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    <span className="font-mono text-[12px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                       W
                     </span>
                   )}
@@ -388,7 +388,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
             <div className="flex min-w-0 items-center justify-end gap-3 sm:gap-4">
               <div className="min-w-0 text-right">
                 {bouts.winner === "home" && (
-                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
+                  <p className="mb-0.5 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
                     Winner
                   </p>
                 )}
@@ -459,7 +459,7 @@ export default async function FixturePage({ params, searchParams }: PageProps) {
               )}
               <div className="min-w-0">
                 {bouts.winner === "away" && (
-                  <p className="mb-0.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
+                  <p className="mb-0.5 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
                     Winner
                   </p>
                 )}

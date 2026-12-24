@@ -58,7 +58,7 @@ export function EventStandingsPanel({
                   <td className="!text-left">
                     <RankBadge rank={row.Rank || idx + 1} />
                   </td>
-                  <td className="!text-left text-[13px] font-semibold text-foreground">
+                  <td className="!text-left text-[14px] font-semibold text-foreground">
                     {row.MemCode ? (
                       <Link
                         prefetch={false}
@@ -141,7 +141,7 @@ export function TeamStandingsPanel({
             <Trophy className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
             <TeamLogo src={leader.logo} name={leader.name} size="xs" />
             <div className="min-w-0">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Round {round.라운드} Winner · Postseason Clinched
               </p>
               <Link

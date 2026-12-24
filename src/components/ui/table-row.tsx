@@ -24,7 +24,7 @@ export function RowWithDivider({
     (c) => typeof c === "object" && c !== null && "kind" in c && c.kind === "person" && Boolean(c.href),
   );
   const rankCls = cn(
-    "inline-grid h-5 min-w-5 place-items-center rounded-md px-1 font-mono text-[11px] font-semibold tabular-nums",
+    "inline-grid h-5 min-w-5 place-items-center rounded-md px-1 font-mono text-[12px] font-semibold tabular-nums",
     rankNumber === 1
       ? "bg-foreground text-background"
       : rankNumber <= 3
@@ -45,7 +45,7 @@ export function RowWithDivider({
           <td
             colSpan={columns.length + 1}
             className={cn(
-              "!border-y !py-1.5 !text-left font-mono text-[10.5px] font-semibold uppercase tracking-wider",
+              "!border-y !py-1.5 !text-left font-mono text-[12px] font-semibold uppercase tracking-wider",
               dividerTone,
             )}
           >

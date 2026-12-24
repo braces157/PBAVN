@@ -62,7 +62,7 @@ export function BracketControls({
                   <span>{section.id === "finals" ? "Finals (R16–F)" : section.label}</span>
                   <span
                     className={cn(
-                      "mono rounded px-1 py-0.5 text-[10px] tabular-nums",
+                      "mono rounded px-1 py-0.5 text-[12px] tabular-nums",
                       active ? "bg-background/20 text-background" : "bg-secondary text-muted-foreground",
                     )}
                   >
@@ -87,7 +87,7 @@ export function BracketControls({
                 <span>All</span>
                 <span
                   className={cn(
-                    "mono rounded px-1 py-0.5 text-[10px] tabular-nums",
+                    "mono rounded px-1 py-0.5 text-[12px] tabular-nums",
                     listRound === "all" ? "bg-background/20 text-background" : "bg-secondary text-muted-foreground",
                   )}
                 >
@@ -112,7 +112,7 @@ export function BracketControls({
                     <span>{step.shortLabel}</span>
                     <span
                       className={cn(
-                        "mono rounded px-1 py-0.5 text-[10px] tabular-nums",
+                        "mono rounded px-1 py-0.5 text-[12px] tabular-nums",
                         active ? "bg-background/20 text-background" : "bg-secondary text-muted-foreground",
                       )}
                     >
@@ -246,7 +246,7 @@ export function BracketControls({
                   className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-emerald-500/50 hover:bg-accent sm:min-h-[32px] sm:px-2"
                 >
                   <span>{hit.name}</span>
-                  <span className="mono text-[10px] text-muted-foreground">
+                  <span className="mono text-[12px] text-muted-foreground">
                     {hit.sectionLabel} · {hit.latestRound}
                   </span>
                 </button>

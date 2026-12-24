@@ -27,7 +27,7 @@ export function CompareEmpty({ model }: { model: CompareModel }) {
       />
       {suggestions.length > 0 && (
         <section className="mt-8">
-          <p className="mb-3 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-3 font-mono text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
             Top Ranked Matchups · All-Time H2H
           </p>
           <div className="grid gap-3.5 sm:grid-cols-2">
@@ -38,10 +38,10 @@ export function CompareEmpty({ model }: { model: CompareModel }) {
                 className="group flex flex-col gap-2.5 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-accent/40 hover:no-underline"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Chip tone={circuit === "LPBA" ? "rose" : "cloth"} className="!px-1.5 !py-0 !text-[10px]">
+                  <Chip tone={circuit === "LPBA" ? "rose" : "cloth"} className="!px-1.5 !py-0 !text-[12px]">
                     {label}
                   </Chip>
-                  <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
+                  <span className="font-mono text-[12px] uppercase tracking-wider text-muted-foreground">
                     All-Time →
                   </span>
                 </div>
@@ -57,7 +57,7 @@ export function CompareEmpty({ model }: { model: CompareModel }) {
                       {cleanPlayerName(pick(a.PlayerNameEN, a.PlayerNameKO))}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11px] font-medium uppercase text-muted-foreground sm:text-center">
+                  <span className="shrink-0 font-mono text-[12px] font-medium uppercase text-muted-foreground sm:text-center">
                     vs
                   </span>
                   <span className="flex min-w-0 items-center gap-2.5 sm:flex-row-reverse">

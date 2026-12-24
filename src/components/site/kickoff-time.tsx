@@ -101,7 +101,7 @@ export function KickoffTime({
       </span>
       {deltaLabel && (
         <span
-          className="ml-1 rounded bg-amber-500/15 px-1 py-px text-[9.5px] font-semibold leading-none text-amber-800 dark:text-amber-300"
+          className="ml-1 rounded bg-amber-500/15 px-1 py-px text-[12px] font-semibold leading-none text-amber-800 dark:text-amber-300"
           title={`Crosses midnight relative to ${display.kstDate ?? "schedule"} KST`}
         >
           {deltaLabel}

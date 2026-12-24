@@ -6,6 +6,7 @@
  *   live_info.asp           the live board, CSS-only when nothing is scored
  */
 
+import type { Ball } from "../ball.ts";
 import { decodeEntities, span, text, toNumber, withoutImages as clean } from "./terminal-parse.ts";
 
 export { text };
@@ -20,6 +21,8 @@ export interface SetPlayer {
   won: boolean;
   /** Billed first, marked "(선공)" upstream. */
   broke: boolean;
+  /** Cue ball icon on the set sheet; absent when none is published. */
+  ball?: Ball;
 }
 
 export interface MatchSet {
@@ -91,7 +94,9 @@ function rowHtml(html: string): string[] {
 export function parseSets(html: string | null): MatchSet[] {
   if (!html) return [];
 
-  const blocks = clean(html).split(/<div class="set_box">/i).slice(1);
+  // Images are dropped below, so keep the cue ball icons as text first.
+  const withBalls = html.replace(/<img\b[^>]*ico_(white|yellow)\.png[^>]*>/gi, "[ball:$1]");
+  const blocks = clean(withBalls).split(/<div class="set_box">/i).slice(1);
   const sets: MatchSet[] = [];
 
   for (const block of blocks) {
@@ -109,6 +114,7 @@ export function parseSets(html: string | null): MatchSet[] {
       // only one that publishes points over innings.
       const pointsAndInnings = (span(item, "t_set") ?? "").match(/(\d+)\s*P\s*\/\s*(\d+)/i);
       if (!pointsAndInnings) continue;
+      const ball = item.match(/\[ball:(white|yellow)\]/i)?.[1].toLowerCase() as Ball | undefined;
       players.push({
         name,
         points: toNumber(pointsAndInnings[1]) ?? 0,
@@ -117,6 +123,7 @@ export function parseSets(html: string | null): MatchSet[] {
         highRun: toNumber(span(item, "t_high")),
         won: /class="icon_win"/i.test(item),
         broke: /선공/.test(item),
+        ...(ball ? { ball } : {}),
       });
     }
 

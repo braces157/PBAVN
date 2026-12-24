@@ -76,7 +76,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
 
             <div className="min-w-0 flex-1 sm:hidden">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -93,7 +93,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
                 {championships.length > 0 && (
                   <a
                     href="#titles"
-                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400"
+                    className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold text-amber-400"
                   >
                     <Trophy className="h-3 w-3" aria-hidden="true" />
                     {championships.length}
@@ -114,7 +114,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
           <div className="min-w-0">
             <div className="hidden sm:block">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-zinc-200">
                   <span
                     aria-hidden="true"
                     className={cn(
@@ -129,7 +129,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
                   {league.name}
                 </span>
                 <span aria-hidden="true" className="text-zinc-700">/</span>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+                <span className="font-mono text-[12px] uppercase tracking-wider text-zinc-400">
                   {player.gender === "F" ? "Women" : "Men"}
                 </span>
                 {teamClub && (
@@ -140,7 +140,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
                       className="inline-flex items-center gap-1 font-medium text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline"
                     >
                       <span>{teamClub.teamName}</span>
-                      <span aria-hidden="true" className="text-[10px] text-zinc-400">↗</span>
+                      <span aria-hidden="true" className="text-[12px] text-zinc-400">↗</span>
                     </Link>
                   </>
                 )}
@@ -149,7 +149,7 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
                     <span aria-hidden="true" className="text-zinc-700">·</span>
                     <a
                       href="#titles"
-                      className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-amber-400 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
+                      className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold text-amber-400 underline-offset-4 transition-colors hover:text-amber-300 hover:underline"
                     >
                       <Trophy className="h-3 w-3" aria-hidden="true" />
                       {championships.length} {championships.length === 1 ? "title" : "titles"}
@@ -175,10 +175,10 @@ export function ProfileHero({ model }: { model: ProfileModel }) {
                   className="inline-flex items-center gap-1 font-medium text-zinc-300 hover:text-white"
                 >
                   <span>{teamClub.teamName}</span>
-                  <span aria-hidden="true" className="text-[10px]">↗</span>
+                  <span aria-hidden="true" className="text-[12px]">↗</span>
                 </Link>
                 <span aria-hidden="true" className="text-zinc-700">·</span>
-                <span className="font-mono text-[11px] tabular-nums">ID {player.code}</span>
+                <span className="font-mono text-[12px] tabular-nums">ID {player.code}</span>
               </div>
             )}
 
@@ -233,7 +233,7 @@ function HeroStat({
 }) {
   return (
     <div className="border-b border-r border-zinc-800 px-4 py-3.5 even:border-r-0 last:col-span-2 last:border-b-0 last:border-r-0 lg:border-b-0 lg:even:border-r lg:last:col-span-1">
-      <dt className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">{label}</dt>
+      <dt className="text-[12px] font-medium uppercase tracking-wider text-zinc-400">{label}</dt>
       <dd
         className={cn(
           "mt-1 font-mono text-2xl font-semibold leading-none tabular-nums",
@@ -242,7 +242,7 @@ function HeroStat({
       >
         {value}
       </dd>
-      {hint && <dd className="mt-1 font-mono text-[11px] tabular-nums text-zinc-400">{hint}</dd>}
+      {hint && <dd className="mt-1 font-mono text-[12px] tabular-nums text-zinc-400">{hint}</dd>}
     </div>
   );
 }

@@ -32,11 +32,11 @@ export function FixtureGroup({ group, isExpanded, hasMainDrawGroup, date, toggle
           </span>
           <span className="text-muted-foreground">·</span>
           <span className="font-medium text-muted-foreground">{group.roundLabel}</span>
-          <span className="mono text-[11px] text-muted-foreground">
+          <span className="mono text-[12px] text-muted-foreground">
             ({group.rows.length})
           </span>
           {group.isPointsFormat && (
-            <span className="hidden text-[11px] text-muted-foreground sm:inline">
+            <span className="hidden text-[12px] text-muted-foreground sm:inline">
               · {group.circuit === "LPBA" ? "25 pts · 50 min" : "Points"}
             </span>
           )}
@@ -45,7 +45,7 @@ export function FixtureGroup({ group, isExpanded, hasMainDrawGroup, date, toggle
           <button
             type="button"
             onClick={() => toggleGroup(group.key)}
-            className="-my-1.5 inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:-my-1 sm:min-h-[32px] sm:text-[11px]"
+            className="-my-1.5 inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:-my-1 sm:min-h-[32px] sm:text-[12px]"
           >
             <span>
               {isExpanded

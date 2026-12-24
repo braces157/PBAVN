@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowDownUp, Clock, X } from "lucide-react";
+import { ArrowDownUp, X } from "lucide-react";
 import { EmptyState, cn } from "@/components/ui/primitives";
 import { useTimeMode } from "@/lib/prefs";
 import { fixtureLeaguePoints, groupFixturesByMatchday } from "@/lib/team-fixtures";
@@ -34,7 +34,7 @@ export function FixtureBoard({
   emptyTitle?: string;
   emptyDescription?: string;
 }) {
-  const { timeMode, hydrated, toggleTimeMode } = useTimeMode();
+  const { timeMode, hydrated } = useTimeMode();
   const [selectedDay, setSelectedDay] = useState<string>("all");
   const [selectedClub, setSelectedClub] = useState<string>(initialClub);
   const [order, setOrder] = useState<"smart" | "asc" | "desc">("smart");
@@ -153,7 +153,7 @@ export function FixtureBoard({
                     title={`Day ${g.dayNumber} · ${g.dateLabel} (${g.rows.length} matches)`}
                     onClick={() => setSelectedDay(g.key)}
                     className={cn(
-                      "inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors sm:h-7 sm:min-h-0 sm:min-w-0 sm:px-2 sm:py-1 sm:text-[11.5px]",
+                      "inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors sm:h-7 sm:min-h-0 sm:min-w-0 sm:px-2 sm:py-1 sm:text-[12px]",
                       isActive
                         ? "bg-foreground text-background"
                         : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -203,22 +203,12 @@ export function FixtureBoard({
                 type="button"
                 onClick={() => setOrder(isChronoAsc ? "desc" : "asc")}
                 title={isChronoAsc ? "Switch to latest matchday first" : "Switch to Day 1 first"}
-                className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:min-h-0 sm:px-2 sm:text-[11.5px]"
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:min-h-0 sm:px-2 sm:text-[12px]"
               >
                 <ArrowDownUp className="h-3 w-3" aria-hidden="true" />
                 <span>{isChronoAsc ? "Day 1 → " + datedDays.length : "Latest first"}</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={toggleTimeMode}
-              title="Toggle kickoff times between your local timezone and Korea Standard Time (KST)"
-              className="inline-flex min-h-[38px] items-center gap-1 rounded-md border border-border bg-background px-2.5 font-mono text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-7 sm:min-h-0 sm:px-2 sm:text-[11px]"
-            >
-              <Clock className="h-3 w-3" aria-hidden="true" />
-              <span>{hydrated && timeMode === "local" ? "Local" : "KST"}</span>
-            </button>
           </div>
         </div>
 
@@ -232,7 +222,7 @@ export function FixtureBoard({
               />
               <span className="truncate font-semibold text-foreground">{clubSummary.info.name}</span>
               <span className="text-border">·</span>
-              <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
                 <strong className="font-semibold text-foreground">{clubSummary.wins}W–{clubSummary.losses}L</strong>
                 {" · "}
                 {clubSummary.pts} pts
@@ -246,7 +236,7 @@ export function FixtureBoard({
                 href={clearClubHref}
                 scroll={false}
                 onClick={() => setSelectedDay("all")}
-                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-0 sm:text-[11.5px]"
+                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:no-underline sm:min-h-0 sm:text-[12px]"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
                 Clear filter
@@ -258,7 +248,7 @@ export function FixtureBoard({
                   setSelectedClub("");
                   setSelectedDay("all");
                 }}
-                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:text-[11.5px]"
+                className="inline-flex min-h-[38px] items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:min-h-0 sm:text-[12px]"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
                 Clear filter
@@ -288,7 +278,7 @@ export function FixtureBoard({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-secondary/15 px-4 py-2 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-secondary/15 px-4 py-2 text-[12px] text-muted-foreground">
         <span>
           7-set team matches · 4–0/4–1/4–2 = 3–0 pts · 4–3 = 2–1 pts · Click any match for set-by-set bouts
         </span>

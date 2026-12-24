@@ -200,7 +200,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
       >
         <div className="flex flex-col gap-3">
           <TeamLeagueNav active="standings" season={season.시즌코드} round={roundCode} />
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <FilterRow
               label="Season"
               basePath="/teams"
@@ -227,7 +227,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
         {selectedRound ? (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-5 py-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-[12px]">
                 {selectedRound.진행상황 === "진행중" ? (
                   <LiveChip label="In progress" />
                 ) : (
@@ -254,7 +254,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
         ) : (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-xl border border-border bg-card px-5 py-4">
             <div>
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--pba)]">
                 Full Season
               </p>
               <p className="mt-1 text-base font-semibold text-foreground">
@@ -275,10 +275,10 @@ export default async function TeamsPage({ searchParams }: PageProps) {
         {roundWinners.length > 0 && (
           <div className="mb-6 rounded-xl border border-border bg-secondary/35 px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Postseason Qualifiers · Round Winners
               </p>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-[12px] text-muted-foreground">
                 7-set matches · 4–0/1/2 = 3 pts · 4–3 = 2 pts (loser 1 pt)
               </span>
             </div>
@@ -289,7 +289,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                   href={`/teams/${encodeURIComponent(rw.winner.code)}?season=${season.시즌코드}&round=${rw.roundCode}`}
                   className="inline-flex min-h-[38px] items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
                 >
-                  <span className="font-mono text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span className="font-mono text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
                     R{rw.roundNo} ✓
                   </span>
                   <TeamLogo src={rw.winner.logo} name={rw.winner.name} size="xs" />
@@ -342,8 +342,8 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                         </span>
                         <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="xs" />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-medium text-foreground">{player.name}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{player.team}</p>
+                          <p className="truncate text-[14px] font-medium text-foreground">{player.name}</p>
+                          <p className="truncate text-[12px] text-muted-foreground">{player.team}</p>
                         </div>
                         <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-foreground">
                           {player.average.toFixed(3)}
@@ -410,7 +410,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                   >
                     <div className="flex items-start justify-between">
                       <TeamLogo src={team.logo} name={team.name} size="md" />
-                      <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                      <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-foreground">
                         #{team.rank}
                       </span>
                     </div>
@@ -467,7 +467,7 @@ export default async function TeamsPage({ searchParams }: PageProps) {
                       <td className="!text-left">
                         <Link prefetch={false} href={`/players/${player.code}`} className="flex items-center gap-2 hover:underline">
                           <PlayerAvatar path={player.photoPath} src={player.photo} name={player.name} size="xs" />
-                          <span className="truncate text-[13px] font-medium text-foreground">{player.name}</span>
+                          <span className="truncate text-[14px] font-medium text-foreground">{player.name}</span>
                         </Link>
                       </td>
                       <td className="!text-left hidden text-muted-foreground sm:table-cell">{player.team}</td>

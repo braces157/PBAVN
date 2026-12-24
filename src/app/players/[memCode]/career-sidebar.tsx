@@ -19,14 +19,14 @@ export function CareerSidebar({ model }: { model: ProfileModel }) {
         <Panel title="Season standing" meta={seasonTitle}>
           <div className="grid grid-cols-2 divide-x divide-border/60">
             <div className="px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Ranking pts</p>
+              <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Ranking pts</p>
               <p className="mt-1 font-mono text-xl font-semibold leading-none tabular-nums text-foreground">
                 {grouped(seasonRank.랭킹포인트)}
               </p>
               <PlaceTag value={seasonRank.랭킹포인트순위} />
             </div>
             <div className="px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Prize money</p>
+              <p className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Prize money</p>
               <p className="mt-1 font-mono text-xl font-semibold leading-none tabular-nums text-foreground">
                 {wonCompact(seasonRank.상금)}
               </p>
@@ -89,10 +89,10 @@ export function CareerSidebar({ model }: { model: ProfileModel }) {
                   <Trophy className="h-3.5 w-3.5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium leading-snug text-foreground">
+                  <p className="text-[14px] font-medium leading-snug text-foreground">
                     {cleanDisplayText(title.TourTitleEn) || translateKoreanTourTitle(title.TourTitle)}
                   </p>
-                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <p className="mt-0.5 font-mono text-[12px] tabular-nums text-muted-foreground">
                     {title.SeasonTitle}
                   </p>
                 </div>

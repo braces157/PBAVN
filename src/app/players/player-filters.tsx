@@ -18,12 +18,12 @@ export function PlayerFilters({ chips, children }: { chips: string[]; children: 
           <SlidersHorizontal className="size-3.5 text-muted-foreground" aria-hidden="true" />
           Filters &amp; Sort
           {chips.length > 0 && (
-            <span className="rounded-md bg-foreground px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-background">
+            <span className="rounded-md bg-foreground px-1.5 py-0.5 font-mono text-[12px] font-semibold text-background">
               {chips.length}
             </span>
           )}
         </span>
-        <span className="ml-auto truncate text-[11px] text-muted-foreground">{chips.join(" · ")}</span>
+        <span className="ml-auto truncate text-[12px] text-muted-foreground">{chips.join(" · ")}</span>
         <ChevronDown className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
       <div id="player-filters" className={open ? "max-sm:border-t max-sm:border-border max-sm:px-3 max-sm:py-2.5" : "hidden sm:block"}>

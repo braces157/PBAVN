@@ -40,13 +40,13 @@ export default function MatchLoading() {
 
           {/* Sticky SetNav pills */}
           <div className="flex gap-1.5 rounded-xl border border-border bg-card px-3 py-2">
-            {[0, 1, 2, 3, 4].map((idx) => (
-              <div key={idx} className="h-8 w-16 animate-pulse rounded-md bg-secondary" />
+            {[0, 1, 2].map((idx) => (
+              <div key={idx} className="h-12 flex-1 animate-pulse rounded-md bg-secondary" />
             ))}
           </div>
 
           {/* SetPanel cards with chart + inning sheet */}
-          {[0, 1].map((panel) => (
+          {[0].map((panel) => (
             <div key={panel} className="overflow-hidden rounded-xl border border-border bg-card">
               <div className="flex items-center justify-between border-b border-border bg-secondary/40 px-4 py-3">
                 <div className="h-4 w-28 animate-pulse rounded bg-secondary" />

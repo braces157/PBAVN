@@ -1,5 +1,7 @@
 "use client";
 
+import { ballsOf, type Ball } from "@/lib/ball";
+import { BALL_TONES, type BallTone } from "./match/ball-tones";
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import type { MatchSet, SetInnings } from "@/lib/pba/scoreboard-parse";
@@ -23,12 +25,14 @@ type AnalyticsTab = "race" | "stats" | "innings";
 export function LiveArenaAnalytics({
   pstCode,
   playerNames,
+  balls,
   refreshKey,
   freshTick = 0,
   onBreakerDetected,
 }: {
   pstCode: string;
   playerNames: [string, string];
+  balls: Ball[];
   refreshKey: string;
   freshTick?: number;
   onBreakerDetected?: (breaker: number | null, setNo: number) => void;
@@ -114,12 +118,16 @@ export function LiveArenaAnalytics({
         activeDetail.displaySetNo < activeDetail.latestSetNo,
     );
   const setList = activeDetail?.sets ?? [];
+  // Balls are published per set, so follow the set on screen rather than the one in play.
+  const shownSet = setList.find((set) => set.setNo === shownSetNo);
+  const shownBalls = shownSet ? ballsOf(shownSet.players) : balls;
+  const tones = shownBalls.map((ball) => BALL_TONES[ball]);
   const totals = activeDetail?.totals ?? [];
 
   const series: ProgressionSeries[] = [
     {
       name: p1,
-      tone: "text-zinc-900 dark:text-zinc-100",
+      ball: shownBalls[0],
       values: rows.map((r) => r.sides[0]?.total ?? 0),
       runs: rows.map((r) => (r.sides[0]?.onePoint ?? 0) + (r.sides[0]?.twoPoint ?? 0) * 2),
       onePoints: rows.map((r) => r.sides[0]?.onePoint ?? 0),
@@ -127,7 +135,7 @@ export function LiveArenaAnalytics({
     },
     {
       name: p2,
-      tone: "text-red-700 dark:text-red-400",
+      ball: shownBalls[1],
       values: rows.map((r) => r.sides[1]?.total ?? 0),
       runs: rows.map((r) => (r.sides[1]?.onePoint ?? 0) + (r.sides[1]?.twoPoint ?? 0) * 2),
       onePoints: rows.map((r) => r.sides[1]?.onePoint ?? 0),
@@ -192,7 +200,7 @@ export function LiveArenaAnalytics({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSelectedSet(s.setNo)}
-                    className={`mono inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded px-2.5 py-1 text-xs font-medium transition-colors sm:min-h-[28px] sm:min-w-[28px] sm:px-2 sm:py-0.5 sm:text-[11px] ${
+                    className={`mono inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded px-2.5 py-1 text-xs font-medium transition-colors sm:min-h-[28px] sm:min-w-[28px] sm:px-2 sm:py-0.5 sm:text-[12px] ${
                       active
                         ? "bg-foreground text-background"
                         : "bg-background text-muted-foreground hover:text-foreground"
@@ -275,7 +283,7 @@ export function LiveArenaAnalytics({
                 <tr>
                   <th className="!text-left text-zinc-900 dark:text-zinc-100">{p1}</th>
                   <th className="text-center">Match stat</th>
-                  <th className="text-right text-red-700 dark:text-red-400">{p2}</th>
+                  <th className={`text-right ${tones[1].text}`}>{p2}</th>
                 </tr>
               </thead>
               <tbody>
@@ -284,7 +292,7 @@ export function LiveArenaAnalytics({
                     <td
                       className={`mono !text-left ${
                         row.better === "left"
-                          ? "font-semibold text-zinc-900 dark:text-zinc-100"
+                          ? `font-semibold ${tones[0].text}`
                           : "font-medium text-muted-foreground"
                       }`}
                     >
@@ -296,7 +304,7 @@ export function LiveArenaAnalytics({
                     <td
                       className={`mono text-right ${
                         row.better === "right"
-                          ? "font-semibold text-red-700 dark:text-red-400"
+                          ? `font-semibold ${tones[1].text}`
                           : "font-medium text-muted-foreground"
                       }`}
                     >
@@ -316,7 +324,7 @@ export function LiveArenaAnalytics({
             <ProgressionChart key={`${pstCode}:${shownSetNo}`} series={series} target={target} innings={rows.length} />
           </div>
         ) : tab === "stats" ? (
-          <StatCompareBars rows={rows} p1={p1} p2={p2} />
+          <StatCompareBars rows={rows} p1={p1} p2={p2} tones={tones} />
         ) : (
           <div className="overflow-x-auto">
             <table className="stat-table">
@@ -328,7 +336,7 @@ export function LiveArenaAnalytics({
                     </abbr>
                   </th>
                   <th className="text-right text-zinc-900 dark:text-zinc-100">{p1}</th>
-                  <th className="text-right text-red-700 dark:text-red-400">{p2}</th>
+                  <th className={`text-right ${tones[1].text}`}>{p2}</th>
                   <th className="text-left">Highlight</th>
                 </tr>
               </thead>
@@ -373,7 +381,9 @@ function StatCompareBars({
   rows,
   p1,
   p2,
+  tones,
 }: {
+  tones: BallTone[];
   rows: SetInnings["rows"];
   p1: string;
   p2: string;
@@ -418,17 +428,17 @@ function StatCompareBars({
   return (
     <div className="stat-compare-list">
       <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 text-xs font-semibold text-foreground">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-zinc-900 dark:text-zinc-100">
+        <span className={`inline-flex min-w-0 items-center gap-1.5 ${tones[0].text}`}>
           <span
-            className="inline-block size-2.5 shrink-0 rounded-full border border-zinc-600/80 bg-white shadow-xs dark:border-white/40"
+            className={`inline-block size-3 shrink-0 rounded-full ${tones[0].dot}`}
             aria-hidden="true"
           />
           <span className="truncate">{p1}</span>
         </span>
-        <span className="inline-flex min-w-0 items-center justify-end gap-1.5 text-right text-red-700 dark:text-red-400">
+        <span className={`inline-flex min-w-0 items-center justify-end gap-1.5 text-right ${tones[1].text}`}>
           <span className="truncate">{p2}</span>
           <span
-            className="inline-block size-2.5 shrink-0 rounded-full bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500"
+            className={`inline-block size-3 shrink-0 rounded-full ${tones[1].dot}`}
             aria-hidden="true"
           />
         </span>
@@ -440,15 +450,15 @@ function StatCompareBars({
             <div className="sc-nums">
               <strong
                 className={
-                  m.v1 > m.v2 ? "text-zinc-900 dark:text-zinc-100" : "text-muted-foreground"
+                  m.v1 > m.v2 ? tones[0].text : "text-muted-foreground"
                 }
               >
                 {m.fmt(m.v1)}
               </strong>
-              <span className="text-[11.5px] font-semibold text-muted-foreground">{m.label}</span>
+              <span className="text-[12px] font-semibold text-muted-foreground">{m.label}</span>
               <strong
                 className={
-                  m.v2 > m.v1 ? "text-red-700 dark:text-red-400" : "text-muted-foreground"
+                  m.v2 > m.v1 ? tones[1].text : "text-muted-foreground"
                 }
               >
                 {m.fmt(m.v2)}
@@ -457,13 +467,13 @@ function StatCompareBars({
             <div className="sc-bars">
               <div className="sc-track-l">
                 <div
-                  className="h-full bg-zinc-800 transition-[width] duration-300 dark:bg-zinc-100"
+                  className={`h-full transition-[width] duration-300 ${tones[0].bar}`}
                   style={{ width: `${Math.round((m.v1 / total) * 100)}%` }}
                 />
               </div>
               <div className="sc-track-r">
                 <div
-                  className="h-full bg-red-600 transition-[width] duration-300 dark:bg-red-500"
+                  className={`h-full transition-[width] duration-300 ${tones[1].bar}`}
                   style={{ width: `${Math.round((m.v2 / total) * 100)}%` }}
                 />
               </div>

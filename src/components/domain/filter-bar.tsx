@@ -1,6 +1,10 @@
 import { cn } from "@/lib/utils";
 import { DataStatus } from "@/components/site/data-status";
 import { FilterChips } from "./filter-chips";
+import { FilterSelect } from "./filter-select";
+
+/** Long lists read better as a dropdown than as a row of chips. */
+const SELECT_KEYS = new Set(["season", "tour", "nation", "club", "team"]);
 
 export interface FilterOption {
   value: string;
@@ -46,16 +50,20 @@ export function FilterRow({
 
   return (
     <div className={cn("flex w-full min-w-0 flex-col gap-1.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3", className)}>
-      <span className="min-w-[56px] shrink-0 text-xs font-medium text-muted-foreground">
+      <span className="shrink-0 text-xs font-medium text-muted-foreground">
         {label}
       </span>
-      <FilterChips
-        label={label}
-        items={items}
-        active={active}
-        scrollable={scrollable}
-        autoPrefetchAdjacent={paramKey === "metric" || (paramKey === "season" && !basePath.startsWith("/players/"))}
-      />
+      {SELECT_KEYS.has(paramKey) ? (
+        <FilterSelect label={label} items={items} active={active} />
+      ) : (
+        <FilterChips
+          label={label}
+          items={items}
+          active={active}
+          scrollable={scrollable}
+          autoPrefetchAdjacent={paramKey === "metric"}
+        />
+      )}
     </div>
   );
 }

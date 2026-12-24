@@ -59,7 +59,7 @@ export function LiveMatchRefresher({ syncedAt }: { syncedAt: string }) {
   return (
     <div className="inline-flex items-center gap-2">
       <span
-        className="font-mono text-[11px] tabular-nums text-muted-foreground"
+        className="font-mono text-[12px] tabular-nums text-muted-foreground"
         suppressHydrationWarning
       >
         {isPending ? "Syncing…" : statusText}
@@ -70,7 +70,7 @@ export function LiveMatchRefresher({ syncedAt }: { syncedAt: string }) {
         disabled={isPending}
         aria-label="Refresh live match"
         title={isPending ? "Syncing live match…" : "Refresh live match"}
-        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-60"
+        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-2 text-[12px] font-medium text-foreground transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-60"
       >
         <RefreshCw className={`size-3 ${isPending ? "animate-spin" : ""}`} aria-hidden="true" />
         <span className="hidden sm:inline">{isPending ? "Syncing" : "Refresh"}</span>

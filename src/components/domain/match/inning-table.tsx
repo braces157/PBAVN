@@ -1,11 +1,8 @@
+import { ballsOf } from "@/lib/ball";
+import { BALL_TONES } from "./ball-tones";
 import { TurnVideo } from "./shot-vod";
 import { cn } from "@/components/ui/primitives";
 import type { AnalysedSet } from "@/lib/match";
-
-const BALL_DOTS = [
-  "bg-white border border-zinc-600/80 shadow-xs dark:border-white/40",
-  "bg-red-600 ring-1 ring-red-500/30 dark:bg-red-500",
-];
 
 export function InningTable({
   set,
@@ -18,11 +15,8 @@ export function InningTable({
   if (!set.hasTurns || set.sides.length < 2) return null;
 
   const [first, second] = set.sides;
-  // White Ball (P1) vs Red Ball (P2) AA-safe text tones
-  const tone = [
-    "text-zinc-900 dark:text-zinc-100",
-    "text-red-700 dark:text-red-400",
-  ];
+  const balls = ballsOf(set.sides).map((ball) => BALL_TONES[ball]);
+  const tone = balls.map((ball) => ball.text);
 
   const columns = [
     { key: "1P", label: "1P", hiddenOnCompact: true },
@@ -37,13 +31,13 @@ export function InningTable({
   return (
     <div className="relative">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[11.5px]">
+        <table className="w-full border-collapse text-[12px]">
           <caption className="sr-only">
             Turn by turn scoring for set {set.setNo}: {first.name} against {second.name}, one row per
             inning.
           </caption>
           <thead>
-            <tr className="border-b border-border bg-secondary text-[10.5px] font-bold">
+            <tr className="border-b border-border bg-secondary text-[12px] font-bold">
               <th
                 scope="col"
                 className="sticky left-0 z-10 border-r border-border/70 bg-secondary px-2.5 py-1.5 text-left text-muted-foreground"
@@ -54,7 +48,7 @@ export function InningTable({
                 <>
                   <th colSpan={4} scope="colgroup" className={cn("px-2 py-1.5 text-right", tone[0])}>
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[0])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[0].dot)} aria-hidden="true" />
                       <span className="truncate">{first.name}</span>
                     </span>
                   </th>
@@ -64,7 +58,7 @@ export function InningTable({
                     className={cn("border-l border-border px-2 py-1.5 text-right", tone[1])}
                   >
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[1])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[1].dot)} aria-hidden="true" />
                       <span className="truncate">{second.name}</span>
                     </span>
                   </th>
@@ -73,13 +67,13 @@ export function InningTable({
                 <>
                   <th colSpan={2} scope="colgroup" className={cn("px-2 py-1.5 text-right sm:hidden", tone[0])}>
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[0])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[0].dot)} aria-hidden="true" />
                       <span className="truncate">{first.name}</span>
                     </span>
                   </th>
                   <th colSpan={4} scope="colgroup" className={cn("hidden px-2 py-1.5 text-right sm:table-cell", tone[0])}>
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[0])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[0].dot)} aria-hidden="true" />
                       <span className="truncate">{first.name}</span>
                     </span>
                   </th>
@@ -89,7 +83,7 @@ export function InningTable({
                     className={cn("border-l border-border px-2 py-1.5 text-right sm:hidden", tone[1])}
                   >
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[1])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[1].dot)} aria-hidden="true" />
                       <span className="truncate">{second.name}</span>
                     </span>
                   </th>
@@ -99,14 +93,14 @@ export function InningTable({
                     className={cn("hidden border-l border-border px-2 py-1.5 text-right sm:table-cell", tone[1])}
                   >
                     <span className="inline-flex max-w-full items-center justify-end gap-1.5">
-                      <span className={cn("inline-block size-2 shrink-0 rounded-full", BALL_DOTS[1])} aria-hidden="true" />
+                      <span className={cn("inline-block size-2 shrink-0 rounded-full", balls[1].dot)} aria-hidden="true" />
                       <span className="truncate">{second.name}</span>
                     </span>
                   </th>
                 </>
               )}
             </tr>
-            <tr className="bg-secondary/75 text-[10px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            <tr className="bg-secondary/75 text-[12px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
               <th
                 scope="col"
                 className="sticky left-0 z-10 border-r border-border/70 bg-secondary px-2.5 py-2 text-left"
@@ -183,7 +177,7 @@ export function InningTable({
                     className={cn(
                       "px-2 py-1.5 text-right",
                       turn?.twoPoint
-                        ? "font-semibold text-amber-800 dark:text-amber-300"
+                        ? "font-semibold text-sky-800 dark:text-sky-300"
                         : "text-muted-foreground",
                       compactColClass,
                     )}
@@ -202,7 +196,7 @@ export function InningTable({
                           {turn.scored}
                           {!showBreakdown && turn.twoPoint > 0 && (
                             <sup
-                              className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
+                              className="ml-0.5 rounded bg-sky-500/15 px-1 py-px text-[12px] font-bold text-sky-800 sm:hidden dark:text-sky-300"
                               title={`${turn.twoPoint} two-point bank shot${turn.twoPoint > 1 ? "s" : ""}`}
                             >
                               {turn.twoPoint > 1 ? `${turn.twoPoint}×2P` : "2P"}
@@ -235,7 +229,7 @@ export function InningTable({
                     className={cn(
                       "px-2 py-1.5 text-right",
                       other?.twoPoint
-                        ? "font-semibold text-amber-800 dark:text-amber-300"
+                        ? "font-semibold text-sky-800 dark:text-sky-300"
                         : "text-muted-foreground",
                       compactColClass,
                     )}
@@ -255,7 +249,7 @@ export function InningTable({
                           {other.scored}
                           {!showBreakdown && other.twoPoint > 0 && (
                             <sup
-                              className="ml-0.5 rounded bg-amber-500/15 px-1 py-px text-[9px] font-bold text-amber-800 sm:hidden dark:text-amber-300"
+                              className="ml-0.5 rounded bg-sky-500/15 px-1 py-px text-[12px] font-bold text-sky-800 sm:hidden dark:text-sky-300"
                               title={`${other.twoPoint} two-point bank shot${other.twoPoint > 1 ? "s" : ""}`}
                             >
                               {other.twoPoint > 1 ? `${other.twoPoint}×2P` : "2P"}
@@ -280,7 +274,7 @@ export function InningTable({
             })}
           </tbody>
           <tfoot>
-            <tr className="border-t border-border bg-secondary/75 text-[10.5px] font-bold text-foreground">
+            <tr className="border-t border-border bg-secondary/75 text-[12px] font-bold text-foreground">
               <th
                 scope="row"
                 className="sticky left-0 z-10 border-r border-border/70 bg-secondary px-2.5 py-2 text-left text-muted-foreground"
@@ -288,7 +282,7 @@ export function InningTable({
                 Sum
               </th>
               <td className={cn("px-2 py-2 text-right", compactColClass)}>{first.ones}</td>
-              <td className={cn("px-2 py-2 text-right text-amber-800 dark:text-amber-300", compactColClass)}>
+              <td className={cn("px-2 py-2 text-right text-sky-800 dark:text-sky-300", compactColClass)}>
                 {first.twos}
               </td>
               <td className={cn("px-2 py-2 text-right", tone[0])}>{first.points}</td>
@@ -301,7 +295,7 @@ export function InningTable({
               <td className={cn("border-l border-border px-2 py-2 text-right", compactColClass)}>
                 {second.ones}
               </td>
-              <td className={cn("px-2 py-2 text-right text-amber-800 dark:text-amber-300", compactColClass)}>
+              <td className={cn("px-2 py-2 text-right text-sky-800 dark:text-sky-300", compactColClass)}>
                 {second.twos}
               </td>
               <td

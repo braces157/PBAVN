@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Radio } from "lucide-react";
 import type { BracketNode } from "@/lib/bracket-tree";
 import { cn } from "@/components/ui/primitives";
+import { PlayerAvatar } from "@/components/ui/avatar";
+import type { PlayerCard } from "@/lib/pba/player-cards";
 import { KickoffTime } from "@/components/site/kickoff-time";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -51,6 +53,7 @@ export function BracketCard({
   isLive,
   fullWidth = false,
   compact = false,
+  players,
 }: {
   node: BracketNode;
   tourCode: string;
@@ -60,6 +63,7 @@ export function BracketCard({
   isLive: boolean;
   fullWidth?: boolean;
   compact?: boolean;
+  players: Record<string, PlayerCard>;
 }) {
   const hasScorecard = Boolean(node.match?.pstCode);
   const fixtureHref =
@@ -106,7 +110,7 @@ export function BracketCard({
     >
       <div
         className={cn(
-          "flex items-center justify-between gap-2 border-b border-border/50 bg-secondary/40 text-[10px]",
+          "flex items-center justify-between gap-2 border-b border-border/50 bg-secondary/40 text-[12px]",
           compact ? "px-2 py-0.5" : "px-2.5 py-1",
         )}
       >
@@ -123,7 +127,7 @@ export function BracketCard({
           {node.isShootout && (
             <span
               title="Decided by sudden-death shootout (2–2 tie)"
-              className="rounded bg-amber-500/20 px-1 py-0 text-[9px] font-semibold uppercase text-amber-800 dark:text-amber-300"
+              className="rounded bg-amber-500/20 px-1 py-0 text-[12px] font-semibold uppercase text-amber-800 dark:text-amber-300"
             >
               SO
             </span>
@@ -136,7 +140,7 @@ export function BracketCard({
               date={matchDate.isoDate}
               iso={matchDate.iso}
               showDate={matchDate.dateShort ? "short" : false}
-              className="min-w-0 truncate text-[10px] text-muted-foreground"
+              className="min-w-0 truncate text-[12px] text-muted-foreground"
             />
           ) : (
             <time
@@ -155,29 +159,26 @@ export function BracketCard({
       </div>
 
       <div className="divide-y divide-border/40">
-        {node.sides.map((side, idx) => (
+        {node.sides.map((side, idx) => {
+          const player = players[side.memCode || side.name.trim().toLowerCase()];
+          const name = player?.name ?? side.name;
+          return (
           <div
             key={idx}
             className={cn(
               "flex items-center justify-between gap-2",
-              compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-1.5 text-xs",
+              compact ? "px-2 py-1 text-[12px]" : "px-2.5 py-1.5 text-xs",
               side.won && node.decided && "bg-emerald-500/6",
             )}
           >
             <div className="flex min-w-0 items-center gap-1.5">
+              {side.placeholder ? (
+                <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-border" />
+              ) : (
+                !compact && <PlayerAvatar path={player?.photo} name={name} size="xs" className="!h-5 !w-5" />
+              )}
               <span
-                aria-hidden="true"
-                className={cn(
-                  "h-2 w-2 shrink-0 rounded-full",
-                  side.placeholder
-                    ? "bg-border"
-                    : idx === 0
-                      ? "border border-zinc-400 bg-white dark:border-zinc-500"
-                      : "bg-amber-400",
-                )}
-              />
-              <span
-                title={side.name}
+                title={name}
                 className={cn(
                   "truncate leading-tight",
                   side.placeholder
@@ -191,7 +192,7 @@ export function BracketCard({
                           : "font-medium text-foreground",
                 )}
               >
-                {side.name}
+                {name}
               </span>
             </div>
 
@@ -206,18 +207,19 @@ export function BracketCard({
               {side.sets !== null ? (
                 <>
                   {side.sets}
-                  {node.isPointsRound && <span className="ml-0.5 text-[9px] font-normal">p</span>}
+                  {node.isPointsRound && <span className="ml-0.5 text-[12px] font-normal">p</span>}
                 </>
               ) : (
                 "–"
               )}
             </span>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {!compact && (
-        <div className="flex items-center justify-between gap-2 border-t border-border/40 bg-secondary/20 px-2.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 border-t border-border/40 bg-secondary/20 px-2.5 py-0.5 font-mono text-[12px] tabular-nums text-muted-foreground">
           <span className="truncate">
             {node.match
               ? hasScorecard

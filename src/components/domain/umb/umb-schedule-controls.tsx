@@ -60,7 +60,7 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
               </p>
             )}
             {selectedTournament && (
-              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-muted-foreground">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-muted-foreground">
                 {(selectedTournament.cityEn || selectedTournament.countryCode) && (
                   <span className="inline-flex items-center gap-1">
                     <UmbCountryFlag code={selectedTournament.countryCode} />
@@ -82,7 +82,7 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
                   Bracket &amp; stages →
                 </Link>
                 {loadingTournament && (
-                  <span className="inline-flex items-center gap-1 font-mono text-[10.5px] text-[var(--pba)]">
+                  <span className="inline-flex items-center gap-1 font-mono text-[12px] text-[var(--pba)]">
                     <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                     Loading…
                   </span>
@@ -211,7 +211,7 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
             )}
           >
             <span>All</span>
-            <span className="font-mono text-[10.5px]">{matches.length}</span>
+            <span className="font-mono text-[12px]">{matches.length}</span>
           </button>
 
           {PINNED_COUNTRIES.map((code) => {
@@ -234,10 +234,10 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
               >
                 <UmbCountryFlag code={code} />
                 <span>{code}</span>
-                <span className="hidden text-[11px] font-medium sm:inline">
+                <span className="hidden text-[12px] font-medium sm:inline">
                   {federationLabel(code)}
                 </span>
-                <span className="font-mono text-[10.5px]">{count}</span>
+                <span className="font-mono text-[12px]">{count}</span>
               </button>
             );
           })}
@@ -264,8 +264,8 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
                 )}
               >
                 <UmbCountryFlag code={code} />
-                <span className="font-mono text-[11px]">{code}</span>
-                <span className="font-mono text-[10px]">{count}</span>
+                <span className="font-mono text-[12px]">{code}</span>
+                <span className="font-mono text-[12px]">{count}</span>
               </button>
             );
           })}
@@ -291,7 +291,7 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
               )}
             >
               <span>All days</span>
-              <span className="font-mono text-[10.5px]">
+              <span className="font-mono text-[12px]">
                 {countryAndSearchMatches.length}
               </span>
             </button>
@@ -325,13 +325,13 @@ export function ScheduleControls({ schedule }: { schedule: ScheduleViewState }) 
                     />
                   )}
                   <span>{d.header.shortLabel}</span>
-                  <span className="font-mono text-[10.5px]">{d.count}</span>
+                  <span className="font-mono text-[12px]">{d.count}</span>
                 </button>
               );
             })}
           </div>
 
-          <p className="text-[11px] text-muted-foreground" suppressHydrationWarning>
+          <p className="text-[12px] text-muted-foreground" suppressHydrationWarning>
             Day buckets &amp; kickoffs shown in{" "}
             <strong className="font-mono font-semibold text-foreground">{activeTzBadge}</strong>
             {venueTzBadge && selectedTournament?.cityEn

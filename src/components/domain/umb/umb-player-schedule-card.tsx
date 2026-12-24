@@ -77,13 +77,13 @@ export function PlayerScheduleCard({
                 <Link
                   href={`/players/${encodeURIComponent(group.pbaCode)}`}
                   prefetch={false}
-                  className="shrink-0 rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[10px] font-semibold text-[var(--pba)] hover:underline"
+                  className="shrink-0 rounded border border-[var(--pba)]/35 bg-[var(--pba)]/10 px-1.5 py-px font-mono text-[12px] font-semibold text-[var(--pba)] hover:underline"
                 >
                   PBA ↗
                 </Link>
               )}
             </div>
-            <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-[12px] text-muted-foreground">
               {federationLabel(group.iso2)} · {group.matches.length}{" "}
               {group.matches.length === 1 ? "match" : "matches"}
             </p>
@@ -118,7 +118,7 @@ export function PlayerScheduleCard({
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs transition-colors hover:bg-accent/40"
             >
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
                   <UmbKickoffTime
                     kickoffIso={match.kickoffIso}
                     datetime={match.datetime}
@@ -128,7 +128,7 @@ export function PlayerScheduleCard({
                     className="font-semibold text-foreground"
                   />
                   <span>·</span>
-                  <Chip tone="carom" className="px-1.5 py-0 text-[10px]">
+                  <Chip tone="carom" className="px-1.5 py-0 text-[12px]">
                     {stage.label}
                   </Chip>
                   {match.groupName && <span className="font-mono">Grp {match.groupName}</span>}
@@ -169,7 +169,7 @@ export function PlayerScheduleCard({
                   <Link
                     href="/umb/live"
                     prefetch={false}
-                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-red-700 hover:underline dark:text-red-400"
+                    className="inline-flex items-center gap-1 font-mono text-[12px] font-semibold text-red-700 hover:underline dark:text-red-400"
                   >
                     <Radio className="size-3" aria-hidden="true" />
                     Live
@@ -178,7 +178,7 @@ export function PlayerScheduleCard({
                   <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                     <span
                       className={cn(
-                        "rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                        "rounded px-1.5 py-0.5 text-[12px] font-bold uppercase",
                         won
                           ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                           : "bg-secondary text-muted-foreground",
@@ -189,7 +189,7 @@ export function PlayerScheduleCard({
                     <span className="font-semibold text-foreground">
                       {self.score}–{opponent?.score ?? 0}
                     </span>
-                    <span className="hidden text-[10.5px] text-muted-foreground sm:inline">
+                    <span className="hidden text-[12px] text-muted-foreground sm:inline">
                       ({formatAvg(self.average)})
                     </span>
                   </span>

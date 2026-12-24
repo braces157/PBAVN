@@ -13,7 +13,8 @@ import {
 import { getLiveFeed } from "@/lib/pba/live";
 import { getDayBoard } from "@/lib/pba/matches-on-day";
 import { normalizeTeam, leagueByCode, leagueShort } from "@/lib/normalize";
-import { fmtRange, formatPlayerName, formatRoundLabel, kstDay, shiftIsoDay, wonCompact } from "@/lib/format";
+import { daysUntil, fmtRange, formatPlayerName, formatRoundLabel, kstDay, shiftIsoDay, wonCompact } from "@/lib/format";
+import { knownVenue } from "@/lib/venue";
 import { LiveArena, type LiveArenaUpcomingItem } from "@/components/domain/live-arena";
 import { StandingsTable } from "@/components/domain/standings-table";
 import { KickoffTime } from "@/components/site/kickoff-time";
@@ -106,8 +107,19 @@ export default async function LivePage() {
   const currentEvent =
     (liveCircuit ? snapshot.live.find((e) => e.league === liveCircuit) : null) ??
     snapshot.current;
-  const showSidebarCurrentEvent =
-    Boolean(currentEvent) && !snapshot.live.some((e) => e.id === currentEvent?.id);
+  const eventIsLive = snapshot.live.some((e) => e.id === currentEvent?.id);
+  const showSidebarEvent = Boolean(currentEvent) && !eventIsLive;
+  const nextEvent = snapshot.live.length === 0 ? snapshot.next : null;
+  const daysToNext = nextEvent ? daysUntil(nextEvent.start) : null;
+  const startsLabel =
+    daysToNext === null || daysToNext < 0
+      ? null
+      : daysToNext === 0
+        ? "starts today"
+        : daysToNext === 1
+          ? "starts tomorrow"
+          : `starts in ${daysToNext} days`;
+  const sidebarEventHeading = nextEvent ? "Next Event" : "Latest Event";
   const tomorrow = shiftIsoDay(today, 1);
 
   return (
@@ -116,7 +128,8 @@ export default async function LivePage() {
         initial={feed}
         upcoming={upcomingQueue}
         completedTodayCount={completedTodayCount}
-        eventTitle={currentEvent?.title ?? `PBA ${seasonLabel(season)} Tour`}
+        eventTitle={eventIsLive && currentEvent ? currentEvent.title : `PBA ${seasonLabel(season)} Tour`}
+        nextEventLabel={nextEvent ? [nextEvent.title, startsLabel].filter(Boolean).join(" · ") : null}
         broadcastLabel="Broadcast: SBS Sports, Billiards TV, PBA YouTube"
       />
 
@@ -171,7 +184,7 @@ export default async function LivePage() {
                               "TBA"
                             )}
                           </span>
-                          <span className="truncate text-[11px] text-muted-foreground">
+                          <span className="truncate text-[12px] text-muted-foreground">
                             {formatRoundLabel(match.round)}
                           </span>
                         </div>
@@ -179,7 +192,7 @@ export default async function LivePage() {
                         <div className="duel-spine min-w-0 flex-1">
                           <span
                             title={homeLabel}
-                            className={`truncate text-right text-[13px] ${
+                            className={`truncate text-right text-[14px] ${
                               isFinal && match.homeWon
                                 ? "font-semibold text-foreground"
                                 : isFinal && match.awayWon
@@ -201,7 +214,7 @@ export default async function LivePage() {
                                       ? "Points format (first to 25 pts or 50-min time limit)"
                                       : undefined
                                   }
-                                  className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[13px] font-semibold ${
+                                  className={`inline-flex min-w-[56px] items-center justify-center gap-1.5 rounded px-2 py-0.5 text-[14px] font-semibold ${
                                     isLive
                                       ? "bg-red-600/15 text-red-700 dark:bg-red-500/20 dark:text-red-400"
                                       : "bg-secondary/80 text-foreground"
@@ -228,7 +241,7 @@ export default async function LivePage() {
                                   </span>
                                 </span>
                                 {isFinal && match.isPointsFormat && (
-                                  <span className="text-[9.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                                  <span className="text-[12px] font-medium uppercase tracking-wider text-muted-foreground">
                                     pts
                                   </span>
                                 )}
@@ -238,7 +251,7 @@ export default async function LivePage() {
 
                           <span
                             title={awayLabel}
-                            className={`truncate text-left text-[13px] ${
+                            className={`truncate text-left text-[14px] ${
                               isFinal && match.awayWon
                                 ? "font-semibold text-foreground"
                                 : isFinal && match.homeWon
@@ -251,7 +264,7 @@ export default async function LivePage() {
                         </div>
 
                         {match.event && (
-                          <Badge variant="outline" className="hidden shrink-0 text-[10px] sm:inline-flex">
+                          <Badge variant="outline" className="hidden shrink-0 text-[12px] sm:inline-flex">
                             {leagueShort(match.event.league)}
                           </Badge>
                         )}
@@ -307,7 +320,7 @@ export default async function LivePage() {
                         href={`/schedule/${event.id}`}
                         className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-accent/50"
                       >
-                        <Badge variant="secondary" className="shrink-0 text-[11px] text-[var(--pba)]">
+                        <Badge variant="secondary" className="shrink-0 text-[12px] text-[var(--pba)]">
                           Active
                         </Badge>
                         <span className="min-w-0 flex-1">
@@ -315,10 +328,10 @@ export default async function LivePage() {
                             {event.title}
                           </span>
                           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                            {fmtRange(event.start, event.end)} · {event.venue}
+                            {[fmtRange(event.start, event.end), knownVenue(event.venue)].filter(Boolean).join(" · ")}
                           </span>
                         </span>
-                        <Badge variant="outline" className="shrink-0 text-[10px]">
+                        <Badge variant="outline" className="shrink-0 text-[12px]">
                           {leagueShort(event.league)}
                         </Badge>
                       </Link>
@@ -387,10 +400,10 @@ export default async function LivePage() {
           </div>
 
           <aside className="min-w-0 space-y-5">
-            {showSidebarCurrentEvent && currentEvent && (
-              <Card className="overflow-hidden" aria-label="Current event">
+            {showSidebarEvent && currentEvent && (
+              <Card className="overflow-hidden" aria-label={sidebarEventHeading}>
                 <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                  <h2 className="text-sm font-semibold text-foreground">Current Event</h2>
+                  <h2 className="text-sm font-semibold text-foreground">{sidebarEventHeading}</h2>
                   <Link
                     href={`/schedule/${currentEvent.id}`}
                     className="text-xs font-medium text-[var(--pba)] hover:underline"
@@ -404,9 +417,12 @@ export default async function LivePage() {
                   </p>
                   <p className="mono mt-1 text-xs text-muted-foreground">
                     {fmtRange(currentEvent.start, currentEvent.end)}
+                    {nextEvent && startsLabel ? ` · ${startsLabel}` : ""}
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">{currentEvent.venue}</p>
-                  <Badge variant="outline" className="mt-3 text-[11px] text-[var(--pba)]">
+                  {knownVenue(currentEvent.venue) && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{currentEvent.venue}</p>
+                  )}
+                  <Badge variant="outline" className="mt-3 text-[12px] text-[var(--pba)]">
                     {leagueByCode(currentEvent.league).name}
                   </Badge>
                 </div>

@@ -30,7 +30,7 @@ export function BroadcastStrip({ table, stream, fallbackLiveId, fallbackBroadNo 
                   : `SOOP Channel · ${effectiveLiveId}`)}
             </span>
             {viewers > 0 && (
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-zinc-400">
+              <span className="inline-flex items-center gap-1 font-mono text-[12px] tabular-nums text-zinc-400">
                 <Eye className="size-3" aria-hidden="true" />
                 {grouped(viewers)}
               </span>

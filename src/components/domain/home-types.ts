@@ -1,3 +1,5 @@
+import type { Ball } from "@/lib/ball";
+
 export type HomeCircuit = "PBA" | "LPBA" | "TEAM" | "DREAM";
 
 export interface HomeLiveSide {
@@ -12,6 +14,7 @@ export interface HomeLiveSide {
   average: number | null;
   highRun: number | null;
   currentRun?: number | null;
+  ball?: Ball;
 }
 
 export interface HomeLiveCard {

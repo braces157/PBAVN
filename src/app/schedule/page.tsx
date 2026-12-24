@@ -1,4 +1,5 @@
 import { shortPrize } from "@/app/_lib/prize";
+import { knownVenue } from "@/lib/venue";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,9 +21,9 @@ import { fmtRange, grouped, isoDay, kstDay, parseIsoDay, relativeDay, shiftIsoDa
 import { ArrowRight } from "lucide-react";
 import { DateRail } from "@/components/domain/date-rail";
 import { FilterRow, PageHeader } from "@/components/domain/filter-bar";
+import { SectionNav } from "@/components/domain/section-nav";
 import { Panel, EmptyState, LiveChip, cn } from "@/components/ui/primitives";
 import { TodayMatches, type TodayMatchesBoard } from "@/components/domain/today-matches";
-import { TimeModeToggle } from "@/components/site/kickoff-time";
 import { flagClass } from "@/lib/flag";
 import { getDayBoard, type DayBoard, type MatchState } from "@/lib/pba/matches-on-day";
 import { getUmbTournaments } from "@/lib/umb/service";
@@ -144,7 +145,8 @@ export default async function SchedulePage({ searchParams }: PageProps) {
         title={`${seasonCode}–${Number(seasonCode) + 1} Tour Schedule`}
         description={`${scoped.length} events${league ? ` on ${leagueByCode(league).name}` : " across all circuits"} · ${liveNow.length > 0 ? `${liveNow.length} live now` : "none live"}`}
       >
-        <div className="flex flex-col gap-2">
+        <SectionNav group="events" active="/schedule" />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <FilterRow
             label="Season"
             basePath="/schedule"
@@ -363,8 +365,8 @@ export default async function SchedulePage({ searchParams }: PageProps) {
                       className="flex min-h-[40px] items-center justify-between gap-2 px-4 py-2.5 transition-colors hover:bg-accent/50 hover:no-underline sm:min-h-0"
                     >
                       <span className="min-w-0">
-                        <span className="block text-[13px] font-medium text-foreground">{item.label}</span>
-                        <span className="block text-[11px] text-muted-foreground">{item.note}</span>
+                        <span className="block text-[14px] font-medium text-foreground">{item.label}</span>
+                        <span className="block text-[12px] text-muted-foreground">{item.note}</span>
                       </span>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                     </Link>
@@ -409,11 +411,11 @@ function ActiveUmbBanner({ tournaments }: { tournaments: UmbTournament[] }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <LiveChip label="Live UMB" />
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="font-mono text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">
             UMB World Tour
           </span>
           {tournaments.length > 1 && (
-            <span className="mono text-[11px] text-muted-foreground">
+            <span className="mono text-[12px] text-muted-foreground">
               +{tournaments.length - 1} more
             </span>
           )}
@@ -520,7 +522,7 @@ function toClientBoard(board: DayBoard): TodayMatchesBoard {
 async function DayMatchesPanel({ day, events }: { day: string; events: CalendarEvent[] }) {
   const board = await getDayBoard(day, events);
   return (
-    <Panel title="Matches on this day" meta={summarizeBoard(board)} action={<TimeModeToggle compact />}>
+    <Panel title="Matches on this day" meta={summarizeBoard(board)}>
       <TodayMatches board={toClientBoard(board)} />
       {board.partial && (
         <p className="border-t border-border bg-amber-500/10 px-3.5 py-2 text-xs text-amber-800 dark:text-amber-300">
@@ -534,6 +536,7 @@ async function DayMatchesPanel({ day, events }: { day: string; events: CalendarE
 function EventRow({ event, live = false }: { event: CalendarEvent; live?: boolean }) {
   const start = event.start;
   const running = live || event.status === "live";
+  const prize = shortPrize(event.prizePool);
   const gutterTop = running
     ? "Live"
     : start
@@ -549,13 +552,13 @@ function EventRow({ event, live = false }: { event: CalendarEvent; live?: boolea
       <span className="flex w-12 shrink-0 flex-col items-start gap-0.5">
         <span
           className={cn(
-            "font-mono text-[10.5px] font-semibold uppercase tabular-nums",
+            "font-mono text-[12px] font-semibold uppercase tabular-nums",
             running ? "text-red-700 dark:text-red-400" : "text-muted-foreground",
           )}
         >
           {gutterTop}
         </span>
-        <span className={cn("font-mono text-[10px] font-semibold uppercase tracking-wide", circuitTone(event.league).text)}>
+        <span className={cn("font-mono text-[12px] font-semibold uppercase tracking-wide", circuitTone(event.league).text)}>
           {leagueShort(event.league)}
         </span>
       </span>
@@ -563,26 +566,32 @@ function EventRow({ event, live = false }: { event: CalendarEvent; live?: boolea
         <span className="flex flex-wrap items-center gap-1.5">
           <span
             className={cn(
-              "inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-[1px] font-mono text-[10px] font-bold uppercase tracking-wide",
+              "inline-flex shrink-0 items-center rounded-[4px] border px-1.5 py-[1px] font-mono text-[12px] font-bold uppercase tracking-wide",
               circuitTone(event.league).badge,
             )}
           >
             {leagueShort(event.league)}
           </span>
-          <span className="line-clamp-2 min-w-0 break-words text-[13.5px] font-medium leading-snug text-foreground">
+          <span className="line-clamp-2 min-w-0 break-words text-[14px] font-medium leading-snug text-foreground">
             {event.title}
           </span>
         </span>
         <span className="mt-1 block truncate text-xs text-muted-foreground">
           {fmtRange(event.start, event.end)}
-          <span className="mx-1.5 text-border">·</span>
-          {event.venue}
+          {knownVenue(event.venue) && (
+            <>
+              <span className="mx-1.5 text-border">·</span>
+              {event.venue}
+            </>
+          )}
         </span>
       </span>
-      <span className="hidden shrink-0 text-right sm:block">
-        <span className="block text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Prize</span>
-        <span className="block font-mono text-xs font-medium tabular-nums text-foreground">{shortPrize(event.prizePool)}</span>
-      </span>
+      {prize && prize !== "—" && (
+        <span className="hidden shrink-0 text-right sm:block">
+          <span className="block text-[12px] font-medium uppercase tracking-wider text-muted-foreground">Prize</span>
+          <span className="block font-mono text-xs font-medium tabular-nums text-foreground">{prize}</span>
+        </span>
+      )}
       {running ? <LiveChip /> : null}
     </Link>
   );
@@ -607,7 +616,7 @@ function SeasonList({ events }: { events: CalendarEvent[] }) {
     <div>
       {months.map((month) => (
         <div key={month.key}>
-          <p className="border-y border-border/60 bg-secondary/50 px-4 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground first:border-t-0">
+          <p className="border-y border-border/60 bg-secondary/50 px-4 py-1.5 text-[12px] font-medium uppercase tracking-wider text-muted-foreground first:border-t-0">
             {month.label}
           </p>
           <ul className="divide-y divide-border/60">

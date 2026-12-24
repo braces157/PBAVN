@@ -15,7 +15,7 @@ export function DateRail({
   if (!days.length) return null;
   return (
     <nav aria-label="Dates" className="min-w-0 lg:sticky lg:top-20 lg:self-start lg:overflow-hidden lg:rounded-xl lg:border lg:border-border lg:bg-card">
-      <p className="hidden border-b border-border px-3 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground lg:block">
+      <p className="hidden border-b border-border px-3 py-2 text-[12px] font-medium uppercase tracking-wider text-muted-foreground lg:block">
         Dates
       </p>
       <div className="rail-scroll flex gap-1.5 overflow-x-auto pb-1.5 lg:block lg:max-h-[calc(100vh-200px)] lg:overflow-x-hidden lg:pb-0" data-rail-scroll="schedule-rail">
@@ -23,7 +23,7 @@ export function DateRail({
         {weeks.map((week, i) => (
           <div key={week.key} className="contents lg:block lg:border-b lg:border-border/60 lg:last:border-b-0">
             {week.monthKey !== weeks[i - 1]?.monthKey && (
-              <p className="hidden px-2.5 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground lg:block">
+              <p className="hidden px-2.5 pb-0.5 pt-2 text-[12px] font-medium uppercase tracking-wider text-muted-foreground lg:block">
                 {week.label}
               </p>
             )}

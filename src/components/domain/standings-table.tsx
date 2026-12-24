@@ -139,7 +139,7 @@ export function StandingsTable({
         </tbody>
       </table>
       {!compact && visible.length > 0 && (
-        <p className="border-t border-border/60 bg-secondary/20 px-4 py-2 text-[11px] text-muted-foreground">
+        <p className="border-t border-border/60 bg-secondary/20 px-4 py-2 text-[12px] text-muted-foreground">
           {mode === "overall"
             ? "Cumulative season table · Round winners clinch Postseason; duplicate winners open Wild Cards by overall rank · Tiebreakers: Set ratio → Point ratio."
             : mode === "postseason"

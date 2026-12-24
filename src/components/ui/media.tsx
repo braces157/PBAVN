@@ -47,7 +47,7 @@ export function InitialsPlate({
 }
 
 const CREST_SIZES = {
-  sm: "h-9 w-9 text-[10px]",
+  sm: "h-9 w-9 text-[12px]",
   md: "h-11 w-11 text-xs",
   lg: "h-12 w-12 text-sm",
 } as const;
@@ -151,7 +151,7 @@ export function NationPlate({ code, dark = false }: { code: string; dark?: boole
     <span
       title={full ?? trimmed}
       className={cn(
-        "tnum inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.03em]",
+        "tnum inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-[0.03em]",
         dark
           ? "border-zinc-700 bg-zinc-900 text-zinc-200"
           : "border-border bg-secondary text-foreground",

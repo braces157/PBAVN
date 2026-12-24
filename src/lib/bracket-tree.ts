@@ -152,7 +152,8 @@ function expectedMatchNo(drawSize: number, bracketSize: number, slot: number, le
   return drawSize - bracketSize + slot + 1;
 }
 
-function inferDrawSize(matches: BracketMatch[], league?: string, entrants?: number | null): number {
+/** Main-draw size; qualifying rounds larger than this are not part of the knockout. */
+export function inferDrawSize(matches: BracketMatch[], league?: string, entrants?: number | null): number {
   const maxBracket = matches.reduce((max, m) => Math.max(max, m.bracketSize), 0);
   if (maxBracket >= 128) return 128;
   if (maxBracket >= 64) return 64;

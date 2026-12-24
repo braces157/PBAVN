@@ -4,6 +4,12 @@ import { scalar, readQuery } from "../src/app/_lib/query.ts";
 import { resolvePlayerSort } from "../src/app/teams/players/player-sort.ts";
 import { groupHistory, summarizeHistoryRecord } from "../src/app/players/[memCode]/matches/history-model.ts";
 import { liveCircuit, teamFixtureClock } from "../src/app/_home/home-format.ts";
+import { knownVenue } from "../src/lib/venue.ts";
+import { matchHighlights, shortMatchDate } from "../src/lib/match-highlights.ts";
+import { ballsOf, hasPublishedBalls, matchBalls } from "../src/lib/ball.ts";
+import { parseSets } from "../src/lib/pba/scoreboard-parse.ts";
+import { publicPathname } from "../src/components/site/nav-path.ts";
+import { anchorDays } from "../src/components/domain/home-fixture-model.ts";
 import { resolveTeamSeason, resolveTeamSelection, seasonOptions, roundOptions } from "../src/app/_lib/team-selection.ts";
 import { shortPrize, compactPrize } from "../src/app/_lib/prize.ts";
 
@@ -153,4 +159,76 @@ test("undecided finals stay labeled Final and undecided 2-2 ties are not shootou
   assert.equal(grouped.groups[0].stage.label, "Final");
   assert.equal(grouped.groups[0].stage.isChampion, false);
   assert.deepEqual(grouped.groups[0].matches, [decidedShootout]);
+});
+
+test("menu paths ignore the prerender destination of rewritten routes", () => {
+  assert.equal(publicPathname("/index"), "/");
+  assert.equal(publicPathname("/schedule/overview"), "/schedule");
+  assert.equal(publicPathname("/tournaments/overview"), "/tournaments");
+  assert.equal(publicPathname("/rankings/overview/PBA1-point"), "/rankings");
+  assert.equal(publicPathname("/schedule/tour123/overview"), "/schedule/tour123");
+  assert.equal(publicPathname("/players/M0017160"), "/players/M0017160");
+});
+
+test("cached home days are relabeled against the current day", () => {
+  const slice = (key, iso, rows) => ({ key, iso, rows, label: key, shortLabel: key, partial: false });
+  const days = [
+    slice("yesterday", "2026-12-22", ["a"]),
+    slice("today", "2026-12-23", ["b"]),
+    slice("tomorrow", "2026-12-24", ["c"]),
+  ];
+  assert.equal(anchorDays(days, "2026-12-23"), days);
+  const next = anchorDays(days, "2026-12-24");
+  assert.deepEqual(next.map((d) => [d.key, d.iso, d.rows, d.partial]), [
+    ["yesterday", "2026-12-23", ["b"], false],
+    ["today", "2026-12-24", ["c"], false],
+    ["tomorrow", "2026-12-25", [], true],
+  ]);
+  assert.equal(next[0].label, "Yesterday · 23 Dec");
+});
+
+test("placeholder venues are treated as unknown", () => {
+  for (const value of [null, "", " ", "—", "Venue to be announced"]) assert.equal(knownVenue(value), null);
+  assert.equal(knownVenue(" Goyang Kintex PBA Stadium "), "Goyang Kintex PBA Stadium");
+});
+
+test("match highlights name the best run, closest set and quickest set", () => {
+  const side = (index, name, points, runs) => ({
+    index, name, points, highRun: Math.max(...runs),
+    turns: runs.map((scored, i) => ({ inning: i + 1, scored })),
+  });
+  const set = (setNo, a, b, winner, gameType = "GP15") => ({
+    setNo, gameType, winner, innings: Math.max(a.turns.length, b.turns.length), sides: [a, b],
+  });
+  const sets = [
+    set(1, side(0, "A", 15, [5, 4, 6]), side(1, "B", 2, [2, 0, 0]), 0),
+    set(2, side(0, "A", 13, [0, 13]), side(1, "B", 15, [15, 0]), 1),
+    set(3, side(0, "A", 1, [1]), side(1, "B", 0, [0]), 0, "GP99"),
+  ];
+  assert.deepEqual(matchHighlights(sets).map(({ value, setNo }) => [value, setNo]), [
+    ["15 points", 2], ["13–15", 2], ["2 innings", 2],
+  ]);
+  assert.deepEqual(matchHighlights([]), []);
+  assert.equal(shortMatchDate("12-09"), "9 Dec");
+  assert.equal(shortMatchDate("n/a"), "n/a");
+  assert.equal(shortMatchDate(null), null);
+});
+
+test("cue balls come from the set sheet and an impossible pair is not trusted", () => {
+  const row = (name, ball) => `<li><span class="t_name">${name}</span><span class="t_set">15P / 9</span><span class="t_ball"><img src="/mob/images/ico_${ball}.png" class="ball" /></span></li>`;
+  const [set] = parseSets(`<div class="set_box"><ul>${row("A", "yellow")}${row("B", "white")}</ul></div>`);
+  assert.deepEqual(set.players.map((p) => p.ball), ["yellow", "white"]);
+  assert.deepEqual(ballsOf(set.players), ["yellow", "white"]);
+
+  const same = [{ ball: "yellow" }, { ball: "yellow" }];
+  assert.equal(hasPublishedBalls(same), false);
+  assert.deepEqual(ballsOf(same), ["white", "yellow"]);
+  // A live set can arrive with one side; both seats still need a colour.
+  assert.deepEqual(ballsOf(set.players.slice(0, 1)), ["white", "yellow"]);
+
+  const a = { sides: [{ ball: "yellow" }, { ball: "white" }] };
+  const b = { sides: [{ ball: "white" }, { ball: "yellow" }] };
+  assert.deepEqual(matchBalls([{ sides: same }, a]), { balls: ["yellow", "white"], published: true });
+  assert.equal(matchBalls([a, b]).published, false);
+  assert.deepEqual(matchBalls([]), { balls: ["white", "yellow"], published: false });
 });

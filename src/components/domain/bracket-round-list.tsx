@@ -1,4 +1,5 @@
 import { roundFormatHint, shortRoundLabel, type BracketTreeData } from "@/lib/bracket-tree";
+import type { PlayerCard } from "@/lib/pba/player-cards";
 import { BracketCard } from "./bracket-card";
 import { visibleRounds, type ListRound } from "./bracket-view-model";
 
@@ -10,6 +11,7 @@ export function RoundListPanel({
   eventSeq,
   tracedNodes,
   liveSet,
+  players,
 }: {
   tree: BracketTreeData;
   roundSize: ListRound;
@@ -18,6 +20,7 @@ export function RoundListPanel({
   eventSeq: string;
   tracedNodes: Set<string>;
   liveSet: Set<string>;
+  players: Record<string, PlayerCard>;
 }) {
   const sizes = visibleRounds(tree, roundSize);
 
@@ -71,6 +74,7 @@ export function RoundListPanel({
                     node={node}
                     tourCode={tourCode}
                     eventSeq={eventSeq}
+                    players={players}
                     highlighted={tracedNodes.has(node.id)}
                     dimmed={tracedNodes.size > 0 && !tracedNodes.has(node.id)}
                     isLive={Boolean(

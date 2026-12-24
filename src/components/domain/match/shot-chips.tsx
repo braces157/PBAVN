@@ -12,7 +12,7 @@ export function ShotChips({
 }) {
   if (detail.run <= 0) {
     return (
-      <span className="mono text-[10px] text-muted-foreground/80">
+      <span className="mono text-[12px] text-muted-foreground/80">
         No score
       </span>
     );
@@ -21,7 +21,7 @@ export function ShotChips({
   const totalShots = detail.shots.length;
   if (totalShots === 0) {
     return (
-      <span className="mono text-[10px] font-medium text-muted-foreground">
+      <span className="mono text-[12px] font-medium text-muted-foreground">
         +{detail.run} pts
       </span>
     );
@@ -37,8 +37,8 @@ export function ShotChips({
           <span
             key={i}
             className={cn(
-              "mono inline-flex items-center justify-center rounded border border-amber-500/45 bg-amber-500/15 font-bold leading-none text-amber-800 dark:text-amber-300",
-              compact ? "px-1 py-0.5 text-[9.5px]" : "px-1.5 py-0.5 text-[10px]",
+              "mono inline-flex items-center justify-center rounded border border-sky-500/45 bg-sky-500/15 font-bold leading-none text-sky-800 dark:text-sky-300",
+              compact ? "px-1 py-0.5 text-[12px]" : "px-1.5 py-0.5 text-[12px]",
             )}
           >
             2P
@@ -48,7 +48,7 @@ export function ShotChips({
             key={i}
             className={cn(
               "mono inline-flex items-center justify-center rounded border border-border bg-secondary/80 font-semibold leading-none text-foreground/90",
-              compact ? "px-1 py-0.5 text-[9.5px]" : "px-1.5 py-0.5 text-[10px]",
+              compact ? "px-1 py-0.5 text-[12px]" : "px-1.5 py-0.5 text-[12px]",
             )}
           >
             1P
@@ -56,11 +56,11 @@ export function ShotChips({
         ),
       )}
       {overflow > 0 && (
-        <span className="mono text-[10px] font-medium text-muted-foreground">
+        <span className="mono text-[12px] font-medium text-muted-foreground">
           +{overflow}
         </span>
       )}
-      <span className="mono ml-0.5 text-[10px] text-muted-foreground">
+      <span className="mono ml-0.5 text-[12px] text-muted-foreground">
         {totalShots === 1 ? "1 shot" : `${totalShots} shots`}
       </span>
     </div>

@@ -76,7 +76,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                 <span className="absolute left-2.5 top-2.5 inline-flex rounded-md bg-card/95 shadow-xs backdrop-blur-xs">
                   <span
                     className={cn(
-                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wider",
                       circuitTone(tag.label).badge,
                     )}
                   >
@@ -271,7 +271,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                 <span className="absolute left-2.5 top-2.5 inline-flex rounded-md bg-card/95 shadow-xs backdrop-blur-xs">
                   <span
                     className={cn(
-                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider",
+                      "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[12px] font-semibold uppercase tracking-wider",
                       circuitTone(tag.label).badge,
                     )}
                   >
@@ -283,7 +283,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                 <p className="line-clamp-2 text-sm font-semibold leading-snug text-foreground group-hover:underline">
                   {headline}
                 </p>
-                <p className="font-mono text-[11px] tabular-nums text-muted-foreground">{gallery.dateLabel}</p>
+                <p className="font-mono text-[12px] tabular-nums text-muted-foreground">{gallery.dateLabel}</p>
               </div>
             </button>
           );

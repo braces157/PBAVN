@@ -5,7 +5,7 @@ import { ArrowRight, Radio } from "lucide-react";
 export function LiveBlock({ match }: { match: LiveMatch }) {
   return (
     <div className="bg-card px-4 py-3.5">
-      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-red-700 dark:text-red-400">
+      <p className="flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-wider text-red-700 dark:text-red-400">
         <Radio className="h-3.5 w-3.5" aria-hidden="true" />
         On table now
       </p>

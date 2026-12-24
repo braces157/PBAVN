@@ -1,5 +1,5 @@
+import { BALL_TONES } from "./ball-tones";
 import { cn } from "@/components/ui/primitives";
-import { SERIES_VISUALS } from "./progression-legend";
 import { ShotChips } from "./shot-chips";
 import type { InningInspection } from "./use-inning-inspection";
 import { WIDTH, type ProgressionModel } from "./progression-model";
@@ -24,30 +24,30 @@ export function ProgressionTooltip({ model, inspection }: {
       }
     >
       <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-border/70 pb-1">
-        <span className="mono text-[11px] font-bold text-foreground">
+        <span className="mono text-[12px] font-bold text-foreground">
           Inning {inspected}
         </span>
-        <span className="mono text-[10px] text-muted-foreground">
+        <span className="mono text-[12px] text-muted-foreground">
           {inspected} / {totalInnings}
         </span>
       </div>
       <div className="space-y-2">
         {series.map((line, index) => {
-          const visual = SERIES_VISUALS[index] ?? SERIES_VISUALS[0];
+          const visual = BALL_TONES[line.ball];
           const detail = inspectedDetails[index];
           return (
             <div key={`tip-${line.name}-${index}`} className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center justify-between gap-2 text-[12px]">
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <span
-                    className={cn("inline-block size-2 shrink-0 rounded-full", visual.ballDot)}
+                    className={cn("inline-block size-2 shrink-0 rounded-full", visual.dot)}
                   />
-                  <span className={cn("truncate font-semibold", line.tone ?? visual.text)}>
+                  <span className={cn("truncate font-semibold", visual.text)}>
                     {line.name}
                   </span>
                 </span>
                 <span className="mono inline-flex shrink-0 items-center gap-1.5 tabular-nums">
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[12px] text-muted-foreground">
                     {detail.prev}→{detail.val}
                   </span>
                   <span
