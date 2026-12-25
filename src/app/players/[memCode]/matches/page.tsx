@@ -9,7 +9,8 @@ import {
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
+import { matchContextHref } from "@/lib/match-href";
 import { notFound } from "next/navigation";
 import { trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
@@ -173,7 +174,7 @@ async function HistorySection({
                     const own = m.sides.find((s) => s.memCode === memCode);
                     const opp = m.sides.find((s) => s.memCode !== memCode);
                     const won = Boolean(own?.won);
-                    const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
+                    const href = matchContextHref(m.pstCode, { tour: m.tourCode, round: m.round });
                     return (
                       <Link
                         prefetch={false}
@@ -292,7 +293,7 @@ async function HistorySection({
                         const own = match.sides.find((side) => side.memCode === memCode);
                         const opponent = match.sides.find((side) => side.memCode !== memCode);
                         if (!own) return null;
-                        const href = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
+                        const href = matchContextHref(match.pstCode, { tour: match.tourCode, round: match.round });
                         const outcome = playerResult(match, memCode);
                         const isShootout = isShootoutMatch(match, memCode);
 

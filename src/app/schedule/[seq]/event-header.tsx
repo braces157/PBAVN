@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { CalendarEvent } from "@/lib/pba/calendar";
 import { leagueByCode, type EventStatus } from "@/lib/normalize";
 import { circuitTone } from "@/lib/circuit-tone";

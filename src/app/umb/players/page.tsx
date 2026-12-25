@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { getUmbPlayers } from "@/lib/umb/service";
+import { compactPlayers } from "./players-data";
 import { grouped } from "@/lib/format";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { Chip } from "@/components/ui/primitives";
 import { UmbDegradedBanner, UmbSubnav } from "@/components/domain/umb/umb-subnav";
+import { UmbPlayersDirectory } from "@/components/domain/umb/umb-players-directory";
 import {
-  UmbPlayersDirectory,
-  type UmbPlayerDirectoryTuple,
-} from "@/components/domain/umb/umb-players-directory";
-import { packUmbPhotoUrl } from "@/components/domain/umb/umb-format";
+  DEFAULT_FILTERS,
+  decodeDirectoryPlayer,
+  directoryOptions,
+  directoryResults,
+} from "@/components/domain/umb/umb-directory-model";
 
 export const revalidate = 300;
 
@@ -32,23 +34,12 @@ export default async function UmbPlayersPage() {
   const portraitCount = players.filter((p) => Boolean(p.photoUrl)).length;
   const crossoverCount = players.filter((p) => Boolean(p.pbaMemCode)).length;
 
-  const compactRows: UmbPlayerDirectoryTuple[] = players.map((p) => [
-    p.playerNo,
-    p.nameEn || p.nick || "",
-    p.nameKo,
-    p.nationality,
-    packUmbPhotoUrl(p.photoUrl),
-    p.matches,
-    p.wins,
-    p.losses,
-    p.draws,
-    p.average,
-    p.bestHighRun,
-    p.eventsCount,
-    p.worldRank,
-    p.worldPoints,
-    p.pbaMemCode,
-  ]);
+  // Only the first page travels with the HTML; the directory fetches the rest on demand.
+  const compactRows = compactPlayers(players);
+  const decoded = compactRows.map(decodeDirectoryPlayer);
+  const rowByNo = new Map(compactRows.map((row) => [row[0], row]));
+  const firstPage = directoryResults(decoded, DEFAULT_FILTERS).slice(0, 60).map((p) => rowByNo.get(p.playerNo)!);
+  const summary = { total: decoded.length, options: directoryOptions(decoded) };
 
   return (
     <>
@@ -68,9 +59,7 @@ export default async function UmbPlayersPage() {
           <UmbDegradedBanner message="Live UMB WorldPlayers rankings could not be reached — displaying cached 2022–2026 career stats and portraits from the UMB player index." />
         )}
 
-        <Suspense fallback={<div className="h-[520px] rounded-xl border border-border bg-card" />}>
-          <UmbPlayersDirectory rows={compactRows} />
-        </Suspense>
+        <UmbPlayersDirectory initialRows={firstPage} summary={summary} />
       </div>
     </>
   );

@@ -358,7 +358,7 @@ function newsroom({ today, articles }: HomeData, initialLive: HomeLiveCard[]) {
       seq: art.seq,
       title: split.headline,
       summary: excerpt,
-      photo: art.image ? (eventArtUrl(art.image, 960) ?? art.image) : null,
+      photo: art.image ? (eventArtUrl(art.image, 768) ?? art.image) : null,
       dateLabel: fmtDate(art.date),
       viewsLabel: art.views ? `${grouped(art.views)} views` : "",
     };

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { cleanPlayerName, pick } from "@/lib/format";
 import { asset, isRealAsset } from "@/lib/pba/http";
 import { PlayerAvatar } from "@/components/ui/media";

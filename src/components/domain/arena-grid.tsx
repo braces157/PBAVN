@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Radio } from "lucide-react";
 import type { LiveMatch } from "@/lib/pba/live";
 import { inferActiveLiveSide } from "@/lib/match";

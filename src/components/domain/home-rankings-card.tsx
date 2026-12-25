@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useState } from "react";
 import { flagClass, normalizeNationCode } from "@/lib/flag";
 import { formatPlayerName, splitPlayerName } from "@/lib/format";
@@ -178,7 +178,7 @@ export function HomeRankingsCard({
                         <SafeImage
                           src={tabLeader.photo}
                           alt=""
-                          loading="eager"
+                          loading="lazy"
                           className="absolute right-0 bottom-0 h-[184px] w-[164px] origin-bottom object-cover object-top mix-blend-multiply transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-hover:scale-[1.045] motion-reduce:transition-none"
                           fallback={portraitFallback}
                         />

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, Calendar, ExternalLink, Eye, MapPin, Tv } from "lucide-react";
 import type { UmbLiveFeed, UmbLiveStream } from "@/lib/umb/types";
 import { grouped } from "@/lib/format";

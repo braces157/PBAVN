@@ -12,12 +12,14 @@ export function UmbDirectoryFilters({
   options: { countryCounts, allCountries, quickSecondary, crossoverCount },
   playerCount,
   matchCount,
+  waiting,
+  load,
   selectSort,
   updateFilters,
   resetFilters,
 }: Pick<
   UmbDirectoryState,
-  "filters" | "options" | "playerCount" | "matchCount" | "selectSort" | "updateFilters" | "resetFilters"
+  "filters" | "options" | "playerCount" | "matchCount" | "waiting" | "load" | "selectSort" | "updateFilters" | "resetFilters"
 >) {
   const hasActiveFilter = Boolean(query.trim()) || country !== "ALL" || pbaOnly;
 
@@ -29,7 +31,7 @@ export function UmbDirectoryFilters({
             UMB Player Directory
           </h2>
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {grouped(matchCount)}
+            {waiting ? "…" : grouped(matchCount)}
             {hasActiveFilter ? ` of ${grouped(playerCount)}` : ""} players
           </span>
         </div>
@@ -72,7 +74,7 @@ export function UmbDirectoryFilters({
         </div>
       </div>
 
-      <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5">
+      <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5" onFocusCapture={load}>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
             <Search

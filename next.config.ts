@@ -87,6 +87,23 @@ const nextConfig = (phase: string): NextConfig => {
             missing: without("game"),
             destination: "/umb/matches/:matchNo/overview",
           },
+          // Match links carry their context in the query. Every value is URL-safe (round
+          // spaces travel as "_"), so it can become a path and the page is cached.
+          ...[true, false].map(withSeq => ({
+            source: "/matches/:pstCode([0-9]{1,12})",
+            has: [
+              { type: "query" as const, key: "tour", value: "(?<tour>[0-9]{1,6})" },
+              { type: "query" as const, key: "round", value: "(?<round>[A-Za-z0-9_-]{1,24})" },
+              ...(withSeq ? [{ type: "query" as const, key: "seq", value: "(?<seq>[A-Za-z0-9_-]{1,32})" }] : []),
+            ],
+            missing: without("watch", "live", ...(withSeq ? [] : ["seq"])),
+            destination: `/matches/:pstCode/overview/:tour/:round${withSeq ? "/:seq" : ""}`,
+          })),
+          {
+            source: "/umb/matches/:matchNo([0-9]{1,12})",
+            has: [{ type: "query", key: "game", value: "(?<game>[0-9]{1,6})" }],
+            destination: "/umb/matches/:matchNo/overview/:game",
+          },
           ...[
             ["teams", "season", "round"],
             ["teams/players", "season", "round", "sort", "team"],

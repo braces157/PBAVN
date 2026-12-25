@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { normalizeNationCode } from "@/lib/flag";
 import { splitPlayerName } from "@/lib/format";
 import { ballsOf } from "@/lib/ball";

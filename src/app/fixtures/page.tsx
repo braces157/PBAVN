@@ -1,7 +1,7 @@
 import { isValidMemCode } from "@/lib/security";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowLeft, ArrowRight, Calendar, Clock, GitCompareArrows, Trophy } from "lucide-react";
 import { calendarEvent } from "@/lib/pba/calendar";
 import { getPlayerCached } from "@/lib/pba/service";

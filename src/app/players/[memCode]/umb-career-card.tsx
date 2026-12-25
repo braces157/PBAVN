@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { average, cleanDisplayText, grouped } from "@/lib/format";
 import { Panel, TextLink, cn } from "@/components/ui/primitives";
 import { findUmbPresenceForPbaPlayer } from "@/lib/umb/service";

@@ -1,4 +1,5 @@
-/* Subset of flag-icons (4:3 only) covering all PBA / LPBA / international carom nations. */
+/* Subset of flag-icons (4:3 only) covering all PBA / LPBA / international carom nations.
+ * The largest coats of arms are re-optimised copies in ./_flags (flag-icons, MIT). */
 .fi {
   position: relative;
   display: inline-block;
@@ -27,15 +28,15 @@
 .fi-cz { background-image: url("../../node_modules/flag-icons/flags/4x3/cz.svg"); }
 .fi-de { background-image: url("../../node_modules/flag-icons/flags/4x3/de.svg"); }
 .fi-dk { background-image: url("../../node_modules/flag-icons/flags/4x3/dk.svg"); }
-.fi-ec { background-image: url("../../node_modules/flag-icons/flags/4x3/ec.svg"); }
+.fi-ec { background-image: url("./_flags/ec.svg"); }
 .fi-eg { background-image: url("../../node_modules/flag-icons/flags/4x3/eg.svg"); }
-.fi-es { background-image: url("../../node_modules/flag-icons/flags/4x3/es.svg"); }
+.fi-es { background-image: url("./_flags/es.svg"); }
 .fi-fi { background-image: url("../../node_modules/flag-icons/flags/4x3/fi.svg"); }
 .fi-fr { background-image: url("../../node_modules/flag-icons/flags/4x3/fr.svg"); }
 .fi-gb { background-image: url("../../node_modules/flag-icons/flags/4x3/gb.svg"); }
 .fi-gr { background-image: url("../../node_modules/flag-icons/flags/4x3/gr.svg"); }
 .fi-hk { background-image: url("../../node_modules/flag-icons/flags/4x3/hk.svg"); }
-.fi-hr { background-image: url("../../node_modules/flag-icons/flags/4x3/hr.svg"); }
+.fi-hr { background-image: url("./_flags/hr.svg"); }
 .fi-hu { background-image: url("../../node_modules/flag-icons/flags/4x3/hu.svg"); }
 .fi-id { background-image: url("../../node_modules/flag-icons/flags/4x3/id.svg"); }
 .fi-ie { background-image: url("../../node_modules/flag-icons/flags/4x3/ie.svg"); }
@@ -49,7 +50,7 @@
 .fi-lu { background-image: url("../../node_modules/flag-icons/flags/4x3/lu.svg"); }
 .fi-ma { background-image: url("../../node_modules/flag-icons/flags/4x3/ma.svg"); }
 .fi-mn { background-image: url("../../node_modules/flag-icons/flags/4x3/mn.svg"); }
-.fi-mx { background-image: url("../../node_modules/flag-icons/flags/4x3/mx.svg"); }
+.fi-mx { background-image: url("./_flags/mx.svg"); }
 .fi-my { background-image: url("../../node_modules/flag-icons/flags/4x3/my.svg"); }
 .fi-nl { background-image: url("../../node_modules/flag-icons/flags/4x3/nl.svg"); }
 .fi-no { background-image: url("../../node_modules/flag-icons/flags/4x3/no.svg"); }

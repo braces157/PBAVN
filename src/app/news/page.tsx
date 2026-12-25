@@ -1,6 +1,6 @@
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { getGalleries, getPressList, getVideos } from "@/lib/pba/api";
 import { getRequestFailures, trackFailures } from "@/lib/pba/failures";
 import { normalizeArticle } from "@/lib/normalize";

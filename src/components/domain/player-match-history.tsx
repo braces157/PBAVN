@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
+import { matchContextHref } from "@/lib/match-href";
 import { ArrowRight } from "lucide-react";
 import { trackFailures } from "@/lib/pba/api";
 import { getRequestFailures } from "@/lib/pba/failures";
@@ -114,7 +115,7 @@ export async function ProfileMatchHistory({
                   const own = m.sides.find((s) => s.memCode === memCode);
                   const opp = m.sides.find((s) => s.memCode !== memCode);
                   const won = playerResult(m, memCode) === "win";
-                  const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
+                  const href = matchContextHref(m.pstCode, { tour: m.tourCode, round: m.round });
                   return (
                     <Link
                       prefetch={false}
@@ -256,7 +257,7 @@ function MatchRow({ match, memCode }: { match: TourMatch; memCode: string }) {
   const opponent = match.sides.find((side) => side.memCode !== memCode);
   if (!own) return null;
   const outcome = playerResult(match, memCode);
-  const matchHref = `/matches/${encodeURIComponent(match.pstCode)}?tour=${encodeURIComponent(match.tourCode)}&round=${encodeURIComponent(match.round)}`;
+  const matchHref = matchContextHref(match.pstCode, { tour: match.tourCode, round: match.round });
   const isShootout = isShootoutMatch(match, memCode);
 
   return (

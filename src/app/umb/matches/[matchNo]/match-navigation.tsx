@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ShareButton } from "@/components/ui/share-button";
 import { type MatchDetail } from "./match-loader.server";
 

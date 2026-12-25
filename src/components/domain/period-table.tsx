@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { RankBadge } from "@/components/ui/primitives";
 import { formatPeriodValue, type PeriodCategory, type PeriodStat } from "@/lib/period";
 

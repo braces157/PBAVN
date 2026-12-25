@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { TableRow, TableColumn } from "./data-table";
 import { cn } from "./primitives";
 import { Cell } from "./table-cell";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useUmbLiveFeed } from "./use-umb-live-feed";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, Users } from "lucide-react";
 import type { UmbLiveFeed } from "@/lib/umb/types";

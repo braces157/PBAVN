@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ChevronRight, Radio } from "lucide-react";
 import { flagClass } from "@/lib/flag";
 import { formatPlayerName } from "@/lib/format";

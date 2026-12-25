@@ -83,11 +83,14 @@ function extraCaRoots(): string[] {
   }
 }
 
+// Built once: handing `ca` to the agent re-parses every root on each new connection.
+const secureContext = tls.createSecureContext({ ca: [...tls.rootCertificates, ...extraCaRoots()] });
+
 const httpsAgent = new HttpsAgent({
   keepAlive: true,
   maxSockets: 24,
   maxFreeSockets: 12,
-  ca: [...tls.rootCertificates, ...extraCaRoots()],
+  secureContext,
   rejectUnauthorized: true,
 });
 

@@ -46,6 +46,9 @@ export function displayNameOf(p: DirectoryPlayer): string {
   return (p.nameEn || p.nameKo || `Player #${p.playerNo}`).trim();
 }
 
+/** What the directory shows before the URL or the visitor asks for anything else. */
+export const DEFAULT_FILTERS: DirectoryFilters = { country: "ALL", query: "", sortKey: "rank", sortDir: "asc", pbaOnly: false };
+
 export function parseUrlParams(sp: URLSearchParams) {
   const rawCountry = sp.get("country");
   const normCountry = rawCountry ? umbFlagCode(rawCountry) : "";
@@ -93,6 +96,8 @@ export function directoryOptions(players: DirectoryPlayer[]) {
   const quickSecondary = SECONDARY_COUNTRIES.filter((code) => countryCounts.has(code));
   return { countryCounts, allCountries, quickSecondary, crossoverCount };
 }
+
+export type DirectoryOptions = ReturnType<typeof directoryOptions>;
 
 function compareNullable(a: number | null, b: number | null, direction: number) {
   if (a == null) return b == null ? 0 : 1;

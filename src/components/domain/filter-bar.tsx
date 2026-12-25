@@ -61,7 +61,6 @@ export function FilterRow({
           items={items}
           active={active}
           scrollable={scrollable}
-          autoPrefetchAdjacent={paramKey === "metric"}
         />
       )}
     </div>

@@ -185,29 +185,36 @@ export interface KickoffDisplay {
 
 export { kstTodayIso };
 
+// Building an Intl formatter costs far more than using one, and every kickoff cell needs three.
+const zoneFormatters = new Map<string | undefined, ReturnType<typeof createZoneFormatters>>();
+
+function createZoneFormatters(timeZone?: string) {
+  return {
+    day: new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }),
+    clock: new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      hourCycle: "h23",
+    }),
+    zone: new Intl.DateTimeFormat(timeZone ? "en-US" : undefined, { timeZone, timeZoneName: "short" }),
+  };
+}
+
 function formatPartsInZone(
   date: Date,
   timeZone?: string,
 ): { isoDate: string; hm: string; tzShort: string } {
-  const isoDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-  const rawHm = new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    hourCycle: "h23",
-  }).format(date);
-  const hm = rawHm.replace(/^24:/, "00:");
+  let formatters = zoneFormatters.get(timeZone);
+  if (!formatters) {
+    formatters = createZoneFormatters(timeZone);
+    zoneFormatters.set(timeZone, formatters);
+  }
+  const isoDate = formatters.day.format(date);
+  const hm = formatters.clock.format(date).replace(/^24:/, "00:");
   const tzPart =
-    new Intl.DateTimeFormat(timeZone ? "en-US" : undefined, {
-      timeZone,
-      timeZoneName: "short",
-    })
+    formatters.zone
       .formatToParts(date)
       .find((part) => part.type === "timeZoneName")?.value ?? (timeZone === "Asia/Seoul" ? "KST" : "local");
   const tzShort = timeZone === "Asia/Seoul" ? "KST" : tzPart;

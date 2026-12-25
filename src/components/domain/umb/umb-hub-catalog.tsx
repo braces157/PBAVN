@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, Calendar, MapPin, Search, X } from "lucide-react";
 import type { UmbTournament } from "@/lib/umb/types";

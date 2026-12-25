@@ -1,8 +1,8 @@
 import { mapCircuit, shortTourTitle, shortClubName, leagueAccent } from "./home-format";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { leagueShort } from "@/lib/normalize";
 import { fmtRange } from "@/lib/format";
-import { photoUrl } from "@/lib/photo";
+import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
 import { SafeImage } from "@/components/ui/safe-image";
 import { clubBadge } from "@/components/ui/media";
 import { matchTeamByNameOrLogo } from "@/lib/team-links";
@@ -164,7 +164,8 @@ export function HomeLeftRail({ ribbonEvents, seasonLeaderCategories, teamSeason,
                   >
                     {logo ? (
                       <SafeImage
-                        src={photoUrl(logo, 96) ?? logo}
+                        src={eventArtUrl(logo, 20) ?? logo}
+                        srcSet={eventArtSrcSet(logo, [40, 60])}
                         alt=""
                         className="size-5 shrink-0 rounded bg-white object-contain p-0.5 ring-1 ring-border transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/team:scale-105"
                         fallback={

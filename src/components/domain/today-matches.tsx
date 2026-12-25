@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useState } from "react";
 import { cn } from "@/components/ui/primitives";
 import { circuitTone } from "@/lib/circuit-tone";

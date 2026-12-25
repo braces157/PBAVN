@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { EventData } from "./load-event";
 import type { CalendarEvent } from "@/lib/pba/calendar";
 import type { RawRankingRow } from "@/lib/pba/types";

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown, Menu, X } from "lucide-react";
@@ -57,13 +57,31 @@ const MOBILE_MORE_NAV: NavItem[] = [
   { href: "/about", label: "About & Rules" },
 ];
 
+/** The phone tab bar is the main way around, so it is fetched ahead once the page is done. */
+function useIdleAfterLoad(): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || (connection?.effectiveType && connection.effectiveType !== "4g")) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      timer = setTimeout(() => setReady(true), 1500);
+    };
+    if (document.readyState === "complete") arm();
+    else window.addEventListener("load", arm, { once: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("load", arm);
+    };
+  }, []);
+  return ready;
+}
+
 export function SiteHeader() {
   const pathname = publicPathname(usePathname());
   const [liveMatches, setLiveMatches] = useState<LiveMatch[]>([]);
-  const [prefetched, setPrefetched] = useState<Record<string, true>>({});
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const warmRoute = (href: string) =>
-    setPrefetched((prev) => (prev[href] ? prev : { ...prev, [href]: true }));
+  const warmTabs = useIdleAfterLoad();
 
   useEffect(() => {
     const cached = getCachedLiveFeed();
@@ -99,9 +117,6 @@ export function SiteHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={prefetched[item.href] ? true : undefined}
-                  onMouseEnter={() => warmRoute(item.href)}
-                  onFocus={() => warmRoute(item.href)}
                   aria-current={active ? "page" : undefined}
                   className={`relative inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg px-1.5 text-xs font-medium transition-colors ${
                     active
@@ -159,9 +174,7 @@ export function SiteHeader() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  prefetch={prefetched[item.href] ? true : undefined}
-                  onTouchStart={() => warmRoute(item.href)}
-                  onMouseEnter={() => warmRoute(item.href)}
+                  prefetch={warmTabs ? null : false}
                   aria-current={active ? "page" : undefined}
                   className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium whitespace-nowrap transition-colors min-[375px]:px-2 min-[375px]:text-xs sm:px-2.5 ${
                     active
@@ -217,7 +230,6 @@ export function SiteHeader() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={prefetched[item.href] ? true : undefined}
                     onClick={() => setMobileMoreOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={`inline-flex min-h-10 items-center justify-between rounded-lg border px-3 text-xs font-medium transition-colors hover:no-underline ${

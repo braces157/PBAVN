@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { leagueByCode } from "@/lib/normalize";
 import { EmptyState, SectionHeading, cn } from "@/components/ui/primitives";
 import { H2HMeetings, H2HMeetingsSkeleton } from "@/components/domain/h2h-meetings";

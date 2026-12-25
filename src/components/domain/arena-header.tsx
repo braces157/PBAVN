@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, Clock, ExternalLink, LayoutGrid, Maximize2, Radio, RefreshCw, Star, Volume2, VolumeX } from "lucide-react";
 import type { LiveFeed, LiveMatch } from "@/lib/pba/live";

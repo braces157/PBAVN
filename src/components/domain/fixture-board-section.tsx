@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/components/ui/primitives";
@@ -361,8 +361,9 @@ export function ClubLogo({
   name: string;
   className?: string;
 }) {
-  const resolved = src ? (eventArtUrl(src, 256) ?? src) : null;
-  const resolvedSrcSet = src ? eventArtSrcSet(src, [384, 512]) : undefined;
+  // Shown at 18-24px.
+  const resolved = src ? (eventArtUrl(src, 24) ?? src) : null;
+  const resolvedSrcSet = src ? eventArtSrcSet(src, [48, 72]) : undefined;
   if (!resolved) {
     return (
       <span

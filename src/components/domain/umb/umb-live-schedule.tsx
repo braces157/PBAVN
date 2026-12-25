@@ -1,6 +1,6 @@
 import { useUmbLiveFeed } from "./use-umb-live-feed";
 import { liveDraw, overlayLiveDraw } from "./umb-live-board-model";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import type { UmbLiveStream, UmbLiveTable } from "@/lib/umb/types";

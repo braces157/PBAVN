@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Button } from "@/components/ui/button";
 import type { HomeDaySlice } from "./home-types";
 import { type CircuitFilter } from "./home-fixture-model";

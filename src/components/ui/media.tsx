@@ -52,6 +52,8 @@ const CREST_SIZES = {
   lg: "h-12 w-12 text-sm",
 } as const;
 
+const CREST_PIXELS = { sm: 36, md: 44, lg: 48 } as const;
+
 export function EventCrest({
   src,
   league,
@@ -70,8 +72,9 @@ export function EventCrest({
   const entry = LEAGUES.find((item) => item.code === league);
   const tag = entry?.tag ?? (league || "PBA");
   const label = alt ?? name ?? tag;
-  const resolved = src ? (eventArtUrl(src, 256) ?? src) : null;
-  const resolvedSrcSet = src ? eventArtSrcSet(src, [384, 512]) : undefined;
+  const px = CREST_PIXELS[size];
+  const resolved = src ? (eventArtUrl(src, px) ?? src) : null;
+  const resolvedSrcSet = src ? eventArtSrcSet(src, [px * 2, px * 3]) : undefined;
 
   const fallback = (
     <span

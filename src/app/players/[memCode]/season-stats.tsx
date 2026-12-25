@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { average, grouped, percent } from "@/lib/format";
 import { EmptyState, Panel } from "@/components/ui/primitives";
 import { FilterRow } from "@/components/domain/filter-bar";

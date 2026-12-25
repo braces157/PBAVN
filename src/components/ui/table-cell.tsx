@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { flagClass } from "@/lib/flag";
 import type { CellValue } from "./data-table";
 import { cn } from "./primitives";

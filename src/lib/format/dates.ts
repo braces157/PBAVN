@@ -159,15 +159,17 @@ export function startOfToday(now = new Date()): Date {
   return atMidnight(now);
 }
 
+const KST_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /** The calendar date in Korea, the clock the association schedules on. A UTC
  * server would otherwise open "today" nine hours early. */
 export function kstDay(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return KST_DAY.format(now);
 }
 
 /** Shift a day key by whole days, staying on local midnight across DST. */

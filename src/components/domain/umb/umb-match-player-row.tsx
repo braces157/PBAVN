@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { UmbMatchPlayer } from "@/lib/umb/types";
 import { cn } from "@/components/ui/primitives";
 import { formatAvg, formatUmbPlayerName, isPlayerTbd, umbFlagCode } from "./umb-format";

@@ -28,12 +28,18 @@ function upstreamPath(url: string): string | null {
   return hasUnsafeSegments(rel) ? null : rel;
 }
 
+/** A URL this module already built. Its width is only a default. */
+const PROXIED = /^\/api\/photo\?src=([^&]+)&w=\d+$/;
+
 /**
- * A resized proxy URL for pbatour.org upload artwork, or the original URL when
- * hosted elsewhere.
+ * A proxy URL for pbatour.org upload artwork at `width` device pixels, or the
+ * original URL when hosted elsewhere. Articles and teams arrive already proxied,
+ * so those are re-sized for the slot that shows them.
  */
 export function eventArtUrl(url: string | null | undefined, width: number): string | null {
   if (!url) return null;
+  const proxied = PROXIED.exec(url)?.[1];
+  if (proxied) return `/api/photo?src=${proxied}&w=${Math.round(width)}`;
   if (!isEventArt(url)) return url;
   const path = upstreamPath(url);
   if (!path) return url;
@@ -41,7 +47,7 @@ export function eventArtUrl(url: string | null | undefined, width: number): stri
 }
 
 export function eventArtSrcSet(url: string | null | undefined, widths: number[]): string | undefined {
-  if (!isEventArt(url)) return undefined;
+  if (!url || (!PROXIED.test(url) && !isEventArt(url))) return undefined;
   const candidates = widths.map((width) => eventArtUrl(url, width)).filter(Boolean);
   if (candidates.length < 2) return undefined;
   return candidates.map((value, index) => `${value} ${index + 2}x`).join(", ");

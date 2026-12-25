@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, ExternalLink, FileBarChart2, Film, PlayCircle } from "lucide-react";
 import type { UmbMatch } from "@/lib/umb/types";
 import { Chip, LiveChip, cn } from "@/components/ui/primitives";

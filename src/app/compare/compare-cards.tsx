@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { leagueByCode, winRate, type Player } from "@/lib/normalize";
 import { average, cleanPlayerName, percent, pick } from "@/lib/format";
 import { PlayerAvatar, NationPlate } from "@/components/ui/media";

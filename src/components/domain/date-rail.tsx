@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { dateParts, groupDaysByWeekAndMonth } from "@/lib/format";
 import { RailFocus } from "./rail-focus";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo, useState } from "react";
 import { Search, Sparkles, X } from "lucide-react";
 import { grouped } from "@/lib/format";
@@ -10,6 +10,7 @@ import { paginate, type SortDir } from "./umb-directory-model";
 import { UmbPagination } from "./umb-pagination";
 import { UmbSortableHeader } from "./umb-sort-button";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
+import { FullRowsStatus, useFullRows } from "./use-full-rows";
 import {
   federationLabel,
   matchesSearchTokens,
@@ -38,6 +39,13 @@ export type UmbRankingTuple =
       pbaMemCode: string | null,
     ];
 
+export interface UmbRankingsSummary {
+  total: number;
+  crossover: number;
+  /** `[code, players]`, largest federation first. */
+  federations: [string, number][];
+}
+
 export interface UmbRankingEntry {
   pos: number;
   name: string;
@@ -54,10 +62,22 @@ const PAGE_SIZE = 100;
 const PINNED_FEDERATIONS = ["VN", "KR"] as const;
 const SECONDARY_FEDERATIONS = ["BE", "TR", "NL", "ES", "IT", "DE", "FR", "EG", "JP", "CO"] as const;
 
-export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[] }) {
+export function UmbRankingsView({ initialRows, summary }: { initialRows: UmbRankingTuple[]; summary: UmbRankingsSummary }) {
+  const [query, setQuery] = useState("");
+  const [federation, setFederation] = useState<string>("ALL");
+  const [pbaOnly, setPbaOnly] = useState(false);
+  const [sortField, setSortField] = useState<SortField>("pos");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [page, setPage] = useState(1);
+
+  // `initialRows` is page one in official order. Anything else needs the whole table.
+  const needsAll = Boolean(query.trim()) || federation !== "ALL" || pbaOnly || sortField !== "pos" || sortDir !== "asc" || page > 1;
+  const full = useFullRows<UmbRankingTuple>("/api/umb/rankings", needsAll);
+  const waiting = needsAll && !full.rows;
+
   const rows = useMemo<UmbRankingEntry[]>(
     () =>
-      compactRows.map((t) => ({
+      (full.rows ?? initialRows).map((t) => ({
         pos: t[0],
         name: t[1],
         federation: t[2],
@@ -66,38 +86,11 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         photoUrl: unpackUmbPhotoUrl(t[5]),
         pbaMemCode: t[6] ?? null,
       })),
-    [compactRows],
-  );
-  const [query, setQuery] = useState("");
-  const [federation, setFederation] = useState<string>("ALL");
-  const [pbaOnly, setPbaOnly] = useState(false);
-  const [sortField, setSortField] = useState<SortField>("pos");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [page, setPage] = useState(1);
-
-  const federationCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const r of rows) {
-      const code = umbFlagCode(r.federation) || r.federation.toUpperCase();
-      if (!code) continue;
-      map.set(code, (map.get(code) ?? 0) + 1);
-    }
-    return map;
-  }, [rows]);
-
-  const allFederations = useMemo(
-    () =>
-      [...federationCounts.entries()].sort((a, b) => {
-        if (b[1] !== a[1]) return b[1] - a[1];
-        return a[0].localeCompare(b[0]);
-      }),
-    [federationCounts],
+    [full.rows, initialRows],
   );
 
-  const crossoverCount = useMemo(
-    () => rows.filter((r) => Boolean(r.pbaMemCode)).length,
-    [rows],
-  );
+  const { total, federations: allFederations, crossover: crossoverCount } = summary;
+  const federationCounts = useMemo(() => new Map(allFederations), [allFederations]);
 
   const quickSecondary = useMemo(
     () => SECONDARY_FEDERATIONS.filter((code) => (federationCounts.get(code) ?? 0) > 0),
@@ -130,7 +123,11 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
     return sorted;
   }, [rows, query, federation, pbaOnly, sortField, sortDir]);
 
-  const pagination = paginate(filteredAndSorted, page, PAGE_SIZE);
+  const complete = Boolean(full.rows) || needsAll;
+  const matchCount = complete ? filteredAndSorted.length : total;
+  const pagination = complete
+    ? paginate(filteredAndSorted, page, PAGE_SIZE)
+    : { page: 1, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)), start: 0, visible: filteredAndSorted };
   const visibleRows = pagination.visible;
 
   const toggleSort = (field: SortField) => {
@@ -165,14 +162,14 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             WorldPlayers Standings
           </h2>
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {grouped(filteredAndSorted.length)}
-            {hasActiveFilter ? ` of ${grouped(rows.length)}` : ""} players
+            {waiting ? "…" : grouped(matchCount)}
+            {hasActiveFilter ? ` of ${grouped(total)}` : ""} players
           </span>
         </div>
         <p className="text-xs text-muted-foreground">Official UMB # rank stays pinned when filtering</p>
       </div>
 
-      <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5">
+      <div className="space-y-3 border-b border-border bg-secondary/20 px-4 py-3.5 sm:px-5" onFocusCapture={full.load}>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
             <Search
@@ -186,7 +183,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder={`Search all ${grouped(rows.length)} players by name or country…`}
+              placeholder={`Search all ${grouped(total)} players by name or country…`}
               aria-label="Search UMB WorldPlayers rankings"
               className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none sm:h-8"
             />
@@ -269,7 +266,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
             )}
           >
             <span>All</span>
-            <span className="font-mono text-[12px] opacity-75">{grouped(rows.length)}</span>
+            <span className="font-mono text-[12px] opacity-75">{grouped(total)}</span>
           </button>
 
           {PINNED_FEDERATIONS.map((code) => {
@@ -325,7 +322,9 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
         </div>
       </div>
 
-      {visibleRows.length === 0 ? (
+      {waiting ? (
+        <FullRowsStatus total={total} failed={full.failed} onRetry={full.load} />
+      ) : visibleRows.length === 0 ? (
         <div className="p-6">
           <EmptyState
             title="No players match your filter"
@@ -441,7 +440,7 @@ export function UmbRankingsView({ rows: compactRows }: { rows: UmbRankingTuple[]
 
           <UmbPagination
             pagination={pagination}
-            total={filteredAndSorted.length}
+            total={matchCount}
             onPageChange={setPage}
           />
         </>

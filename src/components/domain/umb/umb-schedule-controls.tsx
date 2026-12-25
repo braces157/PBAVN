@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Calendar, List, Loader2, MapPin, Search, Users, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/components/ui/primitives";

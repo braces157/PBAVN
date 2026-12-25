@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { average, clockLabel, percent, stampDay } from "@/lib/format";
 import { Chip, cn } from "@/components/ui/primitives";
