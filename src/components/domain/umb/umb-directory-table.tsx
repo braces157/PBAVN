@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { grouped } from "@/lib/format";
 import { EmptyState, RankBadge } from "@/components/ui/primitives";
 import { displayNameOf } from "./umb-directory-model";
@@ -6,17 +6,26 @@ import { federationLabel, formatAvg, umbFlagCode } from "./umb-format";
 import { UmbCountryFlag, UmbPlayerAvatar } from "./umb-media";
 import { UmbPagination } from "./umb-pagination";
 import { UmbSortableHeader } from "./umb-sort-button";
+import { FullRowsStatus } from "./use-full-rows";
 import type { UmbDirectoryState } from "./use-umb-directory-state";
 
 export function UmbDirectoryTable({
   filters: { sortKey, sortDir },
   pagination,
   matchCount,
+  playerCount,
+  waiting,
+  failed,
+  load,
   selectSort,
   resetFilters,
   setPage,
-}: Pick<UmbDirectoryState, "filters" | "pagination" | "matchCount" | "selectSort" | "resetFilters" | "setPage">) {
+}: Pick<
+  UmbDirectoryState,
+  "filters" | "pagination" | "matchCount" | "playerCount" | "waiting" | "failed" | "load" | "selectSort" | "resetFilters" | "setPage"
+>) {
   const { visible } = pagination;
+  if (waiting) return <FullRowsStatus total={playerCount} failed={failed} onRetry={load} />;
   if (visible.length === 0) {
     return (
       <div className="p-6">

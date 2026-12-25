@@ -1,3 +1,4 @@
+import { isResizableRemoteImage } from "@/lib/remote-images";
 import { hasSafeQueryShape } from "@/lib/security";
 
 const PLAYER_SRC = /^\/players\/[\w-]+\/(?:small|big)\/[\w.\-]+\.(?:jpe?g|png|webp|gif)$/i;
@@ -5,7 +6,7 @@ const UPLOAD_SRC =
   /^\/(?:resources\/upload\/)?(?:tournament|board|sponsor|team|banner|media)\/[\w./-]+\.(?:png|jpe?g|webp|gif)$/i;
 
 /** Snap requested widths to a small allowlist to prevent cache-key explosion. */
-const ALLOWED_WIDTHS = [64, 128, 256, 384, 512, 768, 1200, 1600] as const;
+const ALLOWED_WIDTHS = [64, 96, 128, 192, 256, 384, 512, 768, 1200, 1600] as const;
 
 const MAX_SRC_LENGTH = 240;
 
@@ -51,6 +52,8 @@ export interface PhotoRequest {
   src: string;
   width: number;
   isPlayer: boolean;
+  /** An absolute URL on an allowed UMB partner host rather than a pbatour upload path. */
+  isRemote: boolean;
   key: string;
   candidateKey: string;
 }
@@ -60,12 +63,13 @@ export function parsePhoto(params: URLSearchParams): PhotoRequest | null {
     return null;
   }
   const src = params.get("src") ?? "";
+  const isRemote = isResizableRemoteImage(src);
   const isPlayer = PLAYER_SRC.test(src);
-  if ((!isPlayer && !UPLOAD_SRC.test(src)) || hasUnsafeSegments(src)) return null;
+  if (!isRemote && ((!isPlayer && !UPLOAD_SRC.test(src)) || hasUnsafeSegments(src))) return null;
 
   const width = snapWidth(params.get("w"));
   return {
-    src, width, isPlayer,
+    src, width, isPlayer, isRemote,
     key: `${src}@${width}`,
     candidateKey: `${src}@${width <= 128 ? "s" : "b"}`,
   };

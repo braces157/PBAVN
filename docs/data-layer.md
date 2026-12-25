@@ -23,6 +23,6 @@ Each refresh checks all pages against the reported total and rejects duplicate p
 
 ## Sports data and rendered pages
 
-Public overview routes reuse rendered HTML through the rewrite rules in [`next.config.ts`](../next.config.ts). Keep those rewrite conditions aligned whenever adding a server-side query filter. Search, pagination, alternate seasons and other filtered views render on demand, while live widgets poll `/api/live` and `/api/umb/live` separately.
+Public overview routes reuse rendered HTML through the rewrite rules in [`next.config.ts`](../next.config.ts). Keep those rewrite conditions aligned whenever adding a server-side query filter. Match links that carry their context (`?tour=&round=` and UMB `?game=`) are rewritten to cached paths too; round spaces are written as `_` so the values stay URL-safe. Search, pagination, alternate seasons and other filtered views render on demand, while live widgets poll `/api/live` and `/api/umb/live` separately.
 
 SQL consumers can query `pbavn_tournaments`, `pbavn_rankings`, `pbavn_team_stats` and `pbavn_matches`. Rows for a given scope (season/league/metric, team round, or event/date) are replaced atomically in one transaction.

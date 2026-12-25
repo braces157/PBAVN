@@ -1,6 +1,6 @@
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
@@ -47,7 +47,9 @@ function readContext(search: Partial<Record<Search, string>>) {
   const tourCode = /^\d{1,6}$/.test(search.tour ?? "") ? search.tour! : null;
   const title = tourCode ? getTourTitleIndex().get(tourCode)?.titleEn ?? null : null;
   const eventSeq = /^[A-Za-z0-9_-]{1,32}$/.test(search.seq ?? "") ? search.seq! : null;
-  const round = search.round && ROUND.test(search.round) ? search.round.trim() : null;
+  // Links write round spaces as `_` (see matchContextHref); older shared links carry real spaces.
+  const rawRound = search.round?.replace(/_/g, " ");
+  const round = rawRound && ROUND.test(rawRound) ? rawRound.trim() : null;
   const watch = youtubeWatchUrl(search.watch);
   const live = search.live === "1";
   return { tourCode, title, eventSeq, round, watch, live };

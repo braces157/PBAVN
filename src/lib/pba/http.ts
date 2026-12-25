@@ -117,18 +117,21 @@ export interface PbaEnvelope<T> {
  * its own root in that way), and the intermediate the upstream omits. A `ca`
  * list replaces the default trust store rather than adding to it, so the
  * other two groups have to ride along explicitly.
+ *
+ * Built once: handing `ca` to the agent re-parses every root on each new connection.
  */
 const TRUSTED_CA = [
   ...tls.rootCertificates,
   ...extraCaRoots(),
   GLOBALSIGN_GCCR46_ALPHASSLCA2025_PEM,
 ];
+const secureContext = tls.createSecureContext({ ca: TRUSTED_CA });
 
 const httpsAgent = new HttpsAgent({
   keepAlive: true,
   maxSockets: 32,
   maxFreeSockets: 16,
-  ca: TRUSTED_CA,
+  secureContext,
   rejectUnauthorized: true,
 });
 

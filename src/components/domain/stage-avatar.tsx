@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { initials } from "@/lib/format";
 import { SafeImage } from "@/components/ui/safe-image";
 import { TeamLogo } from "@/components/ui/avatar";

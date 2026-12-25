@@ -1,6 +1,6 @@
 import { getPlayerDirectory } from "./api";
 import { getPlayerAliasesByCode, getPlayerNameIndex } from "./player-identity";
-import { withBudget } from "./live-player-directory";
+import { withBudget } from "./budget";
 import { cleanPlayerName, hasHangul } from "@/lib/format";
 
 export interface PlayerCard {

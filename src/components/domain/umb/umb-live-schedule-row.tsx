@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, ExternalLink, Film, PlayCircle, Tv } from "lucide-react";
 import type { UmbLiveStream, UmbLiveTable, UmbMatch } from "@/lib/umb/types";
 import { grouped } from "@/lib/format";

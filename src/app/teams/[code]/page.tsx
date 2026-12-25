@@ -1,7 +1,7 @@
 import { resolveTeamSeason, resolveTeamSelection, roundOptions, seasonOptions } from "@/app/_lib/team-selection";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import {

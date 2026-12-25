@@ -16,6 +16,8 @@ import { photoSrcSet, photoUrl } from "@/lib/photo";
 export function SafeImage({
   src,
   srcSet: explicitSrcSet,
+  sizes,
+  fallbackSrc,
   path,
   width = 320,
   alt,
@@ -27,6 +29,10 @@ export function SafeImage({
 }: {
   src?: string | null;
   srcSet?: string;
+  /** Needed when `srcSet` uses width descriptors. */
+  sizes?: string;
+  /** Tried once when `src` fails, such as the original behind a resized copy. */
+  fallbackSrc?: string;
   path?: string | null;
   /** Requested width in CSS pixels; 2x and 3x candidates are added for retina. */
   width?: number;
@@ -37,22 +43,26 @@ export function SafeImage({
   revealOnLoad?: boolean;
   fetchPriority?: "high" | "low" | "auto";
 }) {
-  const resolved = (path ? photoUrl(path, width) : null) ?? src ?? null;
-  const srcSet = explicitSrcSet ?? (path ? photoSrcSet(path, [width * 2, width * 3]) : undefined);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const primary = (path ? photoUrl(path, width) : null) ?? src ?? null;
+  const [failed, setFailed] = useState<string[]>([]);
+  const resolved = [primary, fallbackSrc].find((url) => url && !failed.includes(url)) ?? null;
+  const srcSet = resolved === primary
+    ? explicitSrcSet ?? (path ? photoSrcSet(path, [width * 2, width * 3]) : undefined)
+    : undefined;
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const markFailed = (url: string) => setFailed((urls) => (urls.includes(url) ? urls : [...urls, url]));
 
   useEffect(() => {
     const el = imgRef.current;
     if (!el || !resolved) return;
     if (el.complete) {
-      if (el.naturalWidth === 0) setFailedSrc(resolved);
+      if (el.naturalWidth === 0) markFailed(resolved);
       else setLoadedSrc(resolved);
     }
   }, [resolved]);
 
-  if (!resolved || failedSrc === resolved) return <>{fallback}</>;
+  if (!resolved) return <>{fallback}</>;
 
   const visible = !revealOnLoad || loadedSrc === resolved;
 
@@ -62,12 +72,13 @@ export function SafeImage({
       ref={imgRef}
       src={resolved}
       srcSet={srcSet}
+      sizes={sizes}
       alt={alt}
       loading={loading}
       fetchPriority={fetchPriority}
       decoding="async"
       onLoad={() => setLoadedSrc(resolved)}
-      onError={() => setFailedSrc(resolved)}
+      onError={() => markFailed(resolved)}
       className={
         revealOnLoad
           ? `${className ?? ""} transition-opacity duration-150 ${visible ? "opacity-100" : "opacity-0"}`

@@ -2,7 +2,7 @@ import { shortPrize } from "@/app/_lib/prize";
 import { knownVenue } from "@/lib/venue";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Suspense } from "react";
 import {
   calendarForSeason,

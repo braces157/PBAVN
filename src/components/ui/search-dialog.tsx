@@ -24,6 +24,7 @@ import { loadSearchIndex, searchPlayers, searchUmbPlayers } from "./search-index
 import { Button } from "./button";
 import { Badge } from "./badge";
 import { SafeImage } from "./safe-image";
+import { remoteImageProps } from "@/lib/remote-images";
 
 const QUICK_ROUTES = [
   { href: "/live", label: "Live Arena", hint: "Real-time tables & scorecards", icon: Radio },
@@ -236,8 +237,7 @@ export default function SearchContents({
                             <span aria-hidden="true">{initialsOf(player.nameEn || player.nameKo)}</span>
                             {isSafeHttpsUrl(player.photoUrl) && (
                               <SafeImage
-                                src={player.photoUrl}
-                                width={64}
+                                {...remoteImageProps(player.photoUrl, 28)}
                                 alt=""
                                 revealOnLoad
                                 className="absolute inset-0 z-10 size-full object-cover object-top"

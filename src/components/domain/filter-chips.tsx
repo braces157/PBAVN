@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,6 @@ export function FilterChips({
   items,
   active,
   scrollable,
-  autoPrefetchAdjacent = false,
   mono = false,
   className,
 }: {
@@ -25,7 +24,6 @@ export function FilterChips({
   items: FilterChipItem[];
   active: string;
   scrollable?: boolean;
-  autoPrefetchAdjacent?: boolean;
   mono?: boolean;
   className?: string;
 }) {
@@ -55,35 +53,6 @@ export function FilterChips({
     const delta = elRect.left - navRect.left - (navRect.width - elRect.width) / 2;
     nav.scrollLeft += delta;
   }, [active]);
-
-  // After initial paint settles, prefetch All-Time and immediately adjacent seasons
-  // so clicking the most common season toggles swaps in 0ms from the Router Cache.
-  useEffect(() => {
-    if (!autoPrefetchAdjacent || items.length <= 1) return;
-    const activeIdx = items.findIndex((i) => i.value === active);
-    const targets: string[] = [];
-    const allItem = items.find((i) => i.value === "all" && i.value !== active);
-    if (allItem) targets.push(allItem.href);
-    if (activeIdx > 0) targets.push(items[activeIdx - 1].href);
-    if (activeIdx >= 0 && activeIdx + 1 < items.length) targets.push(items[activeIdx + 1].href);
-    if (activeIdx === -1 && items[0]) targets.push(items[0].href);
-    if (targets.length === 0) return;
-
-    const timer = setTimeout(() => {
-      setPrefetched((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        for (const href of targets) {
-          if (!next[href]) {
-            next[href] = true;
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
-      });
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [active, autoPrefetchAdjacent, items]);
 
   const warm = (href: string) =>
     setPrefetched((prev) => (prev[href] ? prev : { ...prev, [href]: true }));

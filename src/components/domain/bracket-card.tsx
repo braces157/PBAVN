@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
+import { matchContextHref } from "@/lib/match-href";
 import { Radio } from "lucide-react";
 import type { BracketNode } from "@/lib/bracket-tree";
 import { cn } from "@/components/ui/primitives";
@@ -82,7 +83,7 @@ export function BracketCard({
       : null;
   const href =
     node.match && hasScorecard
-      ? `/matches/${node.match.pstCode}?tour=${encodeURIComponent(tourCode)}&seq=${encodeURIComponent(eventSeq)}&round=${encodeURIComponent(node.round)}${isLive ? "&live=1" : ""}`
+      ? matchContextHref(node.match.pstCode, { tour: tourCode, seq: eventSeq, round: node.round, live: isLive })
       : fixtureHref;
 
   const hasProjected = node.sides.some((s) => s.projected);

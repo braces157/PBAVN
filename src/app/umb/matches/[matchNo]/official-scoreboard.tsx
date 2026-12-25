@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ExternalLink, Film, PlayCircle, Tv } from "lucide-react";
 import { Chip, LiveChip, cn } from "@/components/ui/primitives";
 import { UmbCountryFlag, UmbPlayerAvatar } from "@/components/domain/umb/umb-media";

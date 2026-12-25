@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { UmbScheduleData, UmbTournament } from "@/lib/umb/types";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Suspense } from "react";
 import { Radio } from "lucide-react";
 import { getUmbScheduleData } from "@/lib/umb/service";

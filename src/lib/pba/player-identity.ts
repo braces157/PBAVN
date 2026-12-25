@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cleanDisplayText, cleanPlayerName, hasHangul, isPlaceholder, romanizeKoreanName } from "../format";
 import { getPlayerDirectory } from "./api";
+import { withBudget } from "./budget";
 import type { RawPlayer } from "./types";
 import playerNames from "./data/player-names.json";
 import playerCodes from "./data/player-codes.json";
@@ -141,7 +142,9 @@ export const resolveMatchPlayerCodes = cache(async (names: string[]): Promise<(s
   const direct = names.map(resolvePlayerCode);
   if (direct.every(Boolean)) return direct;
 
-  const list = await getPlayerDirectory();
+  // A cold directory download takes seconds. The names stay usable without it.
+  const list = await withBudget(getPlayerDirectory()).catch(() => null);
+  if (!list) return direct;
 
   return direct.map((code, idx) => {
     if (code) return code;

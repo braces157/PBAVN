@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { EventData } from "./load-event";
 import { EmptyState, Panel } from "@/components/ui/primitives";
 import { FixtureBoard, type FixtureClub } from "@/components/domain/fixture-board";

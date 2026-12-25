@@ -64,7 +64,7 @@ export function NewsVideoGrid({ items }: { items: VideoCardItem[] }) {
                 <SafeImage
                   src={poster}
                   alt={video.alt}
-                  loading={index < 6 ? "eager" : "lazy"}
+                  loading={index < 3 ? "eager" : "lazy"}
                   className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
                   fallback={
                     <div className="grid h-full w-full place-items-center bg-secondary">
@@ -260,7 +260,7 @@ export function NewsGalleryGrid({ items }: { items: GalleryCardItem[] }) {
                 <SafeImage
                   src={gallery.image}
                   alt={gallery.alt}
-                  loading={index < 6 ? "eager" : "lazy"}
+                  loading={index < 3 ? "eager" : "lazy"}
                   className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
                   fallback={
                     <div className="grid h-full w-full place-items-center bg-secondary">

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { alignPlayers } from "./umb-match-identity";
 import { ExternalLink, FileBarChart2, PlayCircle, Radio, Tv } from "lucide-react";
 import type { UmbLiveTable, UmbMatch } from "@/lib/umb/types";

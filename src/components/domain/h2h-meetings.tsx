@@ -1,4 +1,5 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
+import { matchContextHref } from "@/lib/match-href";
 import { ArrowRight } from "lucide-react";
 import { getPlayerMatchHistory } from "@/lib/pba/service";
 import type { TourMatch } from "@/lib/pba/match-search";
@@ -134,7 +135,7 @@ export async function H2HMeetings({
         {meetings.map((m) => {
           const sideA = m.sides.find((s) => s.memCode === codeA) ?? m.sides[0];
           const sideB = m.sides.find((s) => s !== sideA) ?? m.sides[1];
-          const href = `/matches/${encodeURIComponent(m.pstCode)}?tour=${encodeURIComponent(m.tourCode)}&round=${encodeURIComponent(m.round)}`;
+          const href = matchContextHref(m.pstCode, { tour: m.tourCode, round: m.round });
           return (
             <li key={`${m.tourCode}-${m.pstCode}`}>
               <Link

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import images from "../../../../data/images.json";
 import { fetchBinaryResult, peekBinaryCache } from "@/lib/pba/http";
+import { detectRasterMime } from "@/lib/pba/response-codec";
 import { createConcurrencyGate } from "@/lib/security";
 import { photoCandidates, type PhotoRequest } from "./photo-policy";
 
@@ -24,7 +25,16 @@ function getSharp() {
   return (sharpLoader ??= import("sharp"));
 }
 
-async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<EncodeResult> {
+const WEBP = {
+  // Flat crests and sponsor marks: near-lossless keeps their edges.
+  art: { nearLossless: true, quality: 92, alphaQuality: 100, effort: 3 },
+  // Photographs: q82 is visually the same as q90 at about two thirds of the bytes.
+  photo: { quality: 82, smartSubsample: true, effort: 4 },
+  // UMB portraits and logos, many with transparent backgrounds.
+  remote: { quality: 85, alphaQuality: 100, smartSubsample: true, effort: 4 },
+} as const;
+
+async function toWebp(input: Buffer, width: number, kind: keyof typeof WEBP): Promise<EncodeResult> {
   const release = encodeGate.tryAcquire();
   if (!release) return { status: "overloaded" };
   try {
@@ -33,11 +43,7 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
     const body = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 })
       .rotate()
       .resize({ width, withoutEnlargement: true, fit: "inside", kernel: "lanczos3" })
-      .webp(
-        keepAlpha
-          ? { nearLossless: true, quality: 92, alphaQuality: 100, effort: 3 }
-          : { quality: 90, smartSubsample: true, effort: 2 },
-      )
+      .webp(WEBP[kind])
       .toBuffer();
     return { status: "ok", body };
   } catch {
@@ -47,15 +53,9 @@ async function toWebp(input: Buffer, width: number, keepAlpha = false): Promise<
   }
 }
 
-async function readMirror(response: Response): Promise<Buffer | null> {
-  if (!response.body) return null;
-  if (!response.ok || !response.headers.get("content-type")?.startsWith("image/webp") ||
-      Number(response.headers.get("content-length")) > MAX_MIRROR_BYTES) {
-    await response.body.cancel();
-    return null;
-  }
-
-  const reader = response.body.getReader();
+/** The whole body, or null once it grows past the size limit. */
+async function readCapped(body: ReadableStream<Uint8Array>): Promise<Buffer | null> {
+  const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -71,6 +71,36 @@ async function readMirror(response: Response): Promise<Buffer | null> {
     }
   } finally {
     reader.releaseLock();
+  }
+}
+
+async function readMirror(response: Response): Promise<Buffer | null> {
+  if (!response.body) return null;
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("image/webp") ||
+      Number(response.headers.get("content-length")) > MAX_MIRROR_BYTES) {
+    await response.body.cancel();
+    return null;
+  }
+  return readCapped(response.body);
+}
+
+/** UMB partner artwork. The route has already matched the URL against the host allowlist. */
+async function fetchRemote(url: string): Promise<{ status: "ok"; body: Buffer } | { status: "missing" | "transient" }> {
+  if (process.env.PBA_OFFLINE === "1") return { status: "transient" };
+  try {
+    const response = await fetch(url, {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000),
+    });
+    const oversized = Number(response.headers.get("content-length")) > MAX_MIRROR_BYTES;
+    if (!response.ok || !response.body || oversized) {
+      await response.body?.cancel();
+      return { status: oversized || [400, 403, 404, 410].includes(response.status) ? "missing" : "transient" };
+    }
+    const body = await readCapped(response.body);
+    // Magic bytes only: SVG or HTML never reaches the decoder.
+    return body && detectRasterMime(body) ? { status: "ok", body } : { status: "missing" };
+  } catch {
+    return { status: "transient" };
   }
 }
 
@@ -100,10 +130,18 @@ export async function renderPhoto(photo: PhotoRequest, remembered?: string): Pro
   if (mirror) return { status: "ok", body: mirror };
 
   const { src, width, isPlayer } = photo;
-  const keepAlpha = !isPlayer && /\/(?:tournament|sponsor|team)\//i.test(src);
+  if (photo.isRemote) {
+    const source = await fetchRemote(src);
+    if (source.status !== "ok") return source;
+    const encoded = await toWebp(source.body, width, "remote");
+    if (encoded.status === "ok") return { status: "ok", body: encoded.body };
+    return { status: encoded.status === "overloaded" ? "overloaded" : "missing" };
+  }
+
+  const kind = !isPlayer && /\/(?:tournament|sponsor|team)\//i.test(src) ? "art" : "photo";
   const candidates = photoCandidates(photo, remembered);
   const tryEncode = async (candidate: string, body: Buffer): Promise<RenderResult | null> => {
-    const encoded = await toWebp(body, width, keepAlpha);
+    const encoded = await toWebp(body, width, kind);
     if (encoded.status === "overloaded") return { status: "overloaded" };
     if (encoded.status !== "ok") return null;
     return { status: "ok", body: encoded.body, candidate };

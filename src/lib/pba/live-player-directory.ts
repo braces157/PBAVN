@@ -2,6 +2,7 @@ import { cleanPlayerName } from "../format";
 import { normalizeNationCode } from "../flag";
 import { photoUrl } from "../photo";
 import { initialsAliasOf, playerNameKey, playerRankScore } from "./player-identity";
+import { withBudget } from "./budget";
 import type { LiveMatch } from "./live";
 
 interface LivePlayerMeta {
@@ -143,20 +144,6 @@ export function pickLivePlayerMeta(
     if (byInit) return byInit;
   }
   return null;
-}
-
-// Keep a cold player directory or profile read from blocking a live poll.
-// The underlying reads can finish warming their caches after the budget expires.
-export async function withBudget<T>(task: Promise<T>): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      task,
-      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1_500); }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 export function liveDirectory() {

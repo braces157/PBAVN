@@ -1,8 +1,9 @@
 import { knownVenue } from "@/lib/venue";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, Trophy } from "lucide-react";
 import { cn } from "@/components/ui/primitives";
 import { SafeImage } from "@/components/ui/safe-image";
+import { eventArtSrcSet, eventArtUrl } from "@/lib/event-art";
 import { KickoffTime } from "@/components/site/kickoff-time";
 import { clockLabel, fmtRange, stampDay } from "@/lib/format";
 import type { CalendarEvent } from "@/lib/pba/calendar";
@@ -327,7 +328,8 @@ function SideLogo({ logo, name }: { logo?: string | null; name: string }) {
   if (!logo) return fallback;
   return (
     <SafeImage
-      src={logo}
+      src={eventArtUrl(logo, 16) ?? logo}
+      srcSet={eventArtSrcSet(logo, [32, 48])}
       alt=""
       loading="lazy"
       className="h-4 w-4 shrink-0 rounded object-contain"

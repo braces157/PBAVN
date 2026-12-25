@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 
 export function BrandEmblem({ size = 28 }: { size?: number }) {
   const svgSize = Math.round(size * 0.58);

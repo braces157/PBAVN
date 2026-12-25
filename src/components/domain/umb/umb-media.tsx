@@ -1,6 +1,7 @@
 import { initials } from "@/lib/format";
 import { flagClass } from "@/lib/flag";
 import { SafeImage } from "@/components/ui/safe-image";
+import { remoteImageProps } from "@/lib/remote-images";
 import { cn } from "@/components/ui/primitives";
 import { federationLabel, safeHttpsImageUrl, umbFlagCode } from "./umb-format";
 
@@ -42,8 +43,7 @@ export function UmbPlayerAvatar({
       <span aria-hidden="true">{initials(name)}</span>
       {safeSrc && (
         <SafeImage
-          src={safeSrc}
-          width={AVATAR_PX[size]}
+          {...remoteImageProps(safeSrc, AVATAR_PX[size])}
           alt=""
           loading={priority ? "eager" : "lazy"}
           revealOnLoad
@@ -60,6 +60,8 @@ const LOGO_SIZES = {
   md: "h-11 w-11 text-xs",
   lg: "h-14 w-14 text-sm",
 } as const;
+
+const LOGO_PX = { sm: 36, md: 44, lg: 56 } as const;
 
 export function UmbEventLogo({
   logoUrl,
@@ -95,7 +97,7 @@ export function UmbEventLogo({
       {fallback}
       {safeSrc && (
         <SafeImage
-          src={safeSrc}
+          {...remoteImageProps(safeSrc, LOGO_PX[size])}
           alt={title}
           loading={priority ? "eager" : "lazy"}
           revealOnLoad

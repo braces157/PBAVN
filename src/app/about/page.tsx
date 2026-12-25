@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { Chip, KeyValue, SectionHeading, Stat } from "@/components/ui/primitives";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Radio } from "lucide-react";
 import { cn } from "@/lib/utils";

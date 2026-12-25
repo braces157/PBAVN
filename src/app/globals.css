@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* The monospace won sign smudges at small sizes, so borrow it from a system sans. */
+/* The monospace won sign smudges at small sizes, so borrow it from a system sans.
+   The sans stacks use it too: Inter keeps ₩ in its 134 KB latin-ext file. */
 @font-face {
   font-family: "Won Sign";
   src: local("Arial"), local("Roboto"), local("Helvetica Neue"), local("Malgun Gothic");
@@ -283,17 +284,17 @@
   --color-amber-450: var(--gold);
   --color-violet-450: var(--lpba);
 
-  --font-display: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-  --font-sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-  --font-serif: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-display: "Won Sign", var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-sans: "Won Sign", var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-serif: "Won Sign", var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --font-mono: "Won Sign", var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-card: 10px;
 }
 
 :root {
-  --sans: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
-  --cond: var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --sans: "Won Sign", var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --cond: "Won Sign", var(--font-inter), "Inter", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --mono: "Won Sign", var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 

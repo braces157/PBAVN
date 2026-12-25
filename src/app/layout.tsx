@@ -1,19 +1,43 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { GeistMono } from "geist/font/mono";
+import localFont from "next/font/local";
 import "./flags.css";
 import "./globals.css";
 import { SiteHeader } from "@/components/site/site-header";
-import { DetailPrefetch } from "@/components/site/detail-prefetch";
+import { IntentPrefetch } from "@/components/site/intent-prefetch";
 import { SiteFooter } from "@/components/site/site-footer";
 import { siteUrl } from "@/lib/site";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 const inter = Inter({
-  subsets: ["latin", "latin-ext", "vietnamese"],
+  // Preload only the Latin file. The other scripts still load when a page uses them.
+  subsets: ["latin"],
   display: "swap",
   variable: "--font-inter",
   axes: ["opsz"],
+});
+
+// Geist Mono (OFL, licence alongside) cut to Latin, Vietnamese and symbols at weights
+// 400-700, which is all the UI uses: 40 KB instead of 71 KB. To rebuild it:
+//   fonttools varLib.instancer GeistMono-Variable.ttf wght=400:700 -o gm.ttf
+//   pyftsubset gm.ttf --flavor=woff2 --layout-features='*' --name-IDs='*'
+//     --unicodes=U+0000-024F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2122,U+2190-21FF,U+2212-2264,U+2318,U+2500-27BF
+const geistMono = localFont({
+  src: "./fonts/GeistMono-latin.woff2",
+  variable: "--font-geist-mono",
+  weight: "400 700",
+  adjustFontFallback: false,
+  fallback: [
+    "ui-monospace",
+    "SFMono-Regular",
+    "Roboto Mono",
+    "Menlo",
+    "Monaco",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Courier New",
+    "monospace",
+  ],
 });
 
 export const metadata: Metadata = {
@@ -63,11 +87,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${inter.variable} ${GeistMono.variable}`}
+      className={`${inter.variable} ${geistMono.variable}`}
     >
       <head>
-        <link rel="preconnect" href="https://www.youtube.com" />
-        <link rel="preconnect" href="https://i.ytimg.com" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen antialiased">
@@ -78,7 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <SiteHeader />
-        <DetailPrefetch />
+        <IntentPrefetch />
         <main id="main" tabIndex={-1} className="relative min-h-[75vh] focus:outline-none">
           {children}
         </main>

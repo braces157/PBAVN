@@ -2,7 +2,7 @@ import { knownVenue } from "@/lib/venue";
 import { compactPrize } from "@/app/_lib/prize";
 import { readQuery, type SearchParams } from "@/app/_lib/query";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ArrowRight, Calendar, MapPin, Radio, Trophy } from "lucide-react";
 import {
   getTeamLeagueRounds,

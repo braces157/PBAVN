@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import type { BracketMatch } from "@/lib/pba/bracket";
 import type { TeamFixture } from "@/lib/pba/team-matches";
 import { calendarEvents, type CalendarEvent } from "@/lib/pba/calendar";

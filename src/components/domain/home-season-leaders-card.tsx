@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useState } from "react";
 import { PlayerAvatar } from "@/components/ui/avatar";
 import { cn } from "@/components/ui/primitives";
@@ -187,7 +187,7 @@ export function HomeSeasonLeadersCard({ categories }: { categories: SeasonLeader
                             <SafeImage
                               src={leader.photo}
                               alt=""
-                              loading="eager"
+                              loading="lazy"
                               className="absolute inset-0 h-full w-full object-cover object-top"
                               fallback={fallback}
                             />

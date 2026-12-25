@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { grouped, percent } from "@/lib/format";
 import type { TeamStanding } from "@/lib/normalize";
 import { TeamLogo } from "@/components/ui/media";

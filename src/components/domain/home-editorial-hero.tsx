@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useState } from "react";
+import Link from "@/components/ui/link";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Clock, RefreshCw } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
 import { KickoffTime } from "@/components/site/kickoff-time";
@@ -59,7 +59,22 @@ export function HomeEditorialHero({
   const isTomorrow = upcomingDayLabel === "tomorrow";
   const storyHref = leadStory ? `/news/${leadStory.seq}` : "/news";
   const meta = [leadStory?.dateLabel, leadStory?.viewsLabel].filter(Boolean).join(" · ");
-  const nextPreloadIdx = total > 1 ? (activeIndex + 1) % total : -1;
+  const nextIndex = total > 1 ? (activeIndex + 1) % total : 0;
+
+  // Stacked slides are all on screen, so `loading="lazy"` cannot hold any back. Only the
+  // current slide and the next fetch a photo. Shown slides keep theirs for the crossfade.
+  const [mounted, setMounted] = useState<ReadonlySet<number>>(() => new Set([0]));
+  useEffect(() => {
+    const mount = () => setMounted((set) =>
+      set.has(activeIndex) && set.has(nextIndex) ? set : new Set([...set, activeIndex, nextIndex]));
+    // The next photo waits for page load, so it never competes with the first.
+    if (document.readyState === "complete") {
+      mount();
+      return;
+    }
+    window.addEventListener("load", mount, { once: true });
+    return () => window.removeEventListener("load", mount);
+  }, [activeIndex, nextIndex]);
   const cleanCountdown =
     countdown && nextClock && countdown.trim() === `${nextClock} KST` ? null : countdown;
 
@@ -74,7 +89,6 @@ export function HomeEditorialHero({
         {total > 0 ? (
           leadStories.map((story, i) => {
             const on = i === activeIndex;
-            const eager = on || i === nextPreloadIdx;
             return (
               <div
                 key={story.seq}
@@ -84,11 +98,12 @@ export function HomeEditorialHero({
                     : "pointer-events-none opacity-0 scale-[1.035]"
                 }`}
               >
-                {story.photo ? (
+                {story.photo && (on || mounted.has(i)) ? (
                   <SafeImage
                     src={story.photo}
                     alt=""
-                    loading={eager ? "eager" : "lazy"}
+                    loading="eager"
+                    fetchPriority={i === 0 ? "high" : "auto"}
                     className="h-full w-full object-cover object-[50%_18%] transition-[transform,filter] duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.035] group-hover:brightness-[1.05] motion-reduce:transition-none"
                     fallback={
                       <div className="h-full w-full bg-[radial-gradient(120%_90%_at_80%_0%,#1e3a8a_0%,#09090b_60%)]" />

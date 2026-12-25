@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 import { Button } from "./button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./dialog";
 
-type SearchContents = typeof import("./search-dialog").default;
+type SearchModal = typeof import("./search-modal").default;
 
 export function CommandSearch() {
   const [open, setOpen] = useState(false);
-  const [Contents, setContents] = useState<SearchContents | null>(null);
+  const [Modal, setModal] = useState<SearchModal | null>(null);
   const [failed, setFailed] = useState(false);
   const [term, setTerm] = useState("");
   const requested = useRef(false);
@@ -20,8 +20,8 @@ export function CommandSearch() {
     if (requested.current) return;
     requested.current = true;
     setFailed(false);
-    import("./search-dialog").then(
-      module => setContents(() => module.default),
+    import("./search-modal").then(
+      module => setModal(() => module.default),
       () => setFailed(true),
     );
   }, []);
@@ -64,7 +64,8 @@ export function CommandSearch() {
         variant="outline"
         data-search-trigger="desktop"
         onClick={(e) => show(e.currentTarget)}
-        onMouseEnter={preload}
+        onPointerEnter={preload}
+        onPointerDown={preload}
         onFocus={preload}
         className="hidden h-9 w-[210px] justify-between px-3 text-xs font-normal text-muted-foreground sm:inline-flex xl:w-[196px] 2xl:w-[220px]"
       >
@@ -86,7 +87,7 @@ export function CommandSearch() {
         size="icon"
         data-search-trigger="mobile"
         onClick={(e) => show(e.currentTarget)}
-        onMouseEnter={preload}
+        onPointerDown={preload}
         onFocus={preload}
         className="h-10 w-10 sm:hidden"
         aria-label="Search players"
@@ -95,11 +96,14 @@ export function CommandSearch() {
         <Search className="size-4" aria-hidden="true" />
       </Button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="p-0"
-          onEscapeKeyDown={(event) => {
-            event.preventDefault();
+      {Modal ? (
+        <Modal
+          open={open}
+          onOpenChange={setOpen}
+          term={term}
+          setTerm={setTerm}
+          close={(navigating = false) => {
+            navigatingRef.current = navigating;
             setOpen(false);
           }}
           onCloseAutoFocus={(event) => {
@@ -114,46 +118,42 @@ export function CommandSearch() {
               }
             }
           }}
-        >
-          <DialogTitle className="sr-only">Search PBA and UMB players and pages</DialogTitle>
-          <DialogDescription className="sr-only">
-            Type a PBA or UMB player name in English or Korean, or jump to a section.
-          </DialogDescription>
-          {open && Contents ? (
-            <Contents
-              term={term}
-              setTerm={setTerm}
-              close={(navigating = false) => {
-                navigatingRef.current = navigating;
-                setOpen(false);
-              }}
+        />
+      ) : open && createPortal(
+        // Shown only while the dialog code is on its way. A portal, because the blurred
+        // header would otherwise trap a fixed overlay inside itself.
+        <div className="fixed inset-0 z-50 bg-black/55" onClick={() => setOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search players and pages"
+            onClick={event => event.stopPropagation()}
+            className="mx-auto mt-[12dvh] w-[calc(100vw-28px)] max-w-[540px] space-y-3 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl"
+          >
+            <input
+              autoFocus
+              aria-label="Search players and pages"
+              value={term}
+              onChange={event => setTerm(event.target.value)}
+              placeholder="Search PBA & UMB players, pages…"
+              className="h-10 w-full border-b bg-transparent text-sm"
             />
-          ) : open && (
-            <div className="space-y-3 p-4">
-              <input
-                autoFocus
-                aria-label="Search players and pages"
-                value={term}
-                onChange={event => setTerm(event.target.value)}
-                placeholder="Search PBA & UMB players, pages…"
-                className="h-10 w-full border-b bg-transparent text-sm"
-              />
-              <p role="status" className="text-sm text-muted-foreground">
-                {failed ? "Could not load search." : "Loading search…"}
-              </p>
-              <div className="flex gap-2">
-                {failed && (
-                  <Button onClick={() => {
-                    requested.current = false;
-                    preload();
-                  }}>Retry</Button>
-                )}
-                <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
-              </div>
+            <p role="status" className="text-sm text-muted-foreground">
+              {failed ? "Could not load search." : "Loading search…"}
+            </p>
+            <div className="flex gap-2">
+              {failed && (
+                <Button onClick={() => {
+                  requested.current = false;
+                  preload();
+                }}>Retry</Button>
+              )}
+              <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
+          </div>
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

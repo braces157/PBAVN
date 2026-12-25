@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { BookOpen, ExternalLink } from "lucide-react";
 import { getTeamStandings, getTourHistory } from "@/lib/pba/api";
 import {

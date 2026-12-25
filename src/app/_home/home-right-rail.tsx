@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { fmtDate } from "@/lib/format";
 import { eventArtUrl } from "@/lib/event-art";
 import { SafeImage } from "@/components/ui/safe-image";

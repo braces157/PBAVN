@@ -1,6 +1,6 @@
 import { useUmbLiveMatch } from "./use-umb-live-match";
 import { TimeoutPips } from "./umb-timeout-pips";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { useMemo } from "react";
 import { Clock, PauseCircle, Radio, RefreshCw } from "lucide-react";
 import type { UmbLiveTable, UmbMatchPlayer } from "@/lib/umb/types";

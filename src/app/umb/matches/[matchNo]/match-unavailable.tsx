@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { EmptyState, TextLink } from "@/components/ui/primitives";
 import { UmbDegradedBanner, UmbSubnav } from "@/components/domain/umb/umb-subnav";
 

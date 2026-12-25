@@ -1,23 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { ExternalLink, FileText } from "lucide-react";
 import { getUmbRankings } from "@/lib/umb/service";
 import { matchPbaPlayerCode } from "@/lib/umb/player-bridge";
+import { compactRankings, summarizeRankings } from "./rankings-data";
 import { grouped } from "@/lib/format";
 import { PageHeader } from "@/components/domain/filter-bar";
 import { Badge } from "@/components/ui/badge";
 import { Chip, EmptyState, RankBadge } from "@/components/ui/primitives";
 import { UmbDegradedBanner, UmbSubnav } from "@/components/domain/umb/umb-subnav";
 import { UmbCountryPlate, UmbPlayerAvatar } from "@/components/domain/umb/umb-media";
-import {
-  UmbRankingsView,
-  type UmbRankingTuple,
-} from "@/components/domain/umb/umb-rankings-view";
-import {
-  packUmbPhotoUrl,
-  safeExternalHttpsUrl,
-  umbFlagCode,
-} from "@/components/domain/umb/umb-format";
+import { UmbRankingsView } from "@/components/domain/umb/umb-rankings-view";
+import { safeExternalHttpsUrl } from "@/components/domain/umb/umb-format";
 
 export const revalidate = 3600;
 
@@ -37,32 +31,16 @@ export const metadata: Metadata = {
 export default async function UmbRankingsPage() {
   const rankings = await getUmbRankings();
 
-  const enrichedRows = rankings.rows.map((row) => ({
+  const compactRows = compactRankings(rankings.rows);
+  const summary = summarizeRankings(compactRows);
+  // Only the first page travels with the HTML; the view fetches the rest on demand.
+  const firstPage = [...compactRows].sort((a, b) => a[0] - b[0]).slice(0, 100);
+
+  const podium = rankings.rows.slice(0, 3).map((row) => ({
     ...row,
     pbaMemCode: matchPbaPlayerCode({ nameEn: row.name }),
   }));
-
-  const compactRows: UmbRankingTuple[] = enrichedRows.map((row) => {
-    const pno = row.playerNo ?? null;
-    const photo = packUmbPhotoUrl(row.photoUrl);
-    const pba = row.pbaMemCode;
-    if (pno === null && photo === null && pba === null) {
-      return [row.pos, row.name, row.federation, row.points];
-    }
-    if (pba === null) {
-      return photo === null
-        ? [row.pos, row.name, row.federation, row.points, pno]
-        : [row.pos, row.name, row.federation, row.points, pno, photo];
-    }
-    return [row.pos, row.name, row.federation, row.points, pno, photo, pba];
-  });
-
-  const podium = enrichedRows.slice(0, 3);
   const safePdfUrl = safeExternalHttpsUrl(rankings.pdfUrl);
-  const federationSet = new Set(
-    enrichedRows.map((r) => umbFlagCode(r.federation) || r.federation.toUpperCase()).filter(Boolean),
-  );
-  const crossoverCount = enrichedRows.filter((r) => Boolean(r.pbaMemCode)).length;
 
   return (
     <>
@@ -71,7 +49,7 @@ export default async function UmbRankingsPage() {
         title="UMB WorldPlayers Rankings"
         description={
           rankings.rows.length > 0
-            ? `${rankings.editionLabel || "Official WorldPlayers"} · ${grouped(rankings.rows.length)} players · ${federationSet.size} federations`
+            ? `${rankings.editionLabel || "Official WorldPlayers"} · ${grouped(rankings.rows.length)} players · ${summary.federations.length} federations`
             : "Official UMB 3-Cushion WorldPlayers Standings"
         }
       >
@@ -100,7 +78,7 @@ export default async function UmbRankingsPage() {
           <UmbDegradedBanner message="Official UMB rankings page (umb-carom.org/ranking) is currently unreachable or running in offline mode." />
         )}
 
-        {enrichedRows.length === 0 ? (
+        {rankings.rows.length === 0 ? (
           <EmptyState
             title="No UMB ranking table loaded"
             description="Official WorldPlayers standings from umb-carom.org could not be retrieved right now."
@@ -180,7 +158,7 @@ export default async function UmbRankingsPage() {
               <p>
                 <strong className="font-semibold text-foreground">UMB WorldPlayers:</strong>{" "}
                 Rolling 3-cushion ranking from World Cups, World Championships &amp; Continental Championships
-                {crossoverCount > 0 ? ` · ${crossoverCount} PBA crossover profiles linked.` : "."}
+                {summary.crossover > 0 ? ` · ${summary.crossover} PBA crossover profiles linked.` : "."}
               </p>
               <a
                 href="https://www.umb-carom.org/ranking"
@@ -194,7 +172,7 @@ export default async function UmbRankingsPage() {
             </div>
 
             {/* Full Searchable & Filterable Table */}
-            <UmbRankingsView rows={compactRows} />
+            <UmbRankingsView initialRows={firstPage} summary={summary} />
           </>
         )}
       </div>

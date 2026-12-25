@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { KickoffTime } from "@/components/site/kickoff-time";

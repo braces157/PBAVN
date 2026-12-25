@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/link";
 import { formatKickoffDisplay, useTimeMode } from "@/lib/prefs";
 import { displaySideName, type LiveArenaUpcomingItem } from "./arena-model";
 

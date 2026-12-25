@@ -229,24 +229,31 @@ function cleanTzLabel(raw: string, timeZone?: string): string {
   return trimmed || "Local";
 }
 
+// One per zone: building a formatter per match row is the costly part of a long schedule.
+const instantFormatters = new Map<string | undefined, Intl.DateTimeFormat>();
+
 /** Format an instant in an explicit IANA timezone (or browser local when `timeZone` is undefined). */
 export function formatInstantInTimeZone(
   date: Date,
   timeZone?: string,
 ): FormattedZonedInstant {
   try {
-    const opts: Intl.DateTimeFormatOptions = {
-      ...(timeZone ? { timeZone } : {}),
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      weekday: "short",
-      timeZoneName: "short",
-    };
-    const parts = new Intl.DateTimeFormat("en-US", opts).formatToParts(date);
+    let formatter = instantFormatters.get(timeZone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat("en-US", {
+        ...(timeZone ? { timeZone } : {}),
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+        weekday: "short",
+        timeZoneName: "short",
+      });
+      instantFormatters.set(timeZone, formatter);
+    }
+    const parts = formatter.formatToParts(date);
     const get = (type: Intl.DateTimeFormatPartTypes) =>
       parts.find((p) => p.type === type)?.value ?? "";
 

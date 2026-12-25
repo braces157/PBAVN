@@ -5,6 +5,8 @@ import { compileFunction } from "node:vm";
 import ts from "typescript";
 import * as security from "../src/lib/security.ts";
 import * as failures from "../src/lib/pba/failures.ts";
+import * as remoteImages from "../src/lib/remote-images.ts";
+import * as responseCodec from "../src/lib/pba/response-codec.ts";
 import * as umbMatchStatus from "../src/lib/umb/match-status.ts";
 import { sanitizeCmsHtml } from "../src/lib/sanitize.ts";
 import { eventArtUrl } from "../src/lib/event-art.ts";
@@ -285,6 +287,30 @@ check("createConcurrencyGate caps parallel renders and releases idempotently", (
   assert.equal(gate.activeCount(), 0);
 });
 
+check("image resizing accepts only the UMB partner artwork folders", () => {
+  const allowed = [
+    "https://d10vbuomtgnp40.cloudfront.net/players/abc123/portrait.png",
+    "https://d10vbuomtgnp40.cloudfront.net/website/Zz9/Player%20Name_%C3%A9.jpg",
+    "https://live.kozoom.com/livescore/images/flags/event-logo.webp",
+    "https://sports.img.sooplive.co.kr/billiards/game/221.gif",
+  ];
+  const refused = [
+    "http://d10vbuomtgnp40.cloudfront.net/players/abc/a.png",
+    "https://d10vbuomtgnp40.cloudfront.net.evil.test/players/abc/a.png",
+    "https://d10vbuomtgnp40.cloudfront.net@evil.test/players/abc/a.png",
+    "https://d10vbuomtgnp40.cloudfront.net:8443/players/abc/a.png",
+    "https://d10vbuomtgnp40.cloudfront.net/private/abc/a.png",
+    "https://d10vbuomtgnp40.cloudfront.net/players/abc/../../a.png",
+    "https://live.kozoom.com/livescore/images/%2e%2e/a.png",
+    "https://live.kozoom.com/livescore/images/a.png?next=https://evil.test",
+    "https://sports.img.sooplive.com/billiards/game/logo.svg",
+    "https://evil.test/billiards/game/logo.png",
+    "https://d10vbuomtgnp40.cloudfront.net/players/abc/" + "a".repeat(200) + ".png",
+  ];
+  for (const url of allowed) assert.equal(remoteImages.isResizableRemoteImage(url), true, url);
+  for (const url of refused) assert.equal(remoteImages.isResizableRemoteImage(url), false, url);
+});
+
 // Execute the real handlers and colocated helpers without a Next server or network.
 // Each test gets fresh module caches. Unstubbed upstream imports fail immediately.
 function loadRoute(path, mocks, globals = {}) {
@@ -292,6 +318,8 @@ function loadRoute(path, mocks, globals = {}) {
     "next/server": { NextResponse: Response },
     "@/lib/security": security,
     "@/lib/pba/failures": failures,
+    "@/lib/remote-images": remoteImages,
+    "@/lib/pba/response-codec": responseCodec,
     ...mocks,
   };
   const modules = new Map();
@@ -696,6 +724,38 @@ await routeCheck("photo coalesces widths, prefers large portraits and caches onl
   now += 301_000;
   assert.equal((await photo(384)).status, 404);
   assert.equal(calls.length, attempts * 3);
+});
+
+await routeCheck("photo resizes allowed partner art and never decodes anything but raster bytes", async () => {
+  const fetched = [];
+  let decoded = 0;
+  let reply = () => new Response("<svg xmlns='http://www.w3.org/2000/svg'/>", { headers: { "Content-Type": "image/png" } });
+  const get = loadRoute("photo", {
+    "node:crypto": { createHash },
+    "../../../../data/images.json": { default: {} },
+    "@/lib/background": {},
+    "@/lib/pba/http": { peekBinaryCache: () => null, fetchBinaryResult: async () => { throw new Error("pbatour fetch"); } },
+    sharp: { default: () => { decoded++; throw new Error("decoder reached"); } },
+  }, {
+    process: { env: {} },
+    fetch: async (url, init) => {
+      fetched.push([url, init.redirect]);
+      return reply();
+    },
+  });
+  const photo = (src) => get(request("w=64&src=" + encodeURIComponent(src)));
+  assert.equal((await photo("https://evil.test/billiards/game/logo.png")).status, 400);
+  assert.equal(fetched.length, 0);
+
+  const art = "https://sports.img.sooplive.com/billiards/game/logo.png";
+  assert.equal((await photo(art)).status, 404);
+  assert.deepEqual(fetched, [[art, "error"]]);
+  assert.equal(decoded, 0);
+
+  reply = () => new Response(null, { status: 502 });
+  const other = await photo("https://sports.img.sooplive.com/billiards/game/other.png");
+  assert.equal(other.status, 503);
+  assert.equal(cache(other), "no-store");
 });
 
 await routeCheck("mobile worldScore requires both sides finalized before dropping live refresh", async () => {

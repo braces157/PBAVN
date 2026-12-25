@@ -119,10 +119,8 @@ export function TeamLogo({
 }) {
   const badge = clubBadge(name);
   const basePx = PIXELS[size];
-  const resolved = src ? (eventArtUrl(src, Math.max(basePx * 2, 256)) ?? src) : null;
-  const resolvedSrcSet = src
-    ? eventArtSrcSet(src, [Math.max(basePx * 3, 384), Math.max(basePx * 4, 512)])
-    : undefined;
+  const resolved = src ? (eventArtUrl(src, basePx) ?? src) : null;
+  const resolvedSrcSet = src ? eventArtSrcSet(src, [basePx * 2, basePx * 3]) : undefined;
   if (!resolved) {
     return (
       <span
